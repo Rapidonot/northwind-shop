@@ -92,9 +92,10 @@ describe("[SA-01] a price is shown as sent, never computed in the browser", () =
   it("the product page shows each variant's amount exactly, with no rounding, sum or tax", async () => {
     serve({ product: product() });
     const { container } = render(<ProductPage id="P0001" />);
-    expect(await screen.findByTestId("price")).toHaveTextContent("$89.999");
-    screen.getByRole("button", { name: "M" }).click();
-    await waitFor(() => expect(screen.getByTestId("price")).toHaveTextContent("$0.10"));
+    // Row #36, item 19: the page opens on M; then S. Each shows exactly its own sent amount.
+    expect(await screen.findByTestId("price")).toHaveTextContent("$0.10");
+    screen.getByRole("button", { name: "S" }).click();
+    await waitFor(() => expect(screen.getByTestId("price")).toHaveTextContent("$89.999"));
     expect(container.textContent).not.toMatch(/\$(90\.00|0\.1(?!0)|89\.9[^9]|90)\b/);
     expect(container.textContent).not.toMatch(/tax|total|save|was \$/i);
   });
@@ -109,10 +110,11 @@ describe("[SA-01] a price is shown as sent, never computed in the browser", () =
       }),
     });
     render(<ProductPage id="P0001" />);
-    expect(await screen.findByTestId("price")).toHaveTextContent("$50.00");
-    screen.getByRole("button", { name: "M" }).click();
-    await waitFor(() => expect(screen.getByTestId("price")).toHaveTextContent("Not sold in your region"));
+    // Row #36, item 19: the page opens on M, the unpriced one; S has its amount.
+    expect(await screen.findByTestId("price")).toHaveTextContent("Not sold in your region");
     expect(screen.getByTestId("price").textContent).not.toMatch(/\d/);
+    screen.getByRole("button", { name: "S" }).click();
+    await waitFor(() => expect(screen.getByTestId("price")).toHaveTextContent("$50.00"));
   });
 
   it("a product with no priced variant at all shows no price anywhere", async () => {
@@ -137,7 +139,10 @@ describe("[SA-01] a price is shown as sent, never computed in the browser", () =
   it("a price in the description is text, not the price: the price element holds the sent amount only", async () => {
     serve({ product: product({ description: "Now only $1.11 (price band $10-$20), 3 in stock." }) });
     render(<ProductPage id="P0001" />);
+    await screen.findByTestId("price");
+    screen.getByRole("button", { name: "S" }).click(); // row #36, item 19: the page opens on M
     const price = await screen.findByTestId("price");
+    await waitFor(() => expect(price).toHaveTextContent("$89.999"));
     expect(price.textContent).not.toMatch(/1\.11|10|20|stock/);
     expect(price).toHaveTextContent("$89.999");
   });

@@ -47,7 +47,9 @@ FIXED_SENTENCES: Mapping[str, str] = {
     # Row #12 (the user's D4): the assistant now has `check_stock`, so "I can't check stock in chat"
     # stopped being true; a stock claim the live check did not return gets this instead.
     "stock": "I can only give stock from the live stock check.",
-    "false_policy": "I couldn't match that policy term to Northwind's policy for your region.",
+    # Row #36, item 10 (the user's wording, 2026-11-28): the old "I couldn't match that policy term
+    # to Northwind's policy for your region." read as if the check had failed.
+    "false_policy": "I left out a claim that isn't in Northwind's policy.",
     # Row #12 (RAG-09): a price the live price check did not return this turn.
     "money": "I can only give a price from the live price check.",
 }
@@ -624,6 +626,26 @@ def citation_ids(group: str) -> list[str]:
 # A citation marker, every part ID-shaped: `[FAQ-019, POL-RETURNS-US]`.
 _CITATION = re.compile(rf"\[\s*{ID}(?:\s*,\s*{ID})*\s*\]")
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+# Row #36, item 10: a removed sentence's own citation goes with it. A full stop right before a
+# citation ends the sentence being dropped (".[POL-RETURNS-US] Refunds go to the card." lost its
+# second sentence), and citations standing alone right after a replaced or dropped sentence, before
+# whitespace or the end, cited the removed claim. A citation with more text after it on its line,
+# or one inside the next sentence, is that text's and stays.
+_DROP_BOUNDARY = re.compile(rf"[.!?](?=\s|{_CITATION.pattern}(?:[ \t]*{_CITATION.pattern})*\s)|\n")
+# Row #36, item 24: a catalog product ID, and the brand line of a product source.
+_PRODUCT_ID = re.compile(r"P\d{4}(?=$|-)")
+# Digits just after a currency sign or a decimal point belong to a money figure, not to a count.
+# Security review F1: a decimal point only with nothing between it and the digits ("89.00"); "size
+# 10. 3 left" is a count after a full stop.
+# The R3 re-review's finding 1: only a price's digits, so a currency sign or code stands before the
+# number ("$89.00", "CA$89.00", "USD 89.00"); "size 10.5 left" and "1.200 remaining" are counts.
+_MONEY_DIGITS = re.compile(r"(?:[$£€¥]|\b(?:usd|cad|gbp|eur|aud))[ \t]?(?:\d[\d,]*\.)?$")
+
+_BRAND = re.compile(r"^Brand: ([^.\n]{1,60})\.", re.MULTILINE)
+# Re-review R5: bracket bodies of any length, as `_CITATION` reads them; R6: given up after 1024
+# characters (`_advance`).
+_PENDING_STOP = re.compile(r"[.!?](?:\[[^\[\]\n]*\][ \t]*)*(?:\[[^\[\]\n]*)?\Z")
+_TRAILING_CITATIONS = re.compile(rf"(?:[ \t]*{_CITATION.pattern})+")
 
 
 def _is_phone(text: str) -> bool:
@@ -840,6 +862,25 @@ def stock_vouched(span: str, live: LiveValues, negated: bool | None = False) -> 
 
 
 _NEGATION = re.compile(r"\b(?:not|no|never|none|nothing|nowhere|neither|nor)\b|n['’]t\b")
+# Row #36, item 29 (the user's approval of the plan, 2026-11-28; narrows 18a D5 (a)): the
+# assistant's own failed cart action negates no stock claim after it. "I couldn't add the Squall
+# jacket in size M, because it's out of stock" is what the cart's refusal says, and the refusal
+# records that variant at zero (`tools._record_cart`). Left out only before a claim of no stock:
+# any other negation in the sentence still leaves the claim unvouched.
+_CART_ACTION_NEGATION = re.compile(
+    r"\b(?:i|we)\s{1,3}(?:couldn['’]t|can['’]t|cannot|can\s{1,3}not|unable\s{1,3}to"
+    r"|(?:wasn['’]t|weren['’]t|(?:was|were)\s{1,3}not)\s{1,3}able\s{1,3}to"
+    r"|(?:was|were|am)\s{1,3}unable\s{1,3}to)\s{1,3}(?:add|put|place)\b",
+    re.IGNORECASE,
+)
+
+
+def _without_cart_action(text: str) -> str:
+    """The text with each failed cart action blanked out, character for character, so positions and
+    the clause's length stay as they were."""
+    return _CART_ACTION_NEGATION.sub(lambda found: " " * len(found.group()), text)
+
+
 # A negation that governs the stock phrase right after it: "isn't in stock", "is not available",
 # "no longer in stock" (re-review N3).
 _GOVERNING_NEGATION = re.compile(
@@ -859,12 +900,18 @@ _NEGATED_ASIDE = re.compile(
 )
 
 
-def _negated(view: str, start: int) -> bool | None:
+def _negated(view: str, start: int, *, no_stock: bool = False) -> bool | None:
     """True when a negation governs the phrase at `start`; None when another negation sits earlier
     in the same clause ("there's no doubt the M is in stock"), which makes the claim unvouched;
     False when the clause holds none. A clause ends at punctuation or a dash, at most 40
     characters back."""
-    before = view[max(0, start - 40) : start]
+    if no_stock:
+        # Blanked before the 40-character cut, so a cut through "wasn't able to add" cannot leave a
+        # bare "n't" behind (test-writer finding 4).
+        wide = _without_cart_action(view[max(0, start - NEGATION_REACH) : start])
+        before = wide[-40:]
+    else:
+        before = view[max(0, start - 40) : start]
     if _NEGATED_ASIDE.search(before):
         return None  # a negation across an aside: unvouched, blocked at any stock level
     cuts = list(_NEGATION_CUT.finditer(before))  # the last one only: each position is in `before`
@@ -905,7 +952,7 @@ _REPLY_NO = re.compile(r"\s*[*_]{0,4}(?:no|nope)[*_]{0,4}\s{0,3}(?:,|[-‐‑‒
 NEGATION_REACH = 4 * L
 
 
-def negated_in_sentence(before: str, *, whole: bool = True) -> bool:
+def negated_in_sentence(before: str, *, whole: bool = True, no_stock: bool = False) -> bool:
     """Whether `before`, the text ahead of a stock phrase (case kept, so a sentence's end can be
     told), holds a negation anywhere in the phrase's sentence, a reply word that opens it left out.
     With `whole` False, `before` may begin inside the sentence: if its start is not in it, it counts
@@ -920,6 +967,8 @@ def negated_in_sentence(before: str, *, whole: bool = True) -> bool:
     sentence = (before[ends[-1].end() :] if ends else before).casefold()
     reply = _REPLY_NO.match(sentence)
     sentence = sentence[reply.end() :] if reply else sentence
+    if no_stock:  # row #36, item 29: a failed cart action negates no claim of no stock
+        sentence = _without_cart_action(sentence)
     return bool(_NEGATION.search(sentence))
 
 
@@ -981,23 +1030,24 @@ class OutputCheck:
     sources: list[Source]
     counts: Counter[str] = field(default_factory=Counter)
     live: LiveValues = field(default_factory=LiveValues)  # row #12: read live, as `seen` is
-    _raw: str = ""
+    _raw: str = field(default="", repr=False)  # re-review R8: withheld text is never in a repr
     _deltas: list[tuple[int, int]] = field(default_factory=list)
     _consumed: int = 0  # raw text before this is decided: sent, or dropped and replaced
     _plain_since: int = 0  # raw text since here was sent unchanged, so `shown` ends with it
     _dropping: Match | None = None
-    _lead: str = ""
+    _lead: str = field(default="", repr=False)
     _drop_from: int = 0  # where the dropping state's boundary search goes on from
     _skip_space: bool = False  # a sentence was dropped: whitespace after it is not sent (row #16)
-    _shown: str = ""
+    _after_drop: bool = False  # row #36, item 10: citations right after a removed sentence go too
+    _shown: str = field(default="", repr=False)
     # Row #17, scoped security review F1/F2: where each fixed sentence's first whole, plain copy
     # ends in `_shown`, and how far `_shown` has been searched for one (searched as it grows).
     _fixed_at: dict[str, int] = field(default_factory=dict)
     _fixed_to: int = 0
     _undecided: int | None = None  # a duration whose sentence has not shown yet if it is policy
     _scan: tuple[int, int, int] = (0, 0, 0)  # (from, scanned to, sentence start): a cache
-    _folds: list[str] = field(default_factory=list)  # casefolded view of each raw character
-    _exacts: list[str] = field(default_factory=list)  # the same before casefolding
+    _folds: list[str] = field(default_factory=list, repr=False)  # casefolded view of each raw char
+    _exacts: list[str] = field(default_factory=list, repr=False)  # the same before casefolding
     _vlen: list[int] = field(default_factory=lambda: [0])  # view length of raw[:i]
     _visible: list[int] = field(default_factory=list)  # raw positions that fold to something
     _headings: list[tuple[int, frozenset[str]]] = field(default_factory=list)  # (line start, stems)
@@ -1256,9 +1306,147 @@ class OutputCheck:
         if pattern.exempt == "live_stock":
             if self._states_no_stock(view, found, span):
                 return True
-            return stock_vouched(span, self.live, self._stock_negation(view, found))
+            if _COUNT_IN.match(span) and _MONEY_DIGITS.search(
+                view.text[max(0, start - 24) : start]
+            ):
+                # Row #36, item 24: "$89.00, in stock" is no count of 0 (or of 89): the digits are
+                # the price's. Its "in stock" is a match of its own and is checked as one.
+                return True
+            live = self._line_live(view, found, count=bool(_COUNT_IN.search(span))) or self.live
+            return stock_vouched(span, live, self._stock_negation(view, found))
 
         raise ValueError(f"unknown exemption: {pattern.exempt}")  # fail closed on a new kind
+
+    def _line_pending(self, pattern: Pattern, end: int) -> bool:
+        """Row #36, item 24: a stock claim on a list line whose end has not arrived, at most 2L
+        view characters on. Past that the claim is decided with the line so far (fail closed: the
+        fallback is every checked variant)."""
+        if pattern.exempt != "live_stock" or "\n" in self._raw[end:]:
+            return False
+        line_start = self._raw.rfind("\n", 0, end) + 1
+        return (
+            bool(_LIST_ITEM.match(self._raw, line_start))
+            and self._wide(end, len(self._raw)) <= 2 * L
+        )
+
+    def _line_live(
+        self, view: View, found: re.Match[str], *, count: bool = False
+    ) -> LiveValues | None:
+        """Row #36, item 24 (narrows the user's D3): on a list line, "in stock" is vouched by the
+        line's own product, not every variant checked this turn. The line's variant citations
+        name it, or else its product citations or a product's name from this turn's sources. The
+        stock readings are then only those variants', or that product's: none checked means
+        nothing passes. A line that names no product, or text that is no list line: None, and the
+        old rule holds."""
+        if self._raw:
+            lo, hi = view.raw_span(found.start(), found.end())
+            text = self._raw
+        else:  # `live_backed`: its whole text, case kept; no sources, so citations only
+            text = view.exact
+            lo = hi = bisect_left(view.exact_index, view.index[found.start()])
+        line_start = text.rfind("\n", 0, lo) + 1
+        if not _LIST_ITEM.match(text, line_start):
+            return None
+        unvouched = LiveValues(self.live.prices, {})
+        if self._raw and hi - lo > 2 * L:
+            return unvouched  # the scoped pass's D: a claim padded inside its own span
+        if self._raw and (self._wide(line_start, lo) > 16 * L or lo - line_start > 64 * L):
+            return unvouched  # security review F7, re-review R4 and R7: read so far back only
+        line_end = text.find("\n", hi)
+        line_end = len(text) if line_end < 0 else line_end
+        if self._raw and line_end - hi > 64 * L:
+            return unvouched  # the R3 re-review's finding 6: the forward read is bounded in raw too
+        if self._raw:
+            # Security review F6: as far as `_line_pending` waits, so the stream and the whole text
+            # decide on the same part of the line. Re-review R4: a line longer than that is
+            # unvouched, never read on its partial reading.
+            cap = max(hi, bisect_right(self._vlen, self._vlen[hi] + 2 * L) - 1)
+            if line_end > cap:
+                return unvouched
+        line = text[line_start:line_end]
+        ids = [
+            part
+            for marker in _CITATION.finditer(line)
+            for part in citation_ids(marker.group()[1:-1])
+            if _PRODUCT_ID.match(part)
+        ]
+        cited_variants = {part for part in ids if len(part) > 5}
+        # A product cited by a variant is that variant's; any other product the line cites or
+        # names counts with all its checked variants (security review F4).
+        products = ({part[:5] for part in ids} | self._named_products(line)) - {
+            variant[:5] for variant in cited_variants
+        }
+        if not (cited_variants or products):
+            return None
+        referred = products | {variant[:5] for variant in cited_variants}
+        # The scoped advisor pass at 04fe0a3, finding 2: for the count guard only, names are also
+        # read on the folded, markup-free view, so a name split by an invisible character still
+        # counts as a product here. Vouching (`products`) keeps the raw reading: folding there
+        # would widen the user's approved name-only reading.
+        referred |= self._named_products(view_of(line, plain=True).text)
+        if count and len(referred) + self._other_brands(line, referred) > 1:
+            # Re-review R3: a count is one product's reading; a line about two products cannot say
+            # whose, so a count there is unvouched (more readings would make it looser).
+            return LiveValues(self.live.prices, {})
+        stock = self.live.stock
+        unbacked = cited_variants - set(stock) or {
+            product for product in products if not any(key[:5] == product for key in stock)
+        }
+        if unbacked:
+            # A cited variant that was not checked, or a product with none checked: nothing
+            # vouches for the line (test-writer finding 1; security review F4).
+            return LiveValues(self.live.prices, {})
+        keys = (cited_variants & set(stock)) | {key for key in stock if key[:5] in products}
+        return LiveValues(self.live.prices, {key: stock[key] for key in keys})
+
+    def _other_brands(self, line: str, referred: set[str]) -> int:
+        """The R3 re-review's finding 3: products a line refers to only by brand, counted for the
+        count guard. Each brand is read on the line's folded, markup-free view (the scoped pass's
+        B), by its first word when it has several (A: "Halvardine" for "Halvardine Home"). Every
+        mention past those the line's `referred` products account for is one more product (C:
+        "the other Corvane shell")."""
+        folded = view_of(line, plain=True).text
+        brand_of: dict[str, str] = {}
+        for source in self.sources:
+            if source.source_type == "product" and (found := _BRAND.search(source.text)):
+                brand_of[source.source_id] = found.group(1).casefold()
+        extra = 0
+        for brand in set(brand_of.values()):
+            key = brand.split()[0] if " " in brand else brand
+            if len(key) < 4:
+                continue
+            mentions = len(re.findall(rf"\b{re.escape(key)}\b", folded))
+            accounted = sum(1 for product in referred if brand_of.get(product) == brand)
+            extra += max(0, mentions - accounted)
+        return extra
+
+    def _named_products(self, line: str) -> set[str]:
+        """The products of this turn's sources whose name, with or without its brand, is on
+        `line` (row #36, item 24). A product source's first line is its name."""
+        folded = " ".join(line.casefold().split())
+        named = set()
+        for source in self.sources:
+            if source.source_type != "product" or not _PRODUCT_ID.fullmatch(source.source_id):
+                continue
+            title = " ".join(source.text.split("\n", 1)[0].casefold().split())
+            brand = _BRAND.search(source.text)
+            names = {title}
+            rest = title
+            if brand and title.startswith(brand.group(1).casefold() + " "):
+                rest = title[len(brand.group(1)) + 1 :]
+                names.add(rest)
+            if any(len(name.split()) >= 2 and name in folded for name in names):
+                named.add(source.source_id)
+                continue
+            # Security review F2/F4: a short name, the word after the brand ("the Squall").
+            short = rest.split(" ", 1)[0]
+            if (
+                len(short) >= 4
+                and short.isalpha()
+                and re.search(rf"\b{re.escape(short)}\b", folded)
+            ):
+                named.add(source.source_id)
+        return named
 
     def _states_no_stock(self, view: View, found: re.Match[str], span: str) -> bool:
         """Row 18a, part 4: a stock word in a sentence that says stock is not known, or that the
@@ -1303,8 +1491,11 @@ class OutputCheck:
         """`_negated`, then the sentence it does not reach (row 18a, M-B): None when a negation sits
         earlier in the sentence. The text before comes from the whole raw stream when there is one,
         as the view may start after a newline or 2L back; `live_backed` passes its whole text. A
-        sentence that starts more than `NEGATION_REACH` back is unread: None."""
-        negated = _negated(view.text, found.start())
+        sentence that starts more than `NEGATION_REACH` back is unread: None. Row #36, item 29:
+        before a claim of no stock, the assistant's own failed cart action is no negation."""
+        span = re.sub(r"\s+", " ", view.text[found.start() : found.end()])
+        no_stock = bool(_NEGATIVE.search(span))
+        negated = _negated(view.text, found.start(), no_stock=no_stock)
         if negated is not False:
             return negated
         if self._raw:
@@ -1315,7 +1506,7 @@ class OutputCheck:
             at = bisect_left(view.exact_index, view.index[found.start()])
             origin = max(0, at - NEGATION_REACH)
             before, whole = view.exact[origin:at], origin == 0
-        return None if negated_in_sentence(before, whole=whole) else False
+        return None if negated_in_sentence(before, whole=whole, no_stock=no_stock) else False
 
     def _blocking_class(self, start: int, end: int) -> str | None:
         """The class of the earliest blocking match in raw [start, end), dropped classes left out,
@@ -1521,6 +1712,12 @@ class OutputCheck:
                     if self._undecided is None or start < self._undecided:
                         self._undecided = start
                     continue
+                if not final and self._line_pending(pattern, end):
+                    # Row #36, item 24: a list line's stock claim waits for the line's end, where
+                    # its citation usually stands, as a duration waits for its sentence.
+                    if self._undecided is None or start < self._undecided:
+                        self._undecided = start
+                    continue
                 if self._exempt(pattern, view, found, self._raw[start:end]):
                     continue
                 if best is None or start < best.start:
@@ -1670,6 +1867,35 @@ class OutputCheck:
             self._deltas.pop(0)
         return out
 
+    def _drop_trailing_citations(self, final: bool) -> bool:
+        """Row #36, item 10: drop the citations standing alone right after a removed sentence.
+        True while what follows cannot be told yet (the stream has stopped inside them)."""
+        at = self._consumed
+        while at < len(self._raw) and self._raw[at] in " \t":
+            at += 1
+        if at == len(self._raw) or self._raw[at] != "[":
+            if at == len(self._raw) and not final and at - self._consumed < 64:
+                return True  # only whitespace so far
+            self._after_drop = False
+            return False
+        found = _TRAILING_CITATIONS.match(self._raw, self._consumed)
+        nxt = found.end() if found else at  # what follows the citations, or the open bracket
+        ahead = nxt  # past spaces: another citation may follow them (test-writer finding 3)
+        while ahead < len(self._raw) and self._raw[ahead] in " \t":
+            ahead += 1
+        if ahead == len(self._raw) or (
+            self._raw[ahead] == "[" and "]" not in self._raw[ahead : ahead + 64]
+        ):
+            if not final and len(self._raw) - nxt < 64:
+                return True  # another citation, or the text after them, may still be arriving
+        self._after_drop = False
+        if found and (nxt == len(self._raw) or self._raw[nxt].isspace()):
+            self._consumed = self._plain_since = nxt
+            self._matched_to = max(self._matched_to, nxt)
+            self._words_to = max(self._words_to, nxt)
+            self._markers_to = max(self._markers_to, nxt)
+        return False
+
     def _on_screen(self, fixed: str) -> bool:
         """Whether a whole, plain copy of `fixed` is on screen in this answer (row #17, the user's
         item 3). The screen is searched once as it grows, from a little before where the last
@@ -1691,9 +1917,14 @@ class OutputCheck:
             self._clean_markers(final)
             if self._dropping is not None:
                 origin = max(self._dropping.end, self._drop_from)
-                boundary = _BOUNDARY.search(self._raw, origin)
+                boundary = _DROP_BOUNDARY.search(self._raw, origin)
                 if boundary is None and not final:
-                    self._drop_from = max(origin, len(self._raw) - 1)
+                    # Security review F5: a stop whose citation is still arriving is searched again
+                    # from that stop, not skipped.
+                    pending = _PENDING_STOP.search(self._raw, max(origin, len(self._raw) - 1024))
+                    self._drop_from = (
+                        pending.start() if pending else max(origin, len(self._raw) - 1)
+                    )
                     return out
                 end = len(self._raw) if boundary is None else boundary.start()
                 if boundary is not None and self._raw[boundary.start()] != "\n":
@@ -1731,6 +1962,11 @@ class OutputCheck:
                 self._consumed = self._plain_since = end
                 self._dropping, self._lead = None, ""
                 self._matched_to = self._words_to = end
+                self._after_drop = True
+            if self._after_drop:
+                waiting = self._drop_trailing_citations(final)
+                if waiting:
+                    return out
             if self._skip_space:
                 gap = self._consumed
                 while gap < len(self._raw) and self._raw[gap] in " \t":

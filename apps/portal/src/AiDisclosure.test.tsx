@@ -34,8 +34,10 @@ function ask(text: string) {
 
 const sendButton = () => screen.getByRole("button", { name: "Send" });
 
-/** The turn has finished: `busy` is false again, and the question is still typed. */
-const turnOver = () => waitFor(() => expect(sendButton()).toBeEnabled());
+/** The turn has finished: `busy` is false again. Row #36, item 6: the box is emptied on send, so
+ * Send stays disabled and the chat's own `aria-busy` is the signal. */
+const turnOver = () =>
+  waitFor(() => expect(screen.getByRole("region", { name: "Chat" })).toHaveAttribute("aria-busy", "false"));
 
 function expectDisclosureShown() {
   const note = screen.getByRole("note", { name: "AI disclosure" });

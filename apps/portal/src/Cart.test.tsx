@@ -34,8 +34,9 @@ afterEach(() => {
 describe("[CHK-01] Cart component", () => {
   it("shows the server's figures and marks a line that is out of stock", () => {
     render(<Cart state={{ kind: "ready", cart: CART }} />);
-    expect(screen.getByText(/× 2: 39.98 GBP \(out of stock\)/)).toBeInTheDocument();
-    expect(screen.getByTestId("cart-subtotal")).toHaveTextContent("Subtotal: 39.98 GBP");
+    // Row #36, item 7: the site's money format, the same figures exactly as the gateway sent them.
+    expect(screen.getByText(/× 2: £39\.98 \(out of stock\)/)).toBeInTheDocument();
+    expect(screen.getByTestId("cart-subtotal")).toHaveTextContent("Subtotal: £39.98");
   });
 
   it("offers no control that places an order or pays", () => {

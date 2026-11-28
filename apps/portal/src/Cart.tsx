@@ -1,4 +1,5 @@
 import type { CartLine, CartState } from "./cartApi";
+import { formatMoney } from "./shopApi";
 
 export const CART_UNAVAILABLE = "Cart unavailable";
 export const CART_EMPTY = "Your cart is empty.";
@@ -7,8 +8,10 @@ function variantText(line: CartLine): string {
   return [line.colour, line.size, line.fit].filter((part) => part).join(", ");
 }
 
+// Row #36, item 7: the site's money format ("$72.00"), not "72.00 USD".
 function money(amount: string | null, currency: string | null): string {
-  return amount === null ? "not sold in your region" : `${amount} ${currency ?? ""}`.trim();
+  if (amount === null) return "not sold in your region";
+  return currency === null ? amount : formatMoney({ amount, currency });
 }
 
 /** The cart in the chat panel (row #16, CHK-01): only what GET /api/cart returned. */

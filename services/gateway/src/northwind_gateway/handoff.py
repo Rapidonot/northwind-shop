@@ -64,6 +64,12 @@ NOTICE = (
     "You asked for a person. Someone from Northwind's care team will take over this chat. Until "
     "they reply, you're still chatting with an AI assistant."
 )
+# Row #36, item 27: a second request in the same session gets the first reference back from the
+# desk; the shopper is told it is already with the team, not that a new one has opened.
+ALREADY_NOTICE = (
+    "Your request is already with Northwind's care team. Until they reply, you're still chatting "
+    "with an AI assistant."
+)
 UNAVAILABLE = "A person can't be reached from here right now. Please try again."
 NO_STORE = {"Cache-Control": "no-store"}
 _LETTERS = "abcdefghijklmnop"
@@ -211,7 +217,8 @@ async def handoff(
         log.error("handoff failed: identity")
         return _envelope(503, "transient", True, UNAVAILABLE)
     # A known identity gets its first reference back, so no cart read (security re-review N2).
-    cart = None if desk.known(identity) else await _cart(reader, caller)
+    repeat = desk.known(identity)
+    cart = None if repeat else await _cart(reader, caller)
     try:
         request = HandoffRequest(
             identity, body.trigger, tuple(Turn(turn.role, turn.text) for turn in body.turns), cart
@@ -229,6 +236,7 @@ async def handoff(
     content: dict[str, Any] = {
         "status": "queued",
         "reference": opened.value.reference,
-        "notice": NOTICE,
+        "notice": ALREADY_NOTICE if repeat else NOTICE,
+        "repeat": repeat,  # row #36, item 27
     }
     return JSONResponse(status_code=202, content=content, headers=NO_STORE)

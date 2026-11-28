@@ -72,8 +72,12 @@ def citations(text: str) -> dict[str, Any]:
 
 
 def test_the_citations_event_carries_a_card_per_cited_source(
-    client: tuple[ScriptedLLM, TestClient],
+    client: tuple[ScriptedLLM, TestClient], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # Row #36 (the advisor's finding 15): a photo directory of the test's own, so the expected
+    # flag is a fact of the fixture, not the code's own reading.
+    (tmp_path / "P0178.webp").write_bytes(b"x")
+    monkeypatch.setenv("PORTAL_PHOTO_DIR", str(tmp_path))
     llm, http = client
     llm.reply_stream("It is a flatweave rug [P0178]. ", "One reviewer found it warm [R01080].")
     data = citations(http.post("/api/chat", json={"message": "Tell me about the rug"}).text)
@@ -86,6 +90,7 @@ def test_the_citations_event_carries_a_card_per_cited_source(
                 "title": "Larchpell Larch Area Rug",
                 "brand": "Larchpell",
                 "department": "Living",
+                "photo": True,  # row #36, item 2: P0178.webp is in the photo directory
             },
             {"id": "R01080", "type": "review"},
         ],

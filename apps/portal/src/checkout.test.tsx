@@ -312,8 +312,15 @@ describe("[SA-01] order history", () => {
     const orders = within(list).getAllByText(/^O\d{6}$/).map((e) => e.textContent);
     expect(orders).toEqual(["O900001", "O000801"]);
     expect(list).toHaveTextContent("2026-11-27 · not yet with the carrier");
-    expect(await within(list).findByText("Brindlemoor Gale Rain Jacket × 1")).toBeInTheDocument();
-    expect(within(list).getByText("P0001 × 2")).toBeInTheDocument(); // no name read: the ID, never a guess
+    // Row #36, item 20: the name links to the product page; a product whose name was not read gets
+    // "View product", never a guess and never the raw ID.
+    const named = await within(list).findByRole("link", { name: "Brindlemoor Gale Rain Jacket" });
+    expect(named).toHaveAttribute("href", "#/p/P0004");
+    expect(named.closest("li")).toHaveTextContent("Brindlemoor Gale Rain Jacket × 1");
+    const unnamed = within(list).getByRole("link", { name: "View product" });
+    expect(unnamed).toHaveAttribute("href", "#/p/P0001");
+    expect(unnamed.closest("li")).toHaveTextContent("View product × 2");
+    expect(list).not.toHaveTextContent("P0001");
   });
 
   it("asks a signed-out shopper to sign in, never shows an empty list", async () => {

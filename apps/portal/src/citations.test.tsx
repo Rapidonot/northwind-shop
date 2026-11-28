@@ -28,7 +28,7 @@ async function answer(text: string, ids: string[]) {
   const shown = await screen.findByTestId("answer");
   await vi.waitFor(() => expect(shown).toHaveTextContent(/\S/));
   await vi.waitFor(() =>
-    expect(within(shown).queryAllByRole("link")).toHaveLength(ids.length),
+    expect(within(shown).queryAllByRole("button")).toHaveLength(ids.length),
   );
   return shown;
 }
@@ -38,13 +38,16 @@ afterEach(() => {
 });
 
 describe("[SA-02] a citation group is read as the server reads it", () => {
+  // Row #36, item 4: each cited ID is a numbered button (its ID in `data-source`); a group with none
+  // stays exactly as streamed, and one with some keeps its other parts as text.
   it.each(cases)("[$group]", async ({ group, ids }) => {
     const text = `Warm [${group}].`;
     const shown = await answer(text, ids);
-    const links = within(shown).queryAllByRole("link");
-    expect(links.map((link) => link.getAttribute("href"))).toEqual(
-      ids.map((id) => `#source-${id}`),
-    );
-    expect(shown.textContent).toBe(text);
+    const links = within(shown).queryAllByRole("button");
+    expect(links.map((link) => link.getAttribute("data-source"))).toEqual(ids);
+    if (ids.length === 0) expect(shown.textContent).toBe(text);
+    const rest = group.split(/[,;]/).map((p) => p.trim()).filter((p) => p !== "" && !ids.includes(p));
+    for (const part of rest) expect(shown.textContent).toContain(part);
+    for (const id of ids) expect(shown.textContent).not.toContain(id);
   });
 });

@@ -14,6 +14,7 @@ import {
   signInDemo,
   type SummaryState,
 } from "./cartApi";
+import { ProductImage } from "./ProductTile";
 import { href } from "./router";
 import { fetchProducts, formatMoney, type Tile } from "./shopApi";
 
@@ -31,21 +32,59 @@ const ISSUE_TEXT: Record<string, string> = {
   over_order_limit: "This order is above the demo's order limit.",
 };
 
-/** Names for product IDs the page shows (substitutes, history lines), read for those IDs only. */
-function useNames(ids: string[]): Map<string, Tile> {
-  const [tiles, setTiles] = useState<Map<string, Tile>>(new Map());
+type Names = { kind: "loading" | "ready" | "failed"; tiles: Map<string, Tile> };
+
+/** Names for product IDs the page shows (substitutes, history lines), read for those IDs only.
+ * Row #36, item 20: whether the read is still loading or failed, so no raw ID is shown either way. */
+const LOADING: Names = { kind: "loading", tiles: new Map() };
+
+function useNameLookup(ids: string[]): Names {
+  // The result is kept with the IDs it was read for: anything else is still loading.
+  const [result, setResult] = useState<{ key: string; names: Names } | null>(null);
   const key = [...new Set(ids)].sort().join(",");
   useEffect(() => {
     if (!key) return;
     let live = true;
     void fetchProducts({ ids: key.split(",") }).then((found) => {
-      if (live && found.kind === "ready") setTiles(new Map(found.value.products.map((t) => [t.product_id, t])));
+      if (!live) return;
+      setResult({
+        key,
+        names:
+          found.kind === "ready"
+            ? { kind: "ready", tiles: new Map(found.value.products.map((t) => [t.product_id, t])) }
+            : { kind: "failed", tiles: new Map() },
+      });
     });
     return () => {
       live = false;
     };
   }, [key]);
-  return tiles;
+  return result !== null && result.key === key ? result.names : LOADING;
+}
+
+function useNames(ids: string[]): Map<string, Tile> {
+  return useNameLookup(ids).tiles;
+}
+
+/** One line of a past order: its photo and name, linked to the product; while names load, a
+ * placeholder; if they cannot be read, "View product". Never the raw product ID (row #36, item 20). */
+function OrderLine({ line, names }: { line: { product_id: string; quantity: number }; names: Names }) {
+  const tile = names.tiles.get(line.product_id);
+  const link = href({ page: "product", id: line.product_id });
+  if (tile) {
+    return (
+      <li className="order-line">
+        <ProductImage id={tile.product_id} name={tile.name} photo={tile.photo} size="tile" />
+        <a href={link}>{tile.name}</a> × {line.quantity}
+      </li>
+    );
+  }
+  return (
+    <li className="order-line">
+      {names.kind === "loading" ? <span className="muted">Loading…</span> : <a href={link}>View product</a>} ×{" "}
+      {line.quantity}
+    </li>
+  );
 }
 
 function SignIn({ prompt, onSignedIn }: { prompt: string; onSignedIn: () => void }) {
@@ -235,7 +274,7 @@ export function OrdersPage() {
     };
   }, [round]);
   const ids = state.kind === "ready" ? state.orders.flatMap((o) => o.lines.map((l) => l.product_id)) : [];
-  const names = useNames(ids);
+  const names = useNameLookup(ids);
   return (
     <section className="orders" aria-label="Orders">
       <div className="page-head">
@@ -256,9 +295,7 @@ export function OrdersPage() {
               </div>
               <ul className="order-lines">
                 {order.lines.map((line) => (
-                  <li key={line.variant_id}>
-                    {names.get(line.product_id)?.name ?? line.product_id} × {line.quantity}
-                  </li>
+                  <OrderLine key={line.variant_id} line={line} names={names} />
                 ))}
               </ul>
               {order.total && <p className="order-total">{formatMoney(order.total)}</p>}

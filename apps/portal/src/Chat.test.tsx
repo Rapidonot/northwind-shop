@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Chat, PRICE_NOTE } from "./Chat";
 import { parseFrames } from "./chatStream";
@@ -78,7 +78,11 @@ describe("[SA-02] Chat", () => {
     );
     ask("How do I wash it?");
     expect(await screen.findByText("FAQ-001")).toBeInTheDocument();
-    expect(screen.getByTestId("answer")).toHaveTextContent("Wash it cold [FAQ-001].");
+    // Row #36, item 4: the cited marker shows as a small number, its source reachable from it.
+    const answer = screen.getByTestId("answer");
+    expect(answer).toHaveTextContent("Wash it cold 1.");
+    expect(answer).not.toHaveTextContent("[FAQ-001]");
+    expect(within(answer).getByRole("button", { name: "Source 1" })).toBeInTheDocument();
   });
 
   it("drops the partial text when a cut-off attempt is retried", async () => {

@@ -192,7 +192,8 @@ describe("[SA-01] the product page", () => {
     render(<ProductPage id="P0056" />);
     const size = await screen.findByRole("group", { name: "Size" });
     expect(within(size).getAllByRole("button").map((b) => b.textContent)).toEqual(["S", "M"]);
-    expect(within(size).getByRole("button", { name: "S" })).toHaveAttribute("aria-pressed", "true");
+    // Row #36, item 19: the page opens on M when the colour has it.
+    expect(within(size).getByRole("button", { name: "M" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("lists the specifications from the record's own fields, in the screenshot's order", async () => {

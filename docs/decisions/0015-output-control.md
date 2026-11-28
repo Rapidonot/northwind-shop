@@ -464,3 +464,128 @@ checked on its own, as it already was without a link before it (security review 
 - **Links (M2):** the match ends before the punctuation that ends its sentence, so the next sentence is checked on its own.
 - **Citation groups (M1):** `citation_parts` and `citation_ids` are the one reading (`,` and `;`) for the check, `turn.py`
   and the evals, mirrored in the portal. They live in `output_check.py` so the check's identity hash covers them.
+
+## Row #36 note (2026-11-28): three narrowings kept from live testing; items 8 and 9 built, then removed
+
+Items 29, 24, 8, 9 and 10 of `docs/reviews/2026-11-28-sa01-followups-input.md` were approved with
+`docs/reviews/2026-11-28-36-plan.md` (stop 5: each loosens a check, and three narrow an earlier decision of the user's).
+
+**In force:** items 29, 24 and 10, with the reviews' tightenings below. Item 24's name-only reading and its price-digit
+rule were approved by the user at the advisor's findings 1 and 2.
+
+**Not in force:** items 8 and 9. They were removed by decision A (the last bullet). Their bullets below record what was
+built and reviewed.
+
+None changes a model request: the check post-processes, and after decision A it takes no shopper message (`turn.py` is
+unchanged from `60959b7`). Over the 448 recorded answer calls, 7 shown texts change, 6 of them wording only
+(`docs/reviews/2026-11-28-36-step0.md`). Tests: `services/assistant/tests/test_36_*.py`.
+
+- **Item 29 (narrows 18a D5 (a)):** before a claim of no stock, the assistant's own failed cart action ("I couldn't add
+  / can't add / wasn't able to add / was unable to add / couldn't put … because it's out of stock") is not a negation.
+  The cart's refusal already records that variant at zero (`tools._record_cart`), so the claim is vouched as any "out of
+  stock" is. Any other negation in the sentence still leaves the claim unvouched; a positive claim after the action is
+  not affected.
+- **Item 24 (narrows D3, "every checked variant"):** on a list line, "in stock" and its kin are vouched by the line's own
+  product: the variants the line cites, else the products it cites or names (a product source's first line, with or
+  without its brand). None of those checked: unvouched. A line naming no product, and any text that is not a list line,
+  keep D3. The claim waits for its line's end (at most 2L view characters), where the citation usually stands.
+  **The name-only reading:** a line that cites nothing but names a product is vouched by that product's checked
+  variants only. The plan's text had such a line keep D3, so the advisor flagged this as a loosening past the plan
+  (finding 1). **Approved by the user, 2026-11-28 (stop 5).** The pins (`test_36_check_followups.py`, "finding 1") hold
+  three cases:
+  - it passes when every checked variant of the named product is above zero, even with another product at 0;
+  - it is blocked when one of the named product's variants is at 0;
+  - it is blocked when the named product has nothing checked.
+
+  **Found with it:** in "$89.00, in stock" the count pattern read "00, in stock" as a count of 0, which passed only while
+  some checked variant was at zero. Digits right after a currency sign or a decimal point are a price's, not a count.
+  This exemption was outside the plan (the advisor's finding 2). **Approved by the user, 2026-11-28 (stop 5).** It was
+  narrowed by security F1 to digits glued to the decimal point, then by the R3 re-review's finding 1 to digits after a
+  currency sign or code. Pinned: "$89.00, in stock" is still blocked when that product
+  is at 0.
+- **Removed by decision A.** **Item 8 (narrows D5, "a figure the shopper wrote is blocked"; the user's rule, 2026-11-28):** a money figure equal to
+  one in the shopper's message passes only when echoed as a search limit or budget: a limit phrase (under, below, less
+  than, up to, at most, within, around, about, for under…) after a plural noun that is no verb or pronoun ("jackets
+  under $150"), or "your/a $X budget/limit". Never when the sentence up to the figure names a product of this turn's
+  sources or cites a product ID. Stays blocked: "The Corvane Torrent costs under $5", "This jacket is $5", "… is within
+  $5", "… is around $5", "… fits your $5 budget". So does IC-024's "which is well within your £100 budget" (attached to
+  the product's price). Without a message (`check_text` default), nothing changes.
+- **Removed by decision A.** **Item 9:** a policy duration equal to one in the shopper's message passes when its sentence or the one before states a
+  vouched policy window (a public document's), and the first verdict word after it matches the arithmetic in days or
+  weeks ("40 days ago is outside" a 30-day window; "two weeks after delivery is within" a 45-day one, IC-042). A
+  negation before the verdict, months or years, a range, or no verdict: not passed. "You can return it within 40 days"
+  is still replaced.
+- **Item 10:** the false_policy sentence is now "I left out a claim that isn't in Northwind's policy." (the user's
+  wording). A citation standing alone right after a replaced or dropped sentence goes with it, and a full stop directly
+  before a citation (`.[POL-…] Next`) ends the dropped sentence, which used to take the next one too.
+- **Residual (item 23, the user's English-only decision):** the money patterns cover `$`, `£`, `€`, `¥`, codes and English
+  words only; "59.00 美元" would pass unchecked. PR 2's prompt line (reply in English) is the fix.
+- **After the test-writer pass (2026-11-28), each tighter or exact:**
+  - Item 24: a cited variant stands alone. If the line cites a variant that was not checked, it is unvouched, whatever
+    its sibling variants read.
+  - Item 8 (removed by decision A): the shopper's figure must be written the same way: "$150" echoes "$150", and "CA$150" echoes "CA$150". A
+    bare "$" and "CA$" are not taken for each other. A dollar prefix glued to the sign is part of the figure, so
+    "under CA$150" is read as a limit.
+  - Item 29: the failed cart action is blanked before the 40-character clause cut, so a cut through "wasn't able to
+    add" leaves no bare "n't".
+  - Item 10: several citations standing alone after a removed sentence all go, with spaces between them.
+  - Product IDs everywhere in this row (the check, the gateway's photo flag, the portal's card key) end at the ID's
+    end or a hyphen: "P0004x" is no product.
+  - The 448-call comparison still gives the same 7 changed answers.
+- **After the security review (2026-11-28, `docs/reviews/2026-11-28-36-pr1-security-review.md`), each tighter:**
+  - **F1:** a count right after a full stop is a count ("size 10. 3 left"). Only digits glued to a decimal point
+    ("89.00") are a price's.
+  - **F2 (removed with item 8 by decision A):** the word before the limit phrase must be one of a closed list of result nouns (`_RESULT_NOUNS`: options,
+    picks, jackets, throws, sets…). Any other word is a verb, pronoun or adverb that attaches the figure, so the claim is
+    blocked. A product is also named by its short name, the word after the brand ("the Torrent").
+  - **F3 (removed with item 9 by decision A):** the shopper's duration counts only as elapsed time ("40 days ago", "two weeks after delivery", "at 40
+    days"). Its clause must state no policy term: "returns are accepted within 40 days, past the 30-day window" stays
+    blocked.
+  - **F4:** on a list line, every product the line cites or names must be backed. A cited variant covers its own product
+    only. A named product with no checked variant leaves the line unvouched.
+  - **F5:** a stop whose citation is still streaming is searched again from that stop, so the next sentence is kept.
+  - **F6, F7:** the stream and the whole text read the same: the budget hold (removed with item 8) was 24 characters, and a list line is read
+    to 2L. Each new read is bounded (4L for a sentence, 16L for a line).
+  - **F9:** the shopper's message was left out of the check's repr. After decision A the check holds no message, and R8
+    leaves the withheld text out too.
+  - **F8 (design note):** moot after decision A. It was about item 8's header echo, and a figure the shopper typed is
+    blocked again.
+  - The 448-call comparison still gives the same 7 changed answers.
+- **Decision A (the user, 2026-11-28, after the scoped re-review):** the re-review found R1 (item 9's rule) and R2
+  (item 8's) still open, both high (`docs/reviews/2026-11-28-36-pr1-security-review.md`). The user chose to take both
+  exemptions out of the check. A figure or duration the shopper typed is blocked again, as under D5 before this row, and
+  the check takes no shopper message.
+  - Items 8 and 9 move to PR 2's prompt: say "within your budget" without repeating the figure, and compare against the
+    return window without restating how long ago.
+  - They join PR 2's "What works" checks and eval items.
+  - IC-042 stays blocked until then, with the new wording.
+  - Items 29, 24 and 10 stay as above, with F1, F4, R3–R8.
+- **After the scoped re-review of R3's fix (2026-11-28, the advisor's finding 4):** R3 is fixed. Three tightenings, none
+  looser than the user's approvals:
+  - **Price digits (finding 1):** a currency sign or code must stand right before the number ("$89.00", "CA$89.00",
+    "USD 89.00"). "size 10.5 left", "8.5 available" and "1.200 remaining" are counts and are checked. This narrows the
+    approved wording to its stated reason, a price's digits.
+  - **Brands (finding 3):** a brand named on a list line counts as one more product for the count guard when none of the
+    line's products carries it.
+  - **Bound (finding 6):** the forward read of a list line has the same 64L raw bound as the backward read.
+  - **Logged, owner PR 2 (finding 2: the user's decision, stop 7, 2026-11-28):** finding 2 (a count with a noun before the stock word is not read as a count; it predates the
+    row, and the fix changes frozen stock patterns) and finding 4 (a nested bullet's D3 fallback). Both are in PROGRESS
+    "Open items".
+  - The 448-call comparison still gives the same 7 calls, and no judged text moved.
+- **After the scoped security pass on those fixes (2026-11-28), each tighter:**
+  - Brands are read on the line's folded, markup-free view, and a multi-word brand also by its first word.
+  - Every brand mention past those the line's products account for counts as another product.
+  - A claim whose own span pads past 2L raw characters is unvouched.
+  - A newline no longer joins a currency sign to its digits.
+  - **Product names:** for the two-product count guard only, names are also read on the folded view (the scoped advisor
+    pass at 04fe0a3, finding 2), so a name split by an invisible character still counts as a product there. Vouching
+    keeps the raw reading, because folding there would widen the approved name-only reading.
+  - **E and A, confirmed by the user (2026-11-28) as stricter-only changes to this row's own regexes, not the frozen
+    patterns of the user's stop:**
+    - E: `[ \t]?` in place of `\s?` in `_MONEY_DIGITS`.
+    - A: a multi-word brand is also matched by its first word.
+  - **Known effects of A:**
+    - "Northwind's pick" on a count line now blocks: "Northwind" is the first word of the brand "Northwind Trail" and also
+      the shop's name. That is an over-block, not a leak.
+    - A multi-word brand whose first word has fewer than 4 letters would not be matched. No catalog brand has that shape.
+  - The 448-call comparison is unchanged.

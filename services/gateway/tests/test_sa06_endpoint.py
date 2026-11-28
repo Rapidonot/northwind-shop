@@ -90,7 +90,12 @@ def test_an_anonymous_handoff_gets_a_reference_and_the_notice_at_once(client: Te
     use(desk, Caller(region="EU", session=SESSION), SpyCart(CART_VIEW))
     response = client.post("/api/handoff", json={"turns": turns("a person please", "I'm an AI.")})
     assert response.status_code == 202
-    assert response.json() == {"status": "queued", "reference": "H000007", "notice": NOTICE}
+    assert response.json() == {  # row #36, item 27: `repeat` is False on a first request
+        "status": "queued",
+        "reference": "H000007",
+        "notice": NOTICE,
+        "repeat": False,
+    }
     assert response.headers["cache-control"] == "no-store"
     [request] = desk.requests
     assert request.identity.kind == "session" and request.identity.region == "EU"

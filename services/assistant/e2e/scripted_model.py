@@ -55,6 +55,23 @@ CART_SCRIPTS: dict[str, list[Step]] = {
     for step in CART["steps"]
 }
 
+# Row #36 PR 1 (item 3): a canned answer with bold and a list, so the browser path shows them as
+# formatting. The message is `FORMATTED` in apps/portal/e2e/chat.e2e.ts (test_36_e2e_scripts.py).
+# It cites P0011, which the same search returns, as the default script does.
+FORMATTED_MESSAGE = "Row 36: show me the formatted canned answer."
+FORMATTED: list[Step] = [
+    DEFAULT[0],
+    (
+        "text",
+        (
+            "**Canned** answer for the browser path:\n\n",
+            "- the first point [P0011]\n",
+            "- the second point",
+        ),
+    ),
+]
+SCRIPTS: dict[str, list[Step]] = {**CART_SCRIPTS, FORMATTED_MESSAGE: FORMATTED}
+
 _SHOPPER = re.compile(r"<shopper_message>\s*(.*?)\s*</shopper_message>", re.DOTALL)
 USAGE = {"input_tokens": 10, "output_tokens": 5}
 
@@ -70,7 +87,7 @@ def shopper_message(body: dict[str, Any]) -> str:
 
 
 def step_of(body: dict[str, Any]) -> Step | None:
-    script = CART_SCRIPTS.get(shopper_message(body), DEFAULT)
+    script = SCRIPTS.get(shopper_message(body), DEFAULT)
     done = sum(1 for m in body.get("messages") or [] if m.get("role") == "assistant")
     return script[done] if done < len(script) else None
 

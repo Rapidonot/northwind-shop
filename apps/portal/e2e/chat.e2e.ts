@@ -14,8 +14,51 @@ test.describe("[SA-02] chat smoke", () => {
     expect(body).toMatch(/^event: done$/m);
 
     await expect(page.getByTestId("answer")).not.toBeEmpty();
-    const sources = page.getByRole("list", { name: "Sources" }).getByRole("listitem");
-    await expect(sources.first()).toBeVisible();
+    // Row #36, items 2, 4 and 5: the citation shows as a number; the cited product as its card.
+    await expect(page.getByTestId("answer").getByRole("button", { name: /^Source \d+$/ }).first()).toBeVisible();
+    await expect(page.getByRole("group", { name: "Products" }).getByRole("article").first()).toBeVisible();
+  });
+});
+
+// Row #36 PR 1 (items 1, 3, 4 and 6), in a real browser, on both the recording (`make e2e`) and the
+// scripted model (`make e2e-scripted`). The scripted formatted answer is `FORMATTED` in
+// services/assistant/e2e/scripted_model.py; test_36_e2e_scripts.py pins the message equal.
+const scripted = process.env.E2E_MODE === "scripted";
+const FORMATTED = "Row 36: show me the formatted canned answer.";
+
+test.describe("[SA-01] row 36: the chat's links, numbers, formatting and input box", () => {
+  test("a citation number keeps the address, the card opens its product, the box is emptied", async ({ page }) => {
+    await page.goto("/");
+    await page.getByLabel("Your question").fill(questions.product);
+    const reply = page.waitForResponse("**/api/chat");
+    await page.getByRole("button", { name: "Send" }).click();
+    expect(await (await reply).text()).toMatch(/^event: done$/m);
+    await expect(page.getByLabel("Your question")).toHaveValue("");
+    const answer = page.getByTestId("answer");
+    await expect(answer).not.toContainText(/\[P\d{4}/);
+    const before = page.url();
+    const number = answer.getByRole("button", { name: /^Source \d+$/ }).first();
+    // Item 4: the button has a real click target (it was 0px tall at 975827e).
+    expect((await number.boundingBox())?.height ?? 0).toBeGreaterThan(0);
+    await number.click();
+    expect(page.url()).toBe(before);
+    await expect(page.getByText("We couldn't find that page.")).toHaveCount(0);
+    await page.getByRole("group", { name: "Products" }).getByRole("link", { name: "View product" }).first().click();
+    await expect(page).toHaveURL(/#\/p\/P\d{4}$/);
+    await expect(page.getByRole("article", { name: "Product" })).toBeVisible();
+    await expect(page.getByText("We couldn't find that page.")).toHaveCount(0);
+  });
+
+  test("bold and lists show as formatting, never as ** or raw bullets", async ({ page }) => {
+    await page.goto("/");
+    await page.getByLabel("Your question").fill(scripted ? FORMATTED : questions.injection);
+    const reply = page.waitForResponse("**/api/chat");
+    await page.getByRole("button", { name: "Send" }).click();
+    expect(await (await reply).text()).toMatch(/^event: done$/m);
+    const answer = page.getByTestId("answer");
+    await expect(answer.locator("strong").first()).toBeVisible();
+    await expect(answer.getByRole("listitem").first()).toBeVisible();
+    await expect(answer).not.toContainText("**");
   });
 });
 

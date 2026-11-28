@@ -47,7 +47,8 @@ function disclosed() {
 async function ask(text: string) {
   fireEvent.change(screen.getByLabelText("Your question"), { target: { value: text } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+  // Row #36, item 6: the box is emptied on send, so the turn's end is the chat's `aria-busy`.
+  await waitFor(() => expect(screen.getByRole("region", { name: "Chat" })).toHaveAttribute("aria-busy", "false"));
 }
 
 afterEach(() => {
