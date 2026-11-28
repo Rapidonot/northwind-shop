@@ -500,7 +500,8 @@ unchanged from `60959b7`). Over the 448 recorded answer calls, 7 shown texts cha
   **Found with it:** in "$89.00, in stock" the count pattern read "00, in stock" as a count of 0, which passed only while
   some checked variant was at zero. Digits right after a currency sign or a decimal point are a price's, not a count.
   This exemption was outside the plan (the advisor's finding 2). **Approved by the user, 2026-11-28 (stop 5).** It was
-  narrowed by security F1 to a point with nothing after it. Pinned: "$89.00, in stock" is still blocked when that product
+  narrowed by security F1 to digits glued to the decimal point, then by the R3 re-review's finding 1 to digits after a
+  currency sign or code. Pinned: "$89.00, in stock" is still blocked when that product
   is at 0.
 - **Removed by decision A.** **Item 8 (narrows D5, "a figure the shopper wrote is blocked"; the user's rule, 2026-11-28):** a money figure equal to
   one in the shopper's message passes only when echoed as a search limit or budget: a limit phrase (under, below, less
@@ -567,7 +568,14 @@ unchanged from `60959b7`). Over the 448 recorded answer calls, 7 shown texts cha
   - **Brands (finding 3):** a brand named on a list line counts as one more product for the count guard when none of the
     line's products carries it.
   - **Bound (finding 6):** the forward read of a list line has the same 64L raw bound as the backward read.
-  - **Logged, owner PR 2:** finding 2 (a count with a noun before the stock word is not read as a count; it predates the
+  - **Logged, owner PR 2 (finding 2: the user's decision, stop 7, 2026-11-28):** finding 2 (a count with a noun before the stock word is not read as a count; it predates the
     row, and the fix changes frozen stock patterns) and finding 4 (a nested bullet's D3 fallback). Both are in PROGRESS
     "Open items".
   - The 448-call comparison still gives the same 7 calls, and no judged text moved.
+- **After the scoped security pass on those fixes (2026-11-28), each tighter:**
+  - Brands are read on the line's folded, markup-free view, and a multi-word brand also by its first word.
+  - Every brand mention past those the line's products account for counts as another product.
+  - A claim whose own span pads past 2L raw characters is unvouched.
+  - A newline no longer joins a currency sign to its digits.
+  - Product names are not folded: that would widen the approved name-only reading.
+  - The 448-call comparison is unchanged.

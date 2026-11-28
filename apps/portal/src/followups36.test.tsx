@@ -298,3 +298,16 @@ describe("[SA-06] [NFR-08] item 27, security review note: once a person has join
     expect(screen.getByRole("status", { name: "Handoff" })).not.toHaveTextContent(HANDOFF_ALREADY);
   });
 });
+
+describe("[SA-01] the product-ID end boundary in the card key (the advisor's scoped pass, finding 3)", () => {
+  it("makes no product card, and no product link, for an ID that only starts like one", async () => {
+    const odd = { id: "P0004x", type: "product", title: "Odd" };
+    respondWith(answer("Odd [P0004x].", [odd]));
+    const ended = vi.fn();
+    render(<Chat onTurnEnd={ended} />);
+    await ask("Odd?", ended);
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(screen.queryByRole("link", { name: "View product" })).toBeNull();
+    expect(screen.getByRole("list", { name: "Sources" })).toHaveTextContent("Odd");
+  });
+});

@@ -639,7 +639,7 @@ _PRODUCT_ID = re.compile(r"P\d{4}(?=$|-)")
 # 10. 3 left" is a count after a full stop.
 # The R3 re-review's finding 1: only a price's digits, so a currency sign or code stands before the
 # number ("$89.00", "CA$89.00", "USD 89.00"); "size 10.5 left" and "1.200 remaining" are counts.
-_MONEY_DIGITS = re.compile(r"(?:[$£€¥]|\b(?:usd|cad|gbp|eur|aud))\s?(?:\d[\d,]*\.)?$")
+_MONEY_DIGITS = re.compile(r"(?:[$£€¥]|\b(?:usd|cad|gbp|eur|aud))[ \t]?(?:\d[\d,]*\.)?$")
 
 _BRAND = re.compile(r"^Brand: ([^.\n]{1,60})\.", re.MULTILINE)
 # Re-review R5: bracket bodies of any length, as `_CITATION` reads them; R6: given up after 1024
@@ -1348,6 +1348,8 @@ class OutputCheck:
         if not _LIST_ITEM.match(text, line_start):
             return None
         unvouched = LiveValues(self.live.prices, {})
+        if self._raw and hi - lo > 2 * L:
+            return unvouched  # the scoped pass's D: a claim padded inside its own span
         if self._raw and (self._wide(line_start, lo) > 16 * L or lo - line_start > 64 * L):
             return unvouched  # security review F7, re-review R4 and R7: read so far back only
         line_end = text.find("\n", hi)
@@ -1393,21 +1395,25 @@ class OutputCheck:
         return LiveValues(self.live.prices, {key: stock[key] for key in keys})
 
     def _other_brands(self, line: str, referred: set[str]) -> int:
-        """The R3 re-review's finding 3: brands named on `line` (whole words, at least 4 letters)
-        that none of the `referred` products carries, each counted as one more product, so a count
-        on the line is not read as a single product's."""
-        folded = " ".join(line.casefold().split())
+        """The R3 re-review's finding 3: products a line refers to only by brand, counted for the
+        count guard. Each brand is read on the line's folded, markup-free view (the scoped pass's
+        B), by its first word when it has several (A: "Halvardine" for "Halvardine Home"). Every
+        mention past those the line's `referred` products account for is one more product (C:
+        "the other Corvane shell")."""
+        folded = view_of(line, plain=True).text
         brand_of: dict[str, str] = {}
         for source in self.sources:
             if source.source_type == "product" and (found := _BRAND.search(source.text)):
                 brand_of[source.source_id] = found.group(1).casefold()
-        covered = {brand_of.get(product) for product in referred}
-        mentioned = {
-            brand
-            for brand in set(brand_of.values())
-            if len(brand) >= 4 and re.search(rf"\b{re.escape(brand)}\b", folded)
-        }
-        return len(mentioned - covered)
+        extra = 0
+        for brand in set(brand_of.values()):
+            key = brand.split()[0] if " " in brand else brand
+            if len(key) < 4:
+                continue
+            mentions = len(re.findall(rf"\b{re.escape(key)}\b", folded))
+            accounted = sum(1 for product in referred if brand_of.get(product) == brand)
+            extra += max(0, mentions - accounted)
+        return extra
 
     def _named_products(self, line: str) -> set[str]:
         """The products of this turn's sources whose name, with or without its brand, is on
