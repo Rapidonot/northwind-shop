@@ -42,7 +42,7 @@ const TYPE_LABEL: Record<string, string> = {
   document: "Guide or policy",
   review: "Shopper review",
 };
-const PRODUCT_ID = /^P\d{4}(?![0-9])/;
+const PRODUCT_ID = /^P\d{4}(?=$|-)/;
 
 /** The product a product or variant ID belongs to (`P0004-RST-REL-M` is `P0004`); any other ID is
  * its own key. */
@@ -163,6 +163,7 @@ export function Chat({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (message.trim() === "" || busy) return; // as the disabled Send button already says
     // Row #36, item 6: the box is emptied once a question is sent, card data or not.
     const question = message;
     setMessage("");
@@ -226,7 +227,8 @@ export function Chat({
   const products = [
     ...new Map(
       [...cards.values()]
-        .filter((card) => PRODUCT_TYPES.has(card.type) && card.title)
+        // Only a real product or variant ID makes a card, and so a link to a product page.
+        .filter((card) => PRODUCT_TYPES.has(card.type) && card.title && PRODUCT_ID.test(card.id))
         .map((card) => [sourceKey(card.id), card] as const)
         .reverse(),
     ).values(),

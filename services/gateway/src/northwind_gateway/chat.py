@@ -131,7 +131,7 @@ def chat_services() -> ChatServices:
 
 
 _PRODUCT_CARD_TYPES = frozenset({"product", "variant"})
-_CARD_PRODUCT = re.compile(r"P\d{4}(?![0-9])", re.ASCII)
+_CARD_PRODUCT = re.compile(r"P\d{4}(?=$|-)", re.ASCII)
 
 
 def _card(card: SourceCard, photos: frozenset[str]) -> dict[str, str | bool]:

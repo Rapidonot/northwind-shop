@@ -501,3 +501,15 @@ built (`turn.py`). Over the 448 recorded answer calls, 7 shown texts change (`do
   before a citation (`.[POL-…] Next`) ends the dropped sentence, which used to take the next one too.
 - **Residual (item 23, the user's English-only decision):** the money patterns cover `$`, `£`, `€`, `¥`, codes and English
   words only; "59.00 美元" would pass unchecked. PR 2's prompt line (reply in English) is the fix.
+- **After the test-writer pass (2026-11-28), each tighter or exact:**
+  - Item 24: a cited variant stands alone. If the line cites a variant that was not checked, it is unvouched, whatever
+    its sibling variants read.
+  - Item 8: the shopper's figure must be written the same way: "$150" echoes "$150", and "CA$150" echoes "CA$150". A
+    bare "$" and "CA$" are not taken for each other. A dollar prefix glued to the sign is part of the figure, so
+    "under CA$150" is read as a limit.
+  - Item 29: the failed cart action is blanked before the 40-character clause cut, so a cut through "wasn't able to
+    add" leaves no bare "n't".
+  - Item 10: several citations standing alone after a removed sentence all go, with spaces between them.
+  - Product IDs everywhere in this row (the check, the gateway's photo flag, the portal's card key) end at the ID's
+    end or a hyphen: "P0004x" is no product.
+  - The 448-call comparison still gives the same 7 changed answers.

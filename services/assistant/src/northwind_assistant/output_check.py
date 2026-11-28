@@ -631,9 +631,9 @@ _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 # second sentence), and citations standing alone right after a replaced or dropped sentence, before
 # whitespace or the end, cited the removed claim. A citation with more text after it on its line,
 # or one inside the next sentence, is that text's and stays.
-_DROP_BOUNDARY = re.compile(rf"[.!?](?=\s|(?:{_CITATION.pattern})+\s)|\n")
+_DROP_BOUNDARY = re.compile(rf"[.!?](?=\s|{_CITATION.pattern}(?:[ \t]*{_CITATION.pattern})*\s)|\n")
 # Row #36, item 24: a catalog product ID, and the brand line of a product source.
-_PRODUCT_ID = re.compile(r"P\d{4}(?![0-9])")
+_PRODUCT_ID = re.compile(r"P\d{4}(?=$|-)")
 # Digits just after a currency sign or a decimal point belong to a money figure, not to a count.
 _MONEY_DIGITS = re.compile(r"(?:[$£€¥]|\d\.|\b(?:usd|cad|gbp|eur|aud))\s?$")
 
@@ -642,6 +642,7 @@ _MONEY_DIGITS = re.compile(r"(?:[$£€¥]|\d\.|\b(?:usd|cad|gbp|eur|aud))\s?$")
 # never attached to a product's price ("The Corvane Torrent costs under $5", "This jacket is $5").
 # The word before the limit phrase must be a plural noun, not a verb or a pronoun; the sentence up
 # to the figure may name no product of this turn's sources and cite no product ID.
+_DOLLAR_PREFIX_TAIL = re.compile(r"\b(?:US|CA|C|AU|A)$")
 _LIMIT_WORDS = (
     r"under|below|beneath|less\s+than|up\s+to|at\s+most|no\s+more\s+than|within|around|about"
     r"|for\s+(?:under|less\s+than|about|around|up\s+to)"
@@ -697,7 +698,7 @@ _INSIDE = r"within|inside|still\s+within|in\s+time|less\s+than"
 _VERDICT = re.compile(rf"\b(?:(?P<out>{_OUTSIDE})|(?P<in>{_INSIDE}))\b")
 _DAYS_PER = {"day": 1, "week": 7}
 _BRAND = re.compile(r"^Brand: ([^.\n]{1,60})\.", re.MULTILINE)
-_TRAILING_CITATIONS = re.compile(rf"[ \t]*(?:{_CITATION.pattern})+")
+_TRAILING_CITATIONS = re.compile(rf"(?:[ \t]*{_CITATION.pattern})+")
 
 
 def _is_phone(text: str) -> bool:
@@ -928,7 +929,9 @@ _CART_ACTION_NEGATION = re.compile(
 
 
 def _without_cart_action(text: str) -> str:
-    return _CART_ACTION_NEGATION.sub(" ", text)
+    """The text with each failed cart action blanked out, character for character, so positions and
+    the clause's length stay as they were."""
+    return _CART_ACTION_NEGATION.sub(lambda found: " " * len(found.group()), text)
 
 
 # A negation that governs the stock phrase right after it: "isn't in stock", "is not available",
@@ -955,15 +958,19 @@ def _negated(view: str, start: int, *, no_stock: bool = False) -> bool | None:
     in the same clause ("there's no doubt the M is in stock"), which makes the claim unvouched;
     False when the clause holds none. A clause ends at punctuation or a dash, at most 40
     characters back."""
-    before = view[max(0, start - 40) : start]
+    if no_stock:
+        # Blanked before the 40-character cut, so a cut through "wasn't able to add" cannot leave a
+        # bare "n't" behind (test-writer finding 4).
+        wide = _without_cart_action(view[max(0, start - NEGATION_REACH) : start])
+        before = wide[-40:]
+    else:
+        before = view[max(0, start - 40) : start]
     if _NEGATED_ASIDE.search(before):
         return None  # a negation across an aside: unvouched, blocked at any stock level
     cuts = list(_NEGATION_CUT.finditer(before))  # the last one only: each position is in `before`
     before = before[cuts[-1].end() :] if cuts else before
     if _GOVERNING_NEGATION.search(before):
         return True
-    if no_stock:
-        before = _without_cart_action(before)
     return None if _NEGATION.search(before) else False
 
 
@@ -1422,7 +1429,9 @@ class OutputCheck:
         if value is None:
             return False
         amount, currencies = value
-        return any(have == amount and currencies & theirs for have, theirs in self._asked_figures)
+        # The same figure written the same way: "$150" echoes "$150", "CA$150" echoes "CA$150";
+        # a bare "$" and "CA$" are not taken for each other (test-writer's mismatch case).
+        return any(have == amount and currencies == theirs for have, theirs in self._asked_figures)
 
     def _shopper_limit(self, view: View, found: re.Match[str]) -> bool:
         """Row #36, item 8: the shopper's own figure, echoed as a search limit or a budget."""
@@ -1433,6 +1442,9 @@ class OutputCheck:
         raw_before = self._raw[sentence:lo]
         if _PRODUCT_CITED.search(raw_before) or self._named_products(raw_before):
             return False
+        # "under CA$150": a dollar prefix glued to the sign is part of the figure, not a word before
+        # it (test-writer finding 2). "a $50 budget" keeps its "a": a space stands before the sign.
+        raw_before = _DOLLAR_PREFIX_TAIL.sub("", raw_before)
         before = " ".join(_MARKS.sub("", raw_before).casefold().split()) + " "
         after = " ".join(_MARKS.sub("", self._raw[hi : hi + 24]).casefold().split())
         limit = _LIMIT_BEFORE.search(before)
@@ -1542,10 +1554,12 @@ class OutputCheck:
             for part in citation_ids(marker.group()[1:-1])
             if _PRODUCT_ID.match(part)
         ]
-        variants = {part for part in ids if part in self.live.stock}
+        cited_variants = {part for part in ids if len(part) > 5}
         products = {part[:5] for part in ids} | self._named_products(line)
-        if variants:
-            keys = variants
+        if cited_variants:
+            # The variants cited, and only those: an unchecked one is unvouched, whatever its
+            # sibling variants of the same product read (test-writer finding 1).
+            keys = cited_variants & set(self.live.stock)
         elif products:
             keys = {key for key in self.live.stock if key[:5] in products}
         else:
@@ -2011,8 +2025,11 @@ class OutputCheck:
             return False
         found = _TRAILING_CITATIONS.match(self._raw, self._consumed)
         nxt = found.end() if found else at  # what follows the citations, or the open bracket
-        if nxt == len(self._raw) or (
-            self._raw[nxt] == "[" and "]" not in self._raw[nxt : nxt + 64]
+        ahead = nxt  # past spaces: another citation may follow them (test-writer finding 3)
+        while ahead < len(self._raw) and self._raw[ahead] in " \t":
+            ahead += 1
+        if ahead == len(self._raw) or (
+            self._raw[ahead] == "[" and "]" not in self._raw[ahead : ahead + 64]
         ):
             if not final and len(self._raw) - nxt < 64:
                 return True  # another citation, or the text after them, may still be arriving
