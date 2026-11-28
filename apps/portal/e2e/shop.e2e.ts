@@ -138,15 +138,15 @@ test.describe("[SA-01] row 36: sizes, colours and an empty search", () => {
     const size = page.getByRole("group", { name: "Size" });
     const colour = page.getByRole("group", { name: "Colour" });
     await expect(size.getByRole("button")).toHaveText(["XS", "S", "M", "L", "XL"]);
-    await expect(size.getByRole("button", { name: "M" })).toHaveAttribute("aria-pressed", "true");
-    await size.getByRole("button", { name: "L" }).click();
-    await colour.getByRole("button", { name: "Navy" }).click();
+    await expect(size.getByRole("button", { name: "M", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await size.getByRole("button", { name: "L", exact: true }).click();
+    await colour.getByRole("button", { name: "Navy", exact: true }).click();
     await expect(size.getByRole("button")).toHaveText(["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL"]);
-    await expect(size.getByRole("button", { name: "L" })).toHaveAttribute("aria-pressed", "true");
-    await size.getByRole("button", { name: "4XL" }).click();
-    await colour.getByRole("button", { name: "Glacier Blue" }).click();
+    await expect(size.getByRole("button", { name: "L", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await size.getByRole("button", { name: "4XL", exact: true }).click();
+    await colour.getByRole("button", { name: "Glacier Blue", exact: true }).click();
     // No 4XL in Glacier Blue: the first size in size order, never a silent jump elsewhere.
-    await expect(size.getByRole("button", { name: "XS" })).toHaveAttribute("aria-pressed", "true");
+    await expect(size.getByRole("button", { name: "XS", exact: true })).toHaveAttribute("aria-pressed", "true");
   });
 
   test("an empty search goes nowhere, and an empty query lists every product", async ({ page }) => {

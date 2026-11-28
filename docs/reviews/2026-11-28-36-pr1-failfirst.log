@@ -335,3 +335,17 @@ AssertionError: promise resolved "{ kind: 'ready', …(1) }" instead of rejectin
 ### the cap tie, services/gateway/tests/test_36_portal_cap.py, at the current tree
 1 passed in 0.53s
 (a pin of two equal values: it has no earlier state to fail on)
+
+## The user's make e2e-scripted run at 975827e (2026-11-28): 3 failed, 2 did not run
+
+- chat.e2e.ts:5 and :30: the citation button (item 4) was hidden to Playwright. .cite has line-height 0 and .cite-link inherited it through font: inherit, so the button was 0px tall: no click target, no focus ring. A real bug in row #36's item 4.
+- shop.e2e.ts (the row-36 size journey): getByRole('button', {name: 'L'}) also matched XL. A test bug: the size and colour lookups in that journey now use exact: true.
+- The fix: .cite-link gets display: inline-block and line-height: 1, after the font shorthand (which would reset it); .cite keeps line-height 0, so the sup does not change the line spacing. chat.e2e.ts now also asserts the button's bounding box has a non-zero height.
+
+### The new rule test (src/followups36.test.tsx, "the citation button has a line box of its own"), in a copy of 975827e's apps/portal
+     × gives .cite-link display inline-block and line-height 1, after the font shorthand 5ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected '\n  padding: 0 1px;\n  border: 0;\n  …' to match /display:\s*inline-block/
+      Tests  1 failed | 1 passed | 21 skipped (23)
+(the pass: .cite's own line-height 0, kept)
+      Tests  515 passed (515)

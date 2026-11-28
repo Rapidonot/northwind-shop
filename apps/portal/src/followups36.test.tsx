@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Cart } from "./Cart";
@@ -309,5 +311,27 @@ describe("[SA-01] the product-ID end boundary in the card key (the advisor's sco
     expect(screen.queryByRole("article")).toBeNull();
     expect(screen.queryByRole("link", { name: "View product" })).toBeNull();
     expect(screen.getByRole("list", { name: "Sources" })).toHaveTextContent("Odd");
+  });
+});
+
+// Item 4, the user's e2e-scripted run at 975827e: the citation button inherited `.cite`'s
+// line-height 0 (through `font: inherit`) and was 0px tall, so Playwright saw it as hidden and the
+// click target and focus ring were lost. jsdom does no layout, so the rule itself is checked here;
+// chat.e2e.ts measures the button's height in a real browser.
+describe("[SA-01] item 4: the citation button has a line box of its own", () => {
+  const css = readFileSync(join(import.meta.dirname, "theme.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const body = (selector: string) => new RegExp(`(?:^|\\n)${selector.replace(".", "\\.")}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+
+  it("gives .cite-link display inline-block and line-height 1, after the font shorthand", () => {
+    const rule = body(".cite-link");
+    expect(rule).toMatch(/display:\s*inline-block/);
+    const lineHeight = rule.lastIndexOf("line-height");
+    expect(lineHeight).toBeGreaterThan(-1);
+    expect(rule.slice(lineHeight)).toMatch(/^line-height:\s*1\s*;/);
+    expect(lineHeight).toBeGreaterThan(rule.lastIndexOf("font:"));
+  });
+
+  it("keeps the sup from changing the line spacing", () => {
+    expect(body(".cite")).toMatch(/line-height:\s*0/);
   });
 });

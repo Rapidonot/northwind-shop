@@ -37,7 +37,10 @@ test.describe("[SA-01] row 36: the chat's links, numbers, formatting and input b
     const answer = page.getByTestId("answer");
     await expect(answer).not.toContainText(/\[P\d{4}/);
     const before = page.url();
-    await answer.getByRole("button", { name: /^Source \d+$/ }).first().click();
+    const number = answer.getByRole("button", { name: /^Source \d+$/ }).first();
+    // Item 4: the button has a real click target (it was 0px tall at 975827e).
+    expect((await number.boundingBox())?.height ?? 0).toBeGreaterThan(0);
+    await number.click();
     expect(page.url()).toBe(before);
     await expect(page.getByText("We couldn't find that page.")).toHaveCount(0);
     await page.getByRole("group", { name: "Products" }).getByRole("link", { name: "View product" }).first().click();

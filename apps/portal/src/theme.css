@@ -942,12 +942,17 @@ p {
   line-height: 0;
 }
 
+/* Row #36, item 4 (the user's e2e-scripted run at 975827e): .cite's line-height 0 keeps the sup
+   from changing the line spacing, but the button inherited it (font: inherit) and was 0px tall: no
+   click target, no focus ring. The button has its own line box. */
 .cite-link {
+  display: inline-block;
   padding: 0 1px;
   border: 0;
   background: none;
   color: var(--secondary);
   font: inherit;
+  line-height: 1; /* after the font shorthand, which would reset it */
   text-decoration: underline;
   cursor: pointer;
 }
