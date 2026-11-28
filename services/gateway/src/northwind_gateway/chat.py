@@ -17,6 +17,7 @@ and this module never reaches the handoff desk (security re-review N8, pinned).
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import AsyncIterable
 from dataclasses import dataclass
 from functools import lru_cache
@@ -129,15 +130,24 @@ def chat_services() -> ChatServices:
     )
 
 
-def _card(card: SourceCard) -> dict[str, str]:
-    """A source card as the portal reads it (row #17, SA-02): empty fields are left out."""
-    fields = {
+_PRODUCT_CARD_TYPES = frozenset({"product", "variant"})
+_CARD_PRODUCT = re.compile(r"P\d{4}(?![0-9])", re.ASCII)
+
+
+def _card(card: SourceCard, photos: frozenset[str]) -> dict[str, str | bool]:
+    """A source card as the portal reads it (row #17, SA-02): empty fields are left out. Row #36,
+    item 2: a product or variant card says whether its product has a photo, from the same
+    `shop.photo_ids()` the grid's tiles read; no other card gets the field."""
+    fields: dict[str, str | bool | None] = {
         "id": card.source_id,
         "type": card.source_type,
         "title": card.title,
         "brand": card.brand,
         "department": card.department,
     }
+    if card.source_type in _PRODUCT_CARD_TYPES:
+        product = _CARD_PRODUCT.match(card.source_id)
+        fields["photo"] = product is not None and product.group() in photos
     return {key: value for key, value in fields.items() if value is not None}
 
 
@@ -147,11 +157,19 @@ def _event(event: Any) -> ServerSentEvent:
     if isinstance(event, Reset):
         return ServerSentEvent(event="reset", data={})
     if isinstance(event, Citations):
+        # Imported here: `shop` imports this module. Read once per event, as a shop page does.
+        from northwind_gateway.shop import photo_ids
+
+        photos = (
+            photo_ids()
+            if any(c.source_type in _PRODUCT_CARD_TYPES for c in event.sources)
+            else frozenset()
+        )
         return ServerSentEvent(
             event="citations",
             data={
                 "source_ids": list(event.source_ids),
-                "sources": [_card(c) for c in event.sources],
+                "sources": [_card(c, photos) for c in event.sources],
             },
         )
     return ServerSentEvent(event="error", data={"code": event.code})

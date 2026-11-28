@@ -100,3 +100,17 @@ E   ImportError: cannot import name 'ALREADY_NOTICE' from 'northwind_gateway.han
 
 ### pytest at the head, the three files
 56 passed in 1.93s
+
+## The user's change at the look (2026-11-28): the chat card shows the product photo (item 2)
+
+### pytest services/gateway/tests/test_36_card_photo.py, on 944b9aa (before the change)
+FAILED services/gateway/tests/test_36_card_photo.py::test_a_product_or_variant_card_says_whether_its_product_has_a_photo
+FAILED services/gateway/tests/test_36_card_photo.py::test_a_missing_photo_directory_means_no_photos
+2 failed, 1 passed (the pass: no other card gets a photo field, already true)
+
+### vitest src/followups36.test.tsx, on 944b9aa's portal with the three new photo tests
+× shows the product's photo, as the grid does, for a variant card too
+× keeps the grid's plain box when there is no photo, or the gateway says nothing
+Tests  2 failed | 17 passed (19) (the third new test, the flag read only as a boolean, already held)
+
+### at the change: gateway tests 620 passed; vitest 395 passed (26 files)

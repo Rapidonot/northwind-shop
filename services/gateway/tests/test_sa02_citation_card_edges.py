@@ -78,7 +78,9 @@ def test_a_hostile_long_title_is_sent_as_one_short_json_string(
     assert (
         isinstance(card["title"], str) and len(card["title"]) <= 120 and "\n" not in card["title"]
     )
-    assert set(card) == {"id", "type", "title", "brand", "department"}
+    # Row #36, item 2: a product card also says whether its product has a photo (a boolean).
+    assert set(card) == {"id", "type", "title", "brand", "department", "photo"}
+    assert isinstance(card["photo"], bool)
 
 
 def test_a_review_card_has_only_id_and_type_even_with_a_brand_line(

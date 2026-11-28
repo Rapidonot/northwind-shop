@@ -20,6 +20,7 @@ from northwind_assistant.rag_client import RagEndpoint
 from northwind_common.llm import agent_runtime
 from northwind_gateway.app import app
 from northwind_gateway.chat import ChatServices, chat_services
+from northwind_gateway.shop import photo_ids
 from northwind_llm_replay.scripted import ScriptedLLM
 from northwind_mcp_rag.testing import KEY, serve_retriever
 from northwind_rag.retrieval import RetrievedChunk
@@ -86,6 +87,8 @@ def test_the_citations_event_carries_a_card_per_cited_source(
                 "title": "Larchpell Larch Area Rug",
                 "brand": "Larchpell",
                 "department": "Living",
+                # Row #36, item 2: whether the grid has a photo for it, from the same source.
+                "photo": "P0178" in photo_ids(),
             },
             {"id": "R01080", "type": "review"},
         ],

@@ -15,6 +15,8 @@ export type SourceCard = {
   title?: string;
   brand?: string;
   department?: string;
+  /** Row #36, item 2: whether the product has a photo, as the grid's tiles say (product cards). */
+  photo?: boolean;
 };
 
 export type ChatEvent =
@@ -43,6 +45,7 @@ function toCard(item: unknown): SourceCard[] {
     const value = raw[key];
     if (typeof value === "string") card[key] = value;
   }
+  if (typeof raw.photo === "boolean") card.photo = raw.photo; // only a boolean, never a URL or text
   return [card];
 }
 

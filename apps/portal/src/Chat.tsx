@@ -11,6 +11,7 @@ import {
   sendMessage,
 } from "./chatStream";
 import { HandoffNotice, type HandoffState, type HandoffStatus, NO_STAFF_YET } from "./HandoffNotice";
+import { ProductImage } from "./ProductTile";
 import { href } from "./router";
 
 const ERROR_TEXT: Record<ErrorCode, string> = {
@@ -57,10 +58,15 @@ function ProductCard({ card, number }: { card: SourceCard; number: number }) {
   const product = sourceKey(card.id);
   return (
     <article aria-label={card.title} id={elementId(card.id)} className="chat-card">
-      {number > 0 && <span className="cite-number">{number}</span>}
-      <strong>{card.title}</strong>
-      {detail && <span className="muted"> {detail}</span>}{" "}
-      <a href={href({ page: "product", id: product })}>View product</a>
+      {/* Row #36, item 2 (the user's change at the look): the grid's own image, and its plain box
+          when the product has no photo. */}
+      <ProductImage id={product} name={card.title ?? product} photo={card.photo === true} size="tile" />
+      <div className="chat-card-main">
+        {number > 0 && <span className="cite-number">{number}</span>}
+        <strong>{card.title}</strong>
+        {detail && <span className="muted"> {detail}</span>}{" "}
+        <a href={href({ page: "product", id: product })}>View product</a>
+      </div>
     </article>
   );
 }

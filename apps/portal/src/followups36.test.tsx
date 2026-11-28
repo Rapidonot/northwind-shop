@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Cart } from "./Cart";
 import type { CartState } from "./cartApi";
 import { Chat } from "./Chat";
+import { parseFrames } from "./chatStream";
 import { HANDOFF_ALREADY, HANDOFF_QUEUED } from "./HandoffNotice";
 
 // Row #36 PR 1 (docs/reviews/2026-11-28-sa01-followups-input.md): the chat items 1–7 and the
@@ -244,5 +245,36 @@ describe("[SA-06] [NFR-08] item 27: a second handoff in the same session", () =>
   it("still tells the shopper it is an AI until a person replies", () => {
     expect(HANDOFF_ALREADY).toMatch(/already/);
     expect(HANDOFF_ALREADY).toMatch(/AI assistant/);
+  });
+});
+
+describe("[SA-01] item 2 (the user's change at the look): the card's product photo", () => {
+  it("shows the product's photo, as the grid does, for a variant card too", async () => {
+    respondWith(answer("The Gale in M [P0004-RST-REL-M].", [{ ...SHELL_M, photo: true }]));
+    const ended = vi.fn();
+    render(<Chat onTurnEnd={ended} />);
+    await ask("Gale?", ended);
+    const card = screen.getByRole("article", { name: "Brindlemoor Gale Rain Jacket" });
+    const image = within(card).getByRole("img", { name: "Brindlemoor Gale Rain Jacket" });
+    expect(image.getAttribute("src")).toMatch(/\/P0004\.webp$/);
+    expect(within(card).getByTestId("image-box")).toContainElement(image);
+  });
+
+  it("keeps the grid's plain box when there is no photo, or the gateway says nothing", async () => {
+    respondWith(answer("Gale [P0004] and Squall [P0005].", [{ ...SHELL, photo: false }, { id: "P0005", type: "product", title: "Brindlemoor Squall Rain Jacket" }]));
+    const ended = vi.fn();
+    render(<Chat onTurnEnd={ended} />);
+    await ask("Jackets?", ended);
+    for (const card of within(screen.getByRole("group", { name: "Products" })).getAllByRole("article")) {
+      expect(within(card).getByTestId("image-box")).toBeInTheDocument();
+      expect(within(card).queryByRole("img")).toBeNull();
+    }
+  });
+
+  it("reads the photo flag only as a boolean", () => {
+    const { events } = parseFrames(
+      `event: citations\ndata: ${JSON.stringify({ source_ids: ["P0004"], sources: [{ ...SHELL, photo: "yes" }] })}\n\n`,
+    );
+    expect(events).toEqual([{ type: "citations", sourceIds: ["P0004"], sources: [SHELL] }]);
   });
 });

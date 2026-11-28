@@ -960,6 +960,17 @@ p {
   font-size: 12px;
 }
 
+.chat-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.chat-card .image-box {
+  width: 56px;
+  flex: none;
+}
+
 .chat-card a {
   white-space: nowrap;
 }
