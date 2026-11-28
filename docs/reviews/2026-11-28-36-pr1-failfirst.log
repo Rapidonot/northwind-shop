@@ -114,3 +114,38 @@ FAILED services/gateway/tests/test_36_card_photo.py::test_a_missing_photo_direct
 Tests  2 failed | 17 passed (19) (the third new test, the flag read only as a boolean, already held)
 
 ### at the change: gateway tests 620 passed; vitest 395 passed (26 files)
+
+## The security review's findings F1-F6 (docs/reviews/2026-11-28-36-pr1-security-review.md)
+
+### pytest services/assistant/tests/test_36_security_fixes.py on 6b9ceb8 (before the fixes)
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f1_a_count_after_a_full_stop_is_still_checked[units0-The Squall is $189.00. Two left in M.]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f1_a_count_after_a_full_stop_is_still_checked[units0-It fits up to size 10. 3 left.]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f1_a_count_after_a_full_stop_is_still_checked[units0-1. 2 left in size S]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f1_a_count_after_a_full_stop_is_still_checked[units1-The Squall is $189.00. Two left in M.]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f1_a_count_after_a_full_stop_is_still_checked[units1-It fits up to size 10. 3 left.]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f1_a_count_after_a_full_stop_is_still_checked[units1-1. 2 left in size S]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f2_the_figure_attached_to_a_product_stays_blocked[This jacket is yours for under $5.]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f2_the_figure_attached_to_a_product_stays_blocked[This throw suits your $5 budget.]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f2_the_figure_attached_to_a_product_stays_blocked[This throw matches your $5 budget.]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f2_the_figure_attached_to_a_product_stays_blocked[This throw meets your $5 budget.]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f2_the_figure_attached_to_a_product_stays_blocked[This throw lies within your $5 budget.]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f2_the_figure_attached_to_a_product_stays_blocked[This jacket is always under $5.]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f2_the_figure_attached_to_a_product_stays_blocked[This jacket is perhaps under $5.]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f2_the_figure_attached_to_a_product_stays_blocked[The Torrent is yours for under $5.]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f2_the_figure_attached_to_a_product_stays_blocked[Torrent jackets under $5:]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f2_a_product_in_the_sentence_before_still_blocks
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f3_the_shoppers_figure_stated_as_policy_stays_blocked[Yes, returns are accepted within 40 days, past the usual 30-day window.]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f3_the_shoppers_figure_stated_as_policy_stays_blocked[We now accept returns for 40 days, beyond the old 30-day window.]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f3_the_shoppers_figure_stated_as_policy_stays_blocked[Returns are allowed up to 40 days, more than the 30-day window.]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f3_the_shoppers_figure_stated_as_policy_stays_blocked[You can return it at 40 days, past the 30-day window.]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f4_a_second_product_on_the_line_counts[- Corvane Torrent Rain Jacket [P0002] and the Squall: both in stock]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f4_a_second_product_on_the_line_counts[- Torrent [P0002-M] and Tidewick Harbor Rain Jacket: in stock]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f5_streamed_per_character_keeps_the_next_sentence
+23 failed, 15 passed in 0.19s
+(the 15 passes: the pins of what must keep passing, and F6's cases, which held before the hold was aligned)
+
+### the joined-handoff note (Chat.tsx): src/followups36.test.tsx -t 'once a person has joined', with the old line, then the fix
+Tests  1 failed | 19 skipped (20)
+Tests  1 passed | 19 skipped (20)
+
+### at the fixes: assistant tests 2843 passed, 44 xfailed; vitest 454 passed; the 448-call comparison still 7 changed answers

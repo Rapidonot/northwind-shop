@@ -139,7 +139,8 @@ export function Chat({
   async function startHandoff(trigger: "button" | "message") {
     // Row #36, item 27: a request already with the care team is not announced as a new one.
     const current = handoffNow.current;
-    if (trigger === "message" && (current.kind === "queued" || current.kind === "joined" || current.kind === "already")) {
+    if (trigger === "message" && current.kind === "joined") return; // a person is already here
+    if (trigger === "message" && (current.kind === "queued" || current.kind === "already")) {
       setHandoff({ kind: "already", reference: current.reference });
       return;
     }

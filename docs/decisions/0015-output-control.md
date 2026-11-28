@@ -513,3 +513,21 @@ built (`turn.py`). Over the 448 recorded answer calls, 7 shown texts change (`do
   - Product IDs everywhere in this row (the check, the gateway's photo flag, the portal's card key) end at the ID's
     end or a hyphen: "P0004x" is no product.
   - The 448-call comparison still gives the same 7 changed answers.
+- **After the security review (2026-11-28, `docs/reviews/2026-11-28-36-pr1-security-review.md`), each tighter:**
+  - **F1:** a count right after a full stop is a count ("size 10. 3 left"). Only digits glued to a decimal point
+    ("89.00") are a price's.
+  - **F2:** the word before the limit phrase must be one of a closed list of result nouns (`_RESULT_NOUNS`: options,
+    picks, jackets, throws, sets…). Any other word is a verb, pronoun or adverb that attaches the figure, so the claim is
+    blocked. A product is also named by its short name, the word after the brand ("the Torrent").
+  - **F3:** the shopper's duration counts only as elapsed time ("40 days ago", "two weeks after delivery", "at 40
+    days"). Its clause must state no policy term: "returns are accepted within 40 days, past the 30-day window" stays
+    blocked.
+  - **F4:** on a list line, every product the line cites or names must be backed. A cited variant covers its own product
+    only. A named product with no checked variant leaves the line unvouched.
+  - **F5:** a stop whose citation is still streaming is searched again from that stop, so the next sentence is kept.
+  - **F6, F7:** the stream and the whole text read the same: the budget hold is 24 characters, and a list line is read
+    to 2L. Each new read is bounded (4L for a sentence, 16L for a line).
+  - **F9:** the shopper's message is left out of the check's repr.
+  - **F8 (design note):** a header echo ("Jackets under $150:") over products listed after it is within the user's
+    rule. The listed products' own prices are checked as any price is.
+  - The 448-call comparison still gives the same 7 changed answers.

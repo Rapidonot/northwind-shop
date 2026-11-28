@@ -548,10 +548,12 @@ def test_24_a_line_naming_one_product_but_citing_another_is_not_vouched_by_the_n
 
 
 @pytest.mark.req("RAG-09")
-def test_24_a_line_citing_another_products_variant_at_stock_is_judged_by_the_cited_one() -> None:
+def test_24_a_line_naming_one_product_and_citing_anothers_variant_needs_both_backed() -> None:
+    """Security review F4 (stricter than this test's first form, which judged by the citation
+    alone): the line names the Halvardine set, checked at 0, so its "in stock" is not vouched."""
     line = "- Halvardine Home Percale Queen Sheet Set: $89.00, in stock [P0102-WHT-QUEEN]"
     shown = check_text(line, SHEETS, SHEET_SEEN, live=stock(P0101_WHT_QUEEN=0))
-    assert shown == line
+    assert shown == f"- {STOCK}"
 
 
 @pytest.mark.req("RAG-09")

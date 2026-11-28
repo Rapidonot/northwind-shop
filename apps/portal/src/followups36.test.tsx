@@ -1,10 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Cart } from "./Cart";
 import type { CartState } from "./cartApi";
 import { Chat } from "./Chat";
 import { parseFrames } from "./chatStream";
-import { HANDOFF_ALREADY, HANDOFF_QUEUED } from "./HandoffNotice";
+import { HANDOFF_ALREADY, HANDOFF_JOINED, HANDOFF_QUEUED } from "./HandoffNotice";
 
 // Row #36 PR 1 (docs/reviews/2026-11-28-sa01-followups-input.md): the chat items 1–7 and the
 // portal half of item 27. Failing first on base 60959b7. Card text still comes only from the
@@ -276,5 +276,25 @@ describe("[SA-01] item 2 (the user's change at the look): the card's product pho
       `event: citations\ndata: ${JSON.stringify({ source_ids: ["P0004"], sources: [{ ...SHELL, photo: "yes" }] })}\n\n`,
     );
     expect(events).toEqual([{ type: "citations", sourceIds: ["P0004"], sources: [SHELL] }]);
+  });
+});
+
+describe("[SA-06] [NFR-08] item 27, security review note: once a person has joined", () => {
+  it("keeps saying a person has joined when the shopper types a request again", async () => {
+    let joined: () => void = () => {};
+    const status = { watch: (_ref: string, onJoined: () => void) => ((joined = onJoined), () => {}) };
+    respondWith(
+      () => Response.json({ status: "queued", reference: "H000001", notice: "x" }, { status: 202 }),
+      () => streamOf(frame("handoff", {}), frame("done", {})),
+    );
+    const ended = vi.fn();
+    render(<Chat onTurnEnd={ended} handoffStatus={status} />);
+    fireEvent.click(screen.getByRole("button", { name: "Talk to a person" }));
+    await screen.findByRole("status", { name: "Handoff" });
+    await waitFor(() => expect(screen.getByRole("status", { name: "Handoff" })).toHaveTextContent(HANDOFF_QUEUED));
+    act(() => joined());
+    await ask("talk to a real person", ended);
+    expect(screen.getByRole("status", { name: "Handoff" })).toHaveTextContent(HANDOFF_JOINED);
+    expect(screen.getByRole("status", { name: "Handoff" })).not.toHaveTextContent(HANDOFF_ALREADY);
   });
 });
