@@ -200,3 +200,72 @@ def test_f6_a_late_budget_word_decides_the_same_in_the_stream(gap: str) -> None:
     text = f"Two throws within your $80{gap}budget:"
     asked = "about $80"
     assert streamed(text, asked=asked) == check_text(text, asked=asked)
+
+
+# -- the scoped re-review: R3, R4, R5, R8 ---------------------------------------------------------
+
+SHEETS = [
+    Source(
+        "P0101",
+        "product",
+        "Halvardine Home Percale Queen Sheet Set\n\nBrand: Halvardine Home. Department: Bedding.",
+    ),
+    Source(
+        "P0102",
+        "product",
+        "Larchpell Linen Queen Sheet Set\n\nBrand: Larchpell. Department: Bedding.",
+    ),
+    Source(
+        "P0103",
+        "product",
+        "Emberquay Sateen Queen Sheet Set\n\nBrand: Emberquay. Department: Bedding.",
+    ),
+]
+SHEET_SEEN = {"P0101-WHT-QUEEN", "P0102-WHT-QUEEN", "P0103-WHT-QUEEN"}
+
+
+@pytest.mark.req("RAG-09")
+def test_r3_a_count_on_a_line_naming_two_products_is_not_vouched_by_the_other() -> None:
+    line = "- Emberquay Sateen Queen Sheet Set [P0103-WHT-QUEEN]: 7 in stock, smoother than linen"
+    units = live((), P0101_WHT_QUEEN=12, P0102_WHT_QUEEN=7, P0103_WHT_QUEEN=3)
+    assert check_text(line, SHEETS, SHEET_SEEN, live=units) == f"- {STOCK}"
+
+
+@pytest.mark.req("RAG-09")
+def test_r3_a_count_on_a_one_product_line_still_needs_its_own_reading() -> None:
+    units = live((), P0103_WHT_QUEEN=3)
+    good = "- Emberquay Sateen Queen Sheet Set [P0103-WHT-QUEEN]: 3 in stock"
+    assert check_text(good, SHEETS, SHEET_SEEN, live=units) == good
+
+
+@pytest.mark.req("RAG-09")
+@pytest.mark.parametrize(
+    "line",
+    [
+        "- Squall [P0008-L] " + "very " * 260 + "in stock",
+        "- Squall: in stock, " + "and " * 40 + "[P0008-L]",
+    ],
+)
+def test_r4_a_line_read_past_its_bound_is_unvouched(line: str) -> None:
+    units = live((), P0008_M=4)
+    shown = check_text(line, PRODUCTS, {"P0008-L"}, live=units)
+    assert (
+        STOCK in shown and streamed(line, sources=PRODUCTS, seen={"P0008-L"}, live=units) == shown
+    )
+
+
+@pytest.mark.req("RAG-08")
+def test_r5_a_long_citation_group_after_a_dropped_sentence_keeps_the_next_one_streamed() -> None:
+    ids = "P0101-WHT-QUEEN, P0102-WHT-QUEEN, P0103-WHT-QUEEN, POL-RETURNS-US"
+    text = f"The Halvardine set costs $5.[{ids}] It is cotton."
+    seen = {*SHEET_SEEN, "POL-RETURNS-US"}
+    assert check_text(text, seen=seen) == f"{MONEY} It is cotton."
+    assert streamed(text, seen=seen) == f"{MONEY} It is cotton."
+
+
+@pytest.mark.req("NFR-02")
+def test_r8_no_withheld_text_or_shopper_message_in_the_checks_repr() -> None:
+    check = OutputCheck(set(), [], asked="my secret question")
+    check.feed("The Squall costs $5.")
+    text = repr(check)
+    assert "secret question" not in text and "$5" not in text and "Squall" not in text

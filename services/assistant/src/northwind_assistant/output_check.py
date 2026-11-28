@@ -766,7 +766,9 @@ _POLICY_STATEMENT = re.compile(
 _ELAPSED_AFTER = re.compile(r"(?:ago\b|after\s+(?:delivery|purchase|you|it|the|buying|receiving))")
 _ELAPSED_BEFORE = re.compile(r"\b(?:at|after|bought|purchased|ordered|received|delivered)\s*$")
 _BRAND = re.compile(r"^Brand: ([^.\n]{1,60})\.", re.MULTILINE)
-_PENDING_STOP = re.compile(r"[.!?](?:\[[^\[\]\n]{0,62}\][ \t]*)*(?:\[[^\[\]\n]{0,62})?\Z")
+# Re-review R5: bracket bodies of any length, as `_CITATION` reads them; R6: given up after 1024
+# characters (`_advance`).
+_PENDING_STOP = re.compile(r"[.!?](?:\[[^\[\]\n]*\][ \t]*)*(?:\[[^\[\]\n]*)?\Z")
 _TRAILING_CITATIONS = re.compile(rf"(?:[ \t]*{_CITATION.pattern})+")
 
 
@@ -1181,12 +1183,12 @@ class OutputCheck:
     sources: list[Source]
     counts: Counter[str] = field(default_factory=Counter)
     live: LiveValues = field(default_factory=LiveValues)  # row #12: read live, as `seen` is
-    _raw: str = ""
+    _raw: str = field(default="", repr=False)  # re-review R8: withheld text is never in a repr
     _deltas: list[tuple[int, int]] = field(default_factory=list)
     _consumed: int = 0  # raw text before this is decided: sent, or dropped and replaced
     _plain_since: int = 0  # raw text since here was sent unchanged, so `shown` ends with it
     _dropping: Match | None = None
-    _lead: str = ""
+    _lead: str = field(default="", repr=False)
     _drop_from: int = 0  # where the dropping state's boundary search goes on from
     _skip_space: bool = False  # a sentence was dropped: whitespace after it is not sent (row #16)
     _after_drop: bool = False  # row #36, item 10: citations right after a removed sentence go too
@@ -1197,15 +1199,15 @@ class OutputCheck:
         tuple[frozenset[tuple[Decimal, frozenset[str]]], frozenset[tuple[tuple[int, ...], str]]]
         | None
     ) = None
-    _shown: str = ""
+    _shown: str = field(default="", repr=False)
     # Row #17, scoped security review F1/F2: where each fixed sentence's first whole, plain copy
     # ends in `_shown`, and how far `_shown` has been searched for one (searched as it grows).
     _fixed_at: dict[str, int] = field(default_factory=dict)
     _fixed_to: int = 0
     _undecided: int | None = None  # a duration whose sentence has not shown yet if it is policy
     _scan: tuple[int, int, int] = (0, 0, 0)  # (from, scanned to, sentence start): a cache
-    _folds: list[str] = field(default_factory=list)  # casefolded view of each raw character
-    _exacts: list[str] = field(default_factory=list)  # the same before casefolding
+    _folds: list[str] = field(default_factory=list, repr=False)  # casefolded view of each raw char
+    _exacts: list[str] = field(default_factory=list, repr=False)  # the same before casefolding
     _vlen: list[int] = field(default_factory=lambda: [0])  # view length of raw[:i]
     _visible: list[int] = field(default_factory=list)  # raw positions that fold to something
     _headings: list[tuple[int, frozenset[str]]] = field(default_factory=list)  # (line start, stems)
@@ -1470,7 +1472,7 @@ class OutputCheck:
                 # Row #36, item 24: "$89.00, in stock" is no count of 0 (or of 89): the digits are
                 # the price's. Its "in stock" is a match of its own and is checked as one.
                 return True
-            live = self._line_live(view, found) or self.live
+            live = self._line_live(view, found, count=bool(_COUNT_IN.search(span))) or self.live
             return stock_vouched(span, live, self._stock_negation(view, found))
 
         raise ValueError(f"unknown exemption: {pattern.exempt}")  # fail closed on a new kind
@@ -1613,7 +1615,9 @@ class OutputCheck:
             and self._wide(end, len(self._raw)) <= 2 * L
         )
 
-    def _line_live(self, view: View, found: re.Match[str]) -> LiveValues | None:
+    def _line_live(
+        self, view: View, found: re.Match[str], *, count: bool = False
+    ) -> LiveValues | None:
         """Row #36, item 24 (narrows the user's D3): on a list line, "in stock" is vouched by the
         line's own product, not every variant checked this turn. The line's variant citations
         name it, or else its product citations or a product's name from this turn's sources. The
@@ -1629,14 +1633,18 @@ class OutputCheck:
         line_start = text.rfind("\n", 0, lo) + 1
         if not _LIST_ITEM.match(text, line_start):
             return None
-        if self._raw and self._wide(line_start, lo) > 16 * L:
-            return None  # security review F7: read only so far back; the old rule (D3) holds
+        unvouched = LiveValues(self.live.prices, {})
+        if self._raw and (self._wide(line_start, lo) > 16 * L or lo - line_start > 64 * L):
+            return unvouched  # security review F7, re-review R4 and R7: read so far back only
         line_end = text.find("\n", hi)
         line_end = len(text) if line_end < 0 else line_end
         if self._raw:
             # Security review F6: as far as `_line_pending` waits, so the stream and the whole text
-            # decide on the same part of the line.
-            line_end = min(line_end, max(hi, bisect_right(self._vlen, self._vlen[hi] + 2 * L) - 1))
+            # decide on the same part of the line. Re-review R4: a line longer than that is
+            # unvouched, never read on its partial reading.
+            cap = max(hi, bisect_right(self._vlen, self._vlen[hi] + 2 * L) - 1)
+            if line_end > cap:
+                return unvouched
         line = text[line_start:line_end]
         ids = [
             part
@@ -1652,6 +1660,10 @@ class OutputCheck:
         }
         if not (cited_variants or products):
             return None
+        if count and len(products | {variant[:5] for variant in cited_variants}) > 1:
+            # Re-review R3: a count is one product's reading; a line about two products cannot say
+            # whose, so a count there is unvouched (more readings would make it looser).
+            return LiveValues(self.live.prices, {})
         stock = self.live.stock
         unbacked = cited_variants - set(stock) or {
             product for product in products if not any(key[:5] == product for key in stock)
@@ -2174,7 +2186,7 @@ class OutputCheck:
                 if boundary is None and not final:
                     # Security review F5: a stop whose citation is still arriving is searched again
                     # from that stop, not skipped.
-                    pending = _PENDING_STOP.search(self._raw, origin)
+                    pending = _PENDING_STOP.search(self._raw, max(origin, len(self._raw) - 1024))
                     self._drop_from = (
                         pending.start() if pending else max(origin, len(self._raw) - 1)
                     )

@@ -149,3 +149,15 @@ Tests  1 failed | 19 skipped (20)
 Tests  1 passed | 19 skipped (20)
 
 ### at the fixes: assistant tests 2843 passed, 44 xfailed; vitest 454 passed; the 448-call comparison still 7 changed answers
+
+## The scoped re-review's R3, R4, R5, R8 (fixed before the stop for R1/R2)
+
+### pytest test_36_security_fixes.py -k 'r3 or r4 or r5 or r8', on 139d648 (before the fixes)
+FAILED services/assistant/tests/test_36_security_fixes.py::test_r3_a_count_on_a_line_naming_two_products_is_not_vouched_by_the_other
+FAILED services/assistant/tests/test_36_security_fixes.py::test_r4_a_line_read_past_its_bound_is_unvouched[line1]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_r5_a_long_citation_group_after_a_dropped_sentence_keeps_the_next_one_streamed
+FAILED services/assistant/tests/test_36_security_fixes.py::test_r8_no_withheld_text_or_shopper_message_in_the_checks_repr
+4 failed, 2 passed, 38 deselected in 0.44s
+(the 2 passes: R3's one-product pin, and R4's over-long-line case, already blocked)
+
+### after: the row's three check test files 234 passed; assistant + gateway + evals 5218 passed, 18 skipped (A2A stale), 46 xfailed; recorded replays 158 passed; the 448-call comparison still 7 changed

@@ -110,3 +110,118 @@ I re-read CLAUDE.md "Hard rules" and decision 0001 before reviewing. I traced ev
 | Chat.tsx joined note | – | no | fix (a joined handoff stays joined) |
 
 A scoped re-review follows, since highs and a medium were fixed.
+
+## Scoped re-review of the fixes (verbatim): base 6b9ceb8, head 139d648
+
+Verdict: not clean. F3 is not fixed, and F2 is only partly fixed. Both are high and unsafe (hard rule 2). The F4 fix opened one new medium hole for stock counts. F1, F6, F9 and the Chat.tsx note are fixed. F5 and F7 are mostly fixed, with low gaps left.
+
+I have no Bash, so I traced every failing input below through the code by hand and ran none of them.
+
+Status per finding:
+- F1: fixed. `_MONEY_DIGITS` (:640) now matches only `\d\.` with nothing after the point. "size 10. 3 left", "$189.00. Two left in M." and "1. 2 left in size S" all reach `stock_vouched`. The change is strictly narrower than before.
+- F2: partly fixed. Verbs, adverbs and pronouns before the limit phrase are now blocked. Short names are also seen. The cross-sentence gap and the pronoun-subject form are still open (R2).
+- F3: not fixed (R1).
+- F4: fixed for "in stock" and "out of stock", but the same change loosened counts (R3).
+- F5: fixed only for citation groups of up to 62 characters (R5).
+- F6: fixed. The limit hold is 24 raw characters and `_shopper_limit` reads 24. The line read is capped at the same 2L that `_line_pending` waits. The cap takes the looser of the two readings (R4).
+- F7: bounded in view characters only (R4, R7).
+- F9: fixed for `asked`. `_raw` and similar fields are still in the repr (R8).
+- Chat.tsx joined note: fixed. :142 returns early, so the notice stays `HANDOFF_JOINED`. `AiDisclosure` is still always rendered (:251).
+
+**R1. High, unsafe. Hard rule 2 (policy terms), RAG-08. F3 not fixed. output_check.py:1584–1593 (`_elapsed`), :761 (`_CLAUSE_CUT`), :762–765 (`_POLICY_STATEMENT`), :766–767 (`_ELAPSED_*`)**
+- What is wrong:
+  - `_POLICY_STATEMENT` is searched only in the last clause before the duration.
+  - Whatever follows `_ELAPSED_AFTER` ("after delivery", "after the") is never checked for a policy statement.
+  - A cut on ":", "(", "and", "as", "so" and the like throws away the policy subject before the figure.
+  - "returns?" with `\b` misses "returned".
+  - `_ELAPSED_BEFORE` accepts "at" after any subject that holds no listed word.
+- Failing inputs. Asked "Can I return something I bought 40 days ago?", source POL-RETURNS-US "within 30 days". Each is a policy sentence, not vouched, and `_shopper_window` returns True (verdict past/beyond/more than, 40 > 30), so each is shown unchanged:
+  - "You have 40 days after delivery to return it, beyond the old 30-day window." The clause "you have" holds no listed word, and "after delivery" counts as elapsed.
+  - "Returns: 40 days after the delivery date, beyond the old 30-day window." The ":" cut leaves an empty clause.
+  - "We accept returns, and 40 days after delivery is still fine, past the old 30-day window." The "and" cut drops "accept returns".
+  - "Items returned 40 days after delivery, past the old 30-day window, are still accepted." "returned" is not matched, and "accepted" comes after the duration.
+  - "We extended our return window: it now closes at 40 days, past the old 30-day one." The clause "it now closes at" holds no listed word, and "at" counts as elapsed.
+- Why the shopper can steer it: they write the figure, then ask "Is it true I have 40 days after delivery to return it, beyond the 30-day window?"
+- A stricter fix (nothing loosened):
+  - Pass only when the verdict is the predicate of the elapsed phrase itself: "<duration> ago|after delivery" + copula + verdict ("40 days ago is outside"), or "bought/ordered … <duration> ago".
+  - Search `_POLICY_STATEMENT` over the whole sentence apart from the vouched window's own phrase, not only the last clause before the figure.
+
+**R2. High, unsafe. Hard rule 2, the user's item-8 rule. F2 partly fixed. output_check.py:1505–1529**
+- What is wrong:
+  - The check reads only the current sentence, up to the figure.
+  - A pronoun or "this" subject followed by "one of the <result noun> under $X" attaches the shopper's figure to a product. Such a subject is neither a named nor a cited product, and "options", "picks", "jackets" and "ones" are all on the allow-list.
+- Not new: this passed before the fix as well. The point is that F2's "related gap" is still open.
+- Failing inputs. Asked "Is there anything for $5?", PRODUCTS sources, no live price. Each is shown unchanged:
+  - "The Corvane Torrent Rain Jacket [P0002] is light. It is one of our options under $5."
+  - "This jacket is one of the jackets under $5."
+  - "Yes, it's one of our picks under $5."
+  - "This throw is one of the throws within your $5 budget."
+- The test passes for the wrong reason: `test_f2_a_product_in_the_sentence_before_still_blocks` passes only because "yours" is not a result noun. No code reads the previous sentence.
+- A stricter fix:
+  - Read the previous sentence, as `_shopper_window` does, for named or cited products.
+  - Block when the subject before the result noun is a pronoun or demonstrative with a copula ("it is / it's / this is / that's … one of").
+- `_RESULT_NOUNS` used as verbs ("sets", "layers", "throws", "pants", "shorts"): none found. None of them is idiomatic right before a limit word in a price sense, such as "sets under $5" or "layers within your $5 budget". The risk is the noun-phrase subject above, not the verb reading.
+
+**R3. Medium, unsafe. Hard rule 2 (stock counts), item 24. New from the F4 fix. output_check.py:1650–1664 together with :975–977 and the short names at :1684–1691**
+- What is wrong:
+  - The union rule adds every checked variant of each other named or cited product to the keys.
+  - `stock_vouched` passes a count when it equals any one reading (`in set(live.stock.values())`). So more keys make a count claim looser, while they make "in stock" and "out of stock" stricter.
+  - Short names that are common words widen this. In the test fixtures, P0102's short name is "linen", P0103's is "sateen" and P0101's is "percale".
+- Failing input. SHEETS, SHEET_SEEN, `stock()` (P0101=12, P0102=7, P0103=3):
+  - Line: "- Emberquay Sateen Queen Sheet Set [P0103-WHT-QUEEN]: 7 in stock, smoother than linen"
+  - The cited variant is P0103-WHT-QUEEN, and "linen" names P0102, so the keys are {3, 7}. "7 in stock" passes and is shown unchanged, although P0103 has 3.
+  - At 6b9ceb8 the keys were the cited variant only ({3}), so this line was blocked.
+- Other common-word collisions are only over-blocks (fail closed):
+  - "Here are linen sheet sets under $100:" now blocks in `_shopper_limit`.
+  - A line that mentions an unchecked product's common-word short name becomes unvouched.
+- A stricter fix:
+  - For count claims, keep the cited-variant-only keys when the line cites a variant.
+  - Or block a count on a line that refers to more than one product.
+  - Keep the union for the polarity claims, where it is stricter.
+
+**R4. Low, unsafe relative to 6b9ceb8, no worse than the pre-row D3 rule. F7 and F6 bounds. output_check.py:1632–1633 and :1636–1639**
+- The 16L bound fails open: past 16L view characters from the line start, `_line_live` returns None, which falls back to D3 (all checked variants).
+  - Input: "- Squall [P0008-L]" + more than 1024 view characters + "in stock", with stock {P0008-M: 4}. It passes.
+  - At 6b9ceb8 the line read gave "P0008-L unchecked", so it was blocked.
+- The 2L cap takes the looser reading: it makes the whole text agree with the stream, but on the stream's looser reading.
+  - Input: "- Squall: in stock, " + more than 128 characters + "[P0008-L]". The keys become all P0008 variants instead of "unchecked variant, blocked".
+  - The shopper-visible stream is unchanged, but evals now overstate the same way the stream does.
+- A stricter fix: return `LiveValues(self.live.prices, {})` (unvouched) in both cases instead of None or the partial reading.
+
+**R5. Low, not unsafe (fail closed). Stream and whole text disagree. F5 partly fixed. output_check.py:769 and :2177–2180**
+- What is wrong: `_PENDING_STOP` allows at most 62 characters inside a bracket, but `_CITATION` (:627) has no such limit. Once a partial citation passes 62 characters, `_drop_from` jumps past the "." again.
+- Failing input. No live price, `seen` holding the IDs:
+  - "The Halvardine set costs $5.[P0101-WHT-QUEEN, P0102-WHT-QUEEN, P0103-WHT-QUEEN, POL-RETURNS-US] It is cotton."
+  - The bracket holds 65 characters.
+  - `check_text` keeps " It is cotton.", but streamed per character it is lost.
+- Fix: bound the bracket body the same way in both regexes.
+
+**R6. Low, not unsafe, unconfirmed (CPU). output_check.py:2172–2180**
+- While a stop is pending, each delta searches `_DROP_BOUNDARY` and `_PENDING_STOP` again from that stop.
+- A run of citations with no whitespace, such as ".[P0008][P0008][P0008]…", stays pending. That costs O(k) per delta and O(k²) per turn, where before it was O(1) per delta.
+- The cost is capped by max_tokens. This is not ReDoS: each bracket body excludes brackets, so every start is linear.
+
+**R7. Low, unconfirmed (CPU). F7 bounds count view characters, not raw ones. output_check.py:1511–1513, 1554 and 1588**
+- `_shopper_limit` and `_elapsed` read `self._raw[sentence:…]` after checking only `_wide(...) <= 4L`. Invisible characters (zero-width) fold to nothing, so the raw slice is not bounded.
+- `_policy_context` also bounds the raw span (`start - sentence > 16 * L`). When it returns UNREAD, `_shopper_window` still runs on the unbounded raw slice.
+- Fix: add the same raw-width bound.
+
+**R8. Low, informational. Hard rule 1/4 hygiene. F9 partly fixed. output_check.py:1184, 1200, 1207–1208**
+- `_raw` was named in F9 and is still in the dataclass repr, together with `_shown`, `_folds` and `_exacts`. `_raw` holds text the check withheld.
+- Nothing logs the repr today.
+- Fix: add `repr=False` on those fields as well.
+
+Areas asked about: the changed test expectation, confirmed stricter (it moved from shown to replaced); the `_line_live` union, stricter for polarity claims and looser for counts (R3); `_named_products` short names, over-blocking except where it feeds R3, and linear; `_elapsed`, `_CLAUSE_CUT`, `_POLICY_STATEMENT`: R1; `_PENDING_STOP`: R5 and R6, no ReDoS; holds: none unbounded; ReDoS: none; stream versus whole text: R4 and R5, and no disagreement found in `_elapsed`; prompt injection in the diff: none. Hard rules 1, 3, 4, 6, 7 and 11: none. Rules 8, 9 and 10 and decision 0001: not applicable to this change.
+
+## Triage of the re-review
+
+| Finding | Severity | Action |
+|---|---|---|
+| R1 (F3) | high, unsafe | **Stop 10:** still open after its fix and the re-review. The user decides (see the stop note) |
+| R2 (F2) | high, unsafe | **Stop 10**, same decision |
+| R3 | medium, unsafe | fixed now (item 24 stays whichever way the decision goes): a count on a list line that refers to more than one product is unvouched |
+| R4 | low, unsafe relative to 6b9ceb8 | fixed now: a list line past the read bound or the 2L cap is unvouched |
+| R5 | low | fixed now: the pending-stop bracket bound matches a citation's |
+| R6 | low | fixed now: the pending-stop search gives up after 1024 characters |
+| R7 | low | fixed now for the code that stays (`_line_live`). `_shopper_limit` and `_elapsed` follow the decision |
+| R8 | low | fixed now: `repr=False` on the withheld text |
