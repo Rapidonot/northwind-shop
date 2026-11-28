@@ -20,7 +20,6 @@ from northwind_assistant.rag_client import RagEndpoint
 from northwind_common.llm import agent_runtime
 from northwind_gateway.app import app
 from northwind_gateway.chat import ChatServices, chat_services
-from northwind_gateway.shop import photo_ids
 from northwind_llm_replay.scripted import ScriptedLLM
 from northwind_mcp_rag.testing import KEY, serve_retriever
 from northwind_rag.retrieval import RetrievedChunk
@@ -73,8 +72,12 @@ def citations(text: str) -> dict[str, Any]:
 
 
 def test_the_citations_event_carries_a_card_per_cited_source(
-    client: tuple[ScriptedLLM, TestClient],
+    client: tuple[ScriptedLLM, TestClient], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # Row #36 (the advisor's finding 15): a photo directory of the test's own, so the expected
+    # flag is a fact of the fixture, not the code's own reading.
+    (tmp_path / "P0178.webp").write_bytes(b"x")
+    monkeypatch.setenv("PORTAL_PHOTO_DIR", str(tmp_path))
     llm, http = client
     llm.reply_stream("It is a flatweave rug [P0178]. ", "One reviewer found it warm [R01080].")
     data = citations(http.post("/api/chat", json={"message": "Tell me about the rug"}).text)
@@ -87,8 +90,7 @@ def test_the_citations_event_carries_a_card_per_cited_source(
                 "title": "Larchpell Larch Area Rug",
                 "brand": "Larchpell",
                 "department": "Living",
-                # Row #36, item 2: whether the grid has a photo for it, from the same source.
-                "photo": "P0178" in photo_ids(),
+                "photo": True,  # row #36, item 2: P0178.webp is in the photo directory
             },
             {"id": "R01080", "type": "review"},
         ],

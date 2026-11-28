@@ -1,4 +1,4 @@
-## Fail-first, the final test files against base 60959b7's northwind_assistant and northwind_gateway (git archive, shadowing the installed packages on PYTHONPATH), 2026-11-28T08:12:40Z
+## Fail-first at the build (2026-11-28T08:12:40Z): the row's test files as they stood then, before the reviews and decision A, against base 60959b7's northwind_assistant and northwind_gateway (git archive, shadowing the installed packages on PYTHONPATH). The item 8 and 9 tests listed here were later replaced by pins of the restored rule (decision A); the final files' run is the last section.
 
 ### services/assistant/tests/test_36_check_followups.py
         """ "$89.00, in stock" read "00, in stock" as a count of 0, which passed only while some
@@ -68,7 +68,7 @@ E   ImportError: cannot import name 'ALREADY_NOTICE' from 'northwind_gateway.han
 
 (test_36_e2e_scripts.py is a pin of the new scripted-model script, read from the working tree: it has no base to fail on.)
 
-### vitest: the final src/followups36.test.tsx and src/shop36.test.tsx in a copy of base 60959b7's apps/portal (git archive, node_modules linked)
+### vitest: src/followups36.test.tsx and src/shop36.test.tsx as they stood at the build, in a copy of base 60959b7's apps/portal (git archive, node_modules linked)
      × lists a colour's sizes XS to 4XL 100ms
      × opens on M when the colour has it 15ms
      × opens on the first size in size order when there is no M 26ms
@@ -98,7 +98,7 @@ E   ImportError: cannot import name 'ALREADY_NOTICE' from 'northwind_gateway.han
 ### vitest at the head (working tree), the same two files
       Tests  26 passed (26)
 
-### pytest at the head, the three files
+### pytest at the build's head (944b9aa, before decision A), the three files
 56 passed in 1.93s
 
 ## The user's change at the look (2026-11-28): the chat card shows the product photo (item 2)
@@ -172,3 +172,47 @@ FAILED services/assistant/tests/test_36_decision_a_turn.py::test_the_check_holds
 
 ### at f4d15f7 + the new tests
 4 passed in 2.65s
+
+## The advisor's finding 3: the missing fail-first runs (2026-11-28)
+
+### The test-writer's findings fixed in 6b9ceb8, against d9c1bc1's northwind_assistant and northwind_gateway (before the fixes)
+FAILED services/assistant/tests/test_36_tw_output_check.py::test_10_citations_after_a_replaced_sentence_go_and_the_next_sentence_stays[ [POL-RETURNS-US] [POL-SHIPPING-US]]
+FAILED services/assistant/tests/test_36_tw_output_check.py::test_24_a_line_citing_a_variant_of_a_product_whose_variant_is_unchecked_but_sibling_is
+FAILED services/assistant/tests/test_36_tw_output_check.py::test_29_the_failed_cart_action_is_vouched_at_zero_and_blocked_above[I wasn't able to add the jacket because it's out of stock.]
+3 failed, 11 passed, 61 deselected in 0.38s
+FAILED services/gateway/tests/test_36_tw_gateway.py::test_photo_flag_follows_the_product_id_prefix_exactly[P0004x-False]
+1 failed, 7 passed, 14 deselected in 0.81s
+(finding 2, CA$: moot, item 8 left the check by decision A)
+
+### F7 / R7: the raw-length bound on a list line, against 6b9ceb8 (no bound) and 139d648 (view-width bound only)
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f7_r7_a_line_padded_with_invisible_characters_is_unvouched
+1 failed, 17 deselected in 0.11s
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f7_r7_a_line_padded_with_invisible_characters_is_unvouched
+1 failed, 17 deselected in 0.12s
+(F6: moot. Its budget hold went with item 8; its line-cap half is R4's, logged above. R6: a CPU bound on the pending-stop search with no behavioural difference to show, so there is no fail-first; checked by review.)
+
+### item 27: test_36_handoff_repeat.py against base 60959b7's handoff.py with only ALREADY_NOTICE added (so the assertions run)
+FAILED services/gateway/tests/test_36_handoff_repeat.py::test_the_first_request_is_new_and_the_second_says_it_is_a_repeat
+FAILED services/gateway/tests/test_36_handoff_repeat.py::test_a_different_session_is_not_a_repeat
+2 failed, 1 passed in 0.69s
+
+### the same tests at the current tree
+118 passed in 2.53s
+
+## The final test files at the current tree (after decision A and the advisor's fixes, before the commit)
+pytest, the 8 row files: 166 passed in 6.03s
+vitest, the 3 row files: Tests  88 passed (88)
+
+## The scoped re-review of R3's fix: its findings 1, 3, 6 (2026-11-28)
+
+### test_36_security_fixes.py -k r3rr, at the tree before the fixes
+FAILED services/assistant/tests/test_36_security_fixes.py::test_r3rr_1_digits_after_a_decimal_point_with_no_currency_are_a_count[- Squall boot: only size 10.5 left.]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_r3rr_1_digits_after_a_decimal_point_with_no_currency_are_a_count[Size 8.5 available.]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_r3rr_1_digits_after_a_decimal_point_with_no_currency_are_a_count[- Halvardine set: 1.200 remaining]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_r3rr_3_a_brand_mention_counts_as_another_product_for_a_count[- Emberquay sheets, crisper than linen: 7 in stock]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_r3rr_3_a_brand_mention_counts_as_another_product_for_a_count[- Emberquay Sateen Queen Sheet Set [P0103-WHT-QUEEN]: in stock; Larchpell: 3 in stock]
+FAILED services/assistant/tests/test_36_security_fixes.py::test_r3rr_6_a_line_padded_with_invisible_characters_after_the_claim_is_unvouched
+6 failed, 3 passed, 18 deselected in 0.13s
+(the 3 passes: the pins that a price's digits stay no count)
+
+### after: the four check test files 145 passed; assistant + gateway + evals 5259 passed, 18 skipped (A2A stale), 46 xfailed; recorded replays 158 passed; the 448-call comparison still 7 changed, the same calls

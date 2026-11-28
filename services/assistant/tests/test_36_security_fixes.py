@@ -184,3 +184,68 @@ def test_r8_no_withheld_text_in_the_checks_repr() -> None:
     check.feed("The Squall costs $5.")
     text = repr(check)
     assert "$5" not in text and "Squall" not in text
+
+
+# -- F7 / R7: the line read is bounded in raw characters too (the advisor's finding 3) ------------
+
+
+@pytest.mark.req("RAG-09")
+def test_f7_r7_a_line_padded_with_invisible_characters_is_unvouched() -> None:
+    """Zero-width characters have no view width, so a view-only bound read the whole line: the
+    cited variant's reading vouched a claim 5,000 raw characters on. Read so far back only."""
+    line = "- Squall [P0008-M] " + "​" * 5000 + "in stock"
+    units = live((), P0008_M=4)
+    assert check_text(line, PRODUCTS, {"P0008-M"}, live=units) == f"- {STOCK}"
+
+
+# -- the scoped re-review of R3 (2026-11-28): its findings 1, 3 and 6 --------------------------
+
+
+@pytest.mark.req("RAG-09")
+@pytest.mark.parametrize(
+    "line",
+    [
+        "- Squall boot: only size 10.5 left.",
+        "Size 8.5 available.",
+        "- Halvardine set: 1.200 remaining",
+    ],
+)
+def test_r3rr_1_digits_after_a_decimal_point_with_no_currency_are_a_count(line: str) -> None:
+    """The approved price-digit rule is for a price's digits only: a currency sign or code must
+    stand before the number."""
+    assert STOCK in check_text(line, live=live(()))
+
+
+@pytest.mark.req("RAG-09")
+@pytest.mark.parametrize(
+    "line",
+    [
+        "- Halvardine Home Percale Queen Sheet Set: $89.00, in stock",
+        "- Halvardine Home Percale Queen Sheet Set: CA$89.00, in stock",
+        "- Halvardine Home Percale Queen Sheet Set: USD 89.00, in stock",
+    ],
+)
+def test_r3rr_1_a_prices_digits_still_are_no_count(line: str) -> None:
+    units = live(("89.00",), P0101_WHT_QUEEN=12)
+    units.prices.add((Decimal("89.00"), "CAD"))
+    assert check_text(line, SHEETS, SHEET_SEEN, live=units) == line
+
+
+@pytest.mark.req("RAG-09")
+@pytest.mark.parametrize(
+    "line",
+    [
+        "- Emberquay sheets, crisper than linen: 7 in stock",
+        "- Emberquay Sateen Queen Sheet Set [P0103-WHT-QUEEN]: in stock; Larchpell: 3 in stock",
+    ],
+)
+def test_r3rr_3_a_brand_mention_counts_as_another_product_for_a_count(line: str) -> None:
+    units = live((), P0101_WHT_QUEEN=12, P0102_WHT_QUEEN=7, P0103_WHT_QUEEN=3)
+    assert STOCK in check_text(line, SHEETS, SHEET_SEEN, live=units)
+
+
+@pytest.mark.req("RAG-09")
+def test_r3rr_6_a_line_padded_with_invisible_characters_after_the_claim_is_unvouched() -> None:
+    line = "- Squall [P0008-M] in stock" + "​" * 5000 + " and more"
+    units = live((), P0008_M=4)
+    assert check_text(line, PRODUCTS, {"P0008-M"}, live=units) == f"- {STOCK}"

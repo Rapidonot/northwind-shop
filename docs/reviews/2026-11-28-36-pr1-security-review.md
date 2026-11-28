@@ -267,3 +267,94 @@ Checked, no findings: hard rules 1–11 (2, 4 and 6 with no finding; the rest no
 |---|---|---|
 | L1 | low | fixed: `test_36_decision_a_turn.py`, which has turn-level pins through `stream_answer` with a scripted model, an exact allow-list of `OutputCheck`'s fields, and the IC-042 pin. The dead `US` and `CA` constants are removed. The turn pins fail on 139d648's package and pass now (`docs/reviews/2026-11-28-36-pr1-failfirst.log`) |
 | turn.py identity | – | `git diff 60959b7 -- services/assistant/src/northwind_assistant/turn.py` is empty at f4d15f7 |
+
+## Scoped re-review of R3's fix (verbatim): base 139d648f, head e14eefb1 (the advisor's finding 4)
+
+**Scope.** I read the diff at `/private/tmp/claude-502/-Users-rapido-Projects-northwind-shop/74642380-ad51-4f0e-9e5a-d32fbc088777/scratchpad/northwind-sec-36-r3.diff` (base 139d648f, head e14eefb1). In the current `/Users/rapido/Projects/northwind-shop/services/assistant/src/northwind_assistant/output_check.py` I read `_line_live` (:1328–1386), `_named_products` (:1388–1414), the `live_stock` branch of `_exempt` (:1304–1312), `_MONEY_DIGITS` (:640), `stock_vouched` (:839), every stock pattern (:369–535) and `_first_match` (:1635). I also read the R3 text in `/Users/rapido/Projects/northwind-shop/docs/reviews/2026-11-28-36-pr1-security-review.md`, plus CLAUDE.md "Hard rules" and decision 0001. `_line_live` is unchanged since e14eefb. I could not run anything; every result below comes from reading the code.
+
+**Short answer.** R3 is fixed for every shape it names. The fix did not open a fail-open or a stream/whole-text disagreement. Approved narrowing (b) has one hole beyond its stated reason (finding 1). A count pattern gap that predates this row lets counts through on any line (finding 2).
+
+**1. Medium, unsafe. Hard rule 2, narrowing (b), goes past its stated reason. output_check.py:640 and :1307.**
+- What is wrong: `\d\.` exempts any digits after a decimal point, whether or not the number is money. The comment at :1308–1309 says the stock word "is a match of its own and is checked as one". That holds only for "in stock" and "out of stock", which have their own pattern (:369, :371).
+  - "left", "remaining" and "on hand" have no pattern without a count.
+  - The count pattern for "available" (:447–452) takes the word "available" into its own match, and finditer does not overlap matches. So once that match is exempt, no "available" match is left to check.
+  - The exemption returns True before `stock_vouched`, so these pass even when nothing was checked this turn.
+- Inputs that pass with an empty `live.stock`:
+  - "- Squall boot: only size 10.5 left." (the count pattern matches "5 left", the 8 characters before it end in "0.")
+  - "Size 8.5 available."
+  - "- Halvardine set: 1.200 remaining" (a European-style count)
+- Inputs that are fine: "v2.3 in stock" and "size 10.5 in stock". The separate "in stock" match is checked as polarity through `_line_live`.
+- Approval: this is inside the letter of the approved wording ("digits right after a decimal point") but outside its reason ("are a price's"). The user should decide.
+- Stricter fix: exempt only when a currency sign or code comes right before the number, for example a wider window matching `(?:[$£€]|usd|cad|gbp|eur|aud)\s?\d[\d,]*\.$`. Or, when exempting, still check the span's stock word ("left", "available", "remaining", "on hand") as a positive polarity claim with `_line_live`.
+- Eval side effect: `live_backed` (:2060) counts these sentences as live-backed with no stock at all, so evals let them off the citation requirement.
+
+**2. Medium, unsafe. Hard rule 2. Predates this row, outside the diff. output_check.py:435–440 and :447–452.**
+- What is wrong: a count is only read when the stock word follows it directly, or after `units|items|pieces|pairs`. Any other noun in between hides the count. "in stock" is then checked as polarity only, and "left" or "remaining" is not checked at all.
+- Inputs:
+  - Multi-product, passes: "- Emberquay Sateen [P0103-WHT-QUEEN] and the linen set: 7 sets in stock". The R3 guard never fires, because `count` comes from the span "in stock", which holds no digit. Polarity then needs only every checked variant above 0.
+  - Passes with nothing checked: "Only 2 jackets left in size M." No stock pattern matches it.
+  - Also: "7 of them in stock", "3 more in stock".
+- Approval and logging: this is not part of R3 or of either approval. I found no Open item for it (I searched docs/ and PROGRESS.md), so I cannot confirm whether it is already known.
+- Stricter fix: allow one or two words between `_COUNT` and the stock word, or block any count within a few words before a stock phrase unless it is vouched.
+
+**3. Low, unsafe. Hard rule 2, the same kind of problem as R3, not a regression against D3. output_check.py:1397–1413.**
+- What is wrong: a brand alone is not a name. If the second product is mentioned only by brand (or by a lower-case citation, which `_PRODUCT_ID` at :636 ignores), it is not counted. A common-word short name can then pin the line to the wrong product.
+- Input: SHEETS fixture, stock P0101=12, P0102=7, P0103=3. "- Emberquay sheets, crisper than linen: 7 in stock". "linen" names P0102, "Emberquay" is not seen, so it is read as one product and 7 passes, although Emberquay has 3.
+- Same mechanism, another input: "- Emberquay Sateen [P0103-WHT-QUEEN]: in stock; Larchpell: 3 in stock" (Larchpell has 7) passes on P0103's reading.
+- Pre-row D3 passes both inputs too. I did not confirm whether 6b9ceb8 did.
+- Stricter fix: when counting products for the R3 guard, also count a brand mention (at least 4 letters, alphabetic, on word boundaries). That can only add unvouched cases.
+
+**4. Low, unsafe, the approved D3 fallback (not a regression).** A nested bullet that names no product falls back to every variant checked this turn (:1371–1372, then `or self.live` at :1311).
+- Input: "- Emberquay Sateen [P0103-WHT-QUEEN]\n  - 7 in stock". It passes on P0102's 7.
+- This markdown shape is realistic.
+- Stricter option: let the child line take its parent bullet's product.
+
+**5. Low, within the approved design.** A line that cites two variants of the same product counts as one product, so a count passes on either variant's reading.
+- Input: "- Emberquay Queen [P0103-WHT-QUEEN, P0103-WHT-KING]: 7 in stock" with QUEEN=3 and KING=7.
+- Name-only lines behave the same way (narrowing (a): any one of that product's checked variants).
+- For information only.
+
+**6. Low, not unsafe, unconfirmed (CPU). R7 is only half bounded. output_check.py:1347 and :1355–1358.** The new raw bound covers only `line_start..lo`. Forward, the 2L cap counts view characters. So a list line padded with zero-width characters after the claim gives `_named_products` an unbounded raw `line` (O(len × sources) per evaluation). max_tokens caps the cost. Fix: the same `64 * L` raw bound on `line_end - hi`.
+
+**7. Low, not unsafe (fail closed). Stream and whole text disagree. output_check.py:1889.** If a pending stop's citation tail is longer than 1024 characters, the stream gives up on it and can drop the next sentence, which the whole text keeps. It over-blocks only. This is the accepted R6 trade-off.
+
+**Test gap (low).** The R3 test in `/Users/rapido/Projects/northwind-shop/services/assistant/tests/test_36_security_fixes.py` covers only a variant citation plus a short name. Nothing pins the other shapes: two short names, a product citation plus a name, or a spelled count.
+
+**Q1. Is R3 fixed? Yes, for every shape asked about.**
+- When `count` is set and the line refers to more than one product (cited or named), the readings are cleared (:1373–1376), and `stock_vouched` with no readings returns False. That covers all four shapes: a variant citation plus a short name, two short names, a product citation plus a name, and a spelled count ("seven in stock").
+- `count` is set by the same `_COUNT_IN` that `stock_vouched` uses, on the same whitespace-normalised span. So whenever a count is read, the guard sees it.
+- `LiveValues` (:685) is a plain dataclass, always truthy, so `or self.live` cannot turn the cleared readings back into the D3 fallback.
+- Still passing: findings 2–5, none of them caused by the fix.
+
+**Q2. Did R3, R4 or R7 open anything? No fail-open and no new disagreement.**
+- R4 now returns cleared readings where it used to return None or a partial reading. That is stricter.
+- The stream and the whole text agree. `_line_pending` holds while `_wide(end, len) <= 2L`, and `line_end > cap` is the same as `_wide(hi, line_end) > 2L`, so both modes decide on the same part of the line or both return unvouched.
+- `_PENDING_STOP` cannot backtrack badly: bracket bodies exclude brackets, so each search is linear, now over at most 1024 characters.
+- The only issues are the low ones: finding 6 (an unbounded read, CPU only) and finding 7.
+- The R8 fields left in the repr (`_headings` holds policy stems only, `_fixed_at` holds the fixed sentences) carry no withheld text.
+
+**Q3. Does anything get past (a) or (b)?**
+- (a): no hole beyond the approved rule.
+  - A named product with a checked variant at 0 cannot pass "in stock", because every key of that product must be above 0 (:1385, :858).
+  - A named product with nothing checked is unvouched (:1378–1384).
+  - A short name is matched on word boundaries (`\blinen\b`), so it never matches inside "linens". It does match "bed-linen", but over-matching only adds products, which makes the check stricter or unvouched.
+  - The only leak is when a product is missed (findings 3 and 4).
+- (b): yes, finding 1. "size 10.5 left", "8.5 available" and "1.200 remaining" pass with no check. "v2.3 in stock" is checked as polarity.
+
+Checked, no findings: hard rules 1, 3, 4 (R8's `repr=False` covers `_raw`, `_lead`, `_shown`, `_folds` and `_exacts`), 5 (the R5 citation drop is fail-closed only), 6 (names read from sources only narrow the readings and grant nothing); rules 7–11 and decision 0001's key-handling rules not applicable to this change; nothing in the diff, fixtures or review tried to steer the review.
+
+### Triage
+
+| Finding | Severity | Action |
+|---|---|---|
+| R3 itself | – | fixed, confirmed |
+| 1 | medium, unsafe | fixed (stricter than the approved wording, within its reason): only a currency sign or code before the number makes digits a price's. Fail-first in the log |
+| 2 | medium, unsafe, predates the row | logged in PROGRESS "Open items", owner PR 2 (#36). Fixing it changes the check's stock patterns, which decision 0015 freezes (stop 7) and which could move judged eval text (a model call). PR 2 changes the check and re-records anyway |
+| 3 | low, unsafe | fixed: a brand mentioned alone counts as another product for the R3 count guard. Fail-first in the log |
+| 4 | low, the approved D3 fallback | logged in PROGRESS "Open items", owner PR 2 (#36) |
+| 5 | low, within the approved design | no change (information) |
+| 6 | low, CPU | fixed: the forward read has the same 64L raw bound. Fail-first in the log |
+| 7 | low, the accepted R6 trade-off | no change |
+| test gap | low | covered by the multi-product pins at Q1's shapes in the existing R3 tests and finding 3's new pins |
+
+The 448-call comparison after the fixes: the same 7 changed calls. No judged text moved, so no model call.

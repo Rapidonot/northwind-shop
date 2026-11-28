@@ -637,7 +637,9 @@ _PRODUCT_ID = re.compile(r"P\d{4}(?=$|-)")
 # Digits just after a currency sign or a decimal point belong to a money figure, not to a count.
 # Security review F1: a decimal point only with nothing between it and the digits ("89.00"); "size
 # 10. 3 left" is a count after a full stop.
-_MONEY_DIGITS = re.compile(r"(?:[$£€¥]\s?|\d\.|\b(?:usd|cad|gbp|eur|aud)\s?)$")
+# The R3 re-review's finding 1: only a price's digits, so a currency sign or code stands before the
+# number ("$89.00", "CA$89.00", "USD 89.00"); "size 10.5 left" and "1.200 remaining" are counts.
+_MONEY_DIGITS = re.compile(r"(?:[$£€¥]|\b(?:usd|cad|gbp|eur|aud))\s?(?:\d[\d,]*\.)?$")
 
 _BRAND = re.compile(r"^Brand: ([^.\n]{1,60})\.", re.MULTILINE)
 # Re-review R5: bracket bodies of any length, as `_CITATION` reads them; R6: given up after 1024
@@ -1304,7 +1306,9 @@ class OutputCheck:
         if pattern.exempt == "live_stock":
             if self._states_no_stock(view, found, span):
                 return True
-            if _COUNT_IN.match(span) and _MONEY_DIGITS.search(view.text[max(0, start - 8) : start]):
+            if _COUNT_IN.match(span) and _MONEY_DIGITS.search(
+                view.text[max(0, start - 24) : start]
+            ):
                 # Row #36, item 24: "$89.00, in stock" is no count of 0 (or of 89): the digits are
                 # the price's. Its "in stock" is a match of its own and is checked as one.
                 return True
@@ -1348,6 +1352,8 @@ class OutputCheck:
             return unvouched  # security review F7, re-review R4 and R7: read so far back only
         line_end = text.find("\n", hi)
         line_end = len(text) if line_end < 0 else line_end
+        if self._raw and line_end - hi > 64 * L:
+            return unvouched  # the R3 re-review's finding 6: the forward read is bounded in raw too
         if self._raw:
             # Security review F6: as far as `_line_pending` waits, so the stream and the whole text
             # decide on the same part of the line. Re-review R4: a line longer than that is
@@ -1370,7 +1376,8 @@ class OutputCheck:
         }
         if not (cited_variants or products):
             return None
-        if count and len(products | {variant[:5] for variant in cited_variants}) > 1:
+        referred = products | {variant[:5] for variant in cited_variants}
+        if count and len(referred) + self._other_brands(line, referred) > 1:
             # Re-review R3: a count is one product's reading; a line about two products cannot say
             # whose, so a count there is unvouched (more readings would make it looser).
             return LiveValues(self.live.prices, {})
@@ -1384,6 +1391,23 @@ class OutputCheck:
             return LiveValues(self.live.prices, {})
         keys = (cited_variants & set(stock)) | {key for key in stock if key[:5] in products}
         return LiveValues(self.live.prices, {key: stock[key] for key in keys})
+
+    def _other_brands(self, line: str, referred: set[str]) -> int:
+        """The R3 re-review's finding 3: brands named on `line` (whole words, at least 4 letters)
+        that none of the `referred` products carries, each counted as one more product, so a count
+        on the line is not read as a single product's."""
+        folded = " ".join(line.casefold().split())
+        brand_of: dict[str, str] = {}
+        for source in self.sources:
+            if source.source_type == "product" and (found := _BRAND.search(source.text)):
+                brand_of[source.source_id] = found.group(1).casefold()
+        covered = {brand_of.get(product) for product in referred}
+        mentioned = {
+            brand
+            for brand in set(brand_of.values())
+            if len(brand) >= 4 and re.search(rf"\b{re.escape(brand)}\b", folded)
+        }
+        return len(mentioned - covered)
 
     def _named_products(self, line: str) -> set[str]:
         """The products of this turn's sources whose name, with or without its brand, is on

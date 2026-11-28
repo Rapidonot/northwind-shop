@@ -204,6 +204,49 @@ def test_24_what_stays_blocked(text: str) -> None:
     assert check_text(text, SHEETS, SEEN, live=units) == text.replace(text.lstrip("- "), STOCK)
 
 
+# -- the user's stop-5 approvals at the advisor's findings 1 and 2 (2026-11-28) ------------------
+# Finding 1: a list line that cites nothing but names a product is vouched by that product's checked
+# variants only. Finding 2: a price's digits ("$89.00, in stock") are no count. Both approved by the
+# user; these pin what each still blocks.
+
+NAMED = "- Percale Queen Sheet Set: in stock"
+
+
+@pytest.mark.req("RAG-09")
+def test_finding_1_a_name_only_line_passes_when_all_the_named_products_variants_are_in_stock() -> (
+    None
+):
+    units = live(PRICES, P0101_WHT_QUEEN=12, P0101_GRY_QUEEN=3, P0102_WHT_QUEEN=0)
+    assert check_text(NAMED, SHEETS, SEEN, live=units) == NAMED
+
+
+@pytest.mark.req("RAG-09")
+def test_finding_1_a_name_only_line_is_blocked_when_one_named_variant_is_at_zero() -> None:
+    units = live(PRICES, P0101_WHT_QUEEN=12, P0101_GRY_QUEEN=0, P0102_WHT_QUEEN=7)
+    assert check_text(NAMED, SHEETS, SEEN, live=units) == f"- {STOCK}"
+
+
+@pytest.mark.req("RAG-09")
+def test_finding_1_a_name_only_line_is_blocked_when_the_named_product_has_nothing_checked() -> None:
+    units = live(PRICES, P0102_WHT_QUEEN=7, P0103_WHT_QUEEN=3)
+    assert check_text(NAMED, SHEETS, SEEN, live=units) == f"- {STOCK}"
+
+
+@pytest.mark.req("RAG-09")
+@pytest.mark.parametrize(
+    "line",
+    [
+        "- Halvardine Home Percale Queen Sheet Set: $89.00, in stock",
+        "- Halvardine Home Percale Queen Sheet Set: $89.00, in stock [P0101-WHT-QUEEN]",
+    ],
+)
+def test_finding_2_a_price_before_in_stock_is_still_blocked_when_that_product_is_at_zero(
+    line: str,
+) -> None:
+    units = live(PRICES, P0101_WHT_QUEEN=0, P0102_WHT_QUEEN=7)
+    assert check_text(line, SHEETS, SEEN, live=units) == f"- {STOCK}"
+
+
 # -- items 8 and 9: no exemption in the check (the user's decision A, 2026-11-28) ---------------
 # The security re-review found the shopper-figure rules leaky (R1, R2: high). The user chose to take
 # both out of the check and move items 8 and 9 to PR 2's prompt ("within your budget", the window
