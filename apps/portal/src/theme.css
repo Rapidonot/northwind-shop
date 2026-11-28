@@ -1121,6 +1121,12 @@ p {
   padding-bottom: 112px;
 }
 
+/* Row #36, item 22 (the user's look at 25cc429): the footer is the page's last row, so its end (the
+   demo disclaimer) clears the floating button too. */
+.shell:not(.chat-open) .footer {
+  padding-bottom: 112px;
+}
+
 /* ---- footer ------------------------------------------------------------------------------------ */
 
 .footer {

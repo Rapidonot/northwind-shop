@@ -293,3 +293,17 @@ FAILED services/assistant/tests/test_36_security_fixes.py::test_f_a_longer_or_sp
 (the shorter prices fit in 8; the USD 1,299.00 case is the one the wider window guards)
 
 ### after the 04fe0a3 pass's fixes: assistant + gateway + evals 5274 passed, 18 skipped (A2A stale), 46 xfailed; recorded replays 158 passed; the 448-call comparison still 7 changed, the same calls; check part check-b1a074af
+
+## The user's look at 25cc429 (2026-11-28): item 20's cause, and the footer
+
+### vitest src/shop36.test.tsx, the two new tests, at 25cc429's portal (before the fixes)
+     × names all 21 order lines, each lookup within the cap 1088ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  1 failed | 10 skipped (11)
+  × "pnpm recursive exec" failed in /Users/rapido/Projects/northwind-shop/
+     × gives the footer room below its disclaimer while the panel is closed 4ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  1 failed | 11 skipped (12)
+  × "pnpm recursive exec" failed in /Users/rapido/Projects/northwind-shop/
+
+### after: vitest 508 passed (29 files); typecheck and eslint clean

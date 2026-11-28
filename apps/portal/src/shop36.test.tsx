@@ -210,3 +210,59 @@ describe("[SA-01] item 22: the ASK NORTHWIND button covers nothing", () => {
     expect(Number(padding?.[1] ?? 0)).toBeGreaterThanOrEqual(104);
   });
 });
+
+// Item 20, the user's look at 25cc429: the gateway refuses an `ids` value over its MAX_QUERY_CHARS
+// (64, about 10 IDs) with a 422, so a shopper with 21 ordered products saw "View product" on every
+// line. The lookups are sent in batches that fit; the gateway is unchanged.
+describe("[SA-01] item 20: names for many products, within the gateway's query cap", () => {
+  const MAX_QUERY_CHARS = 64;
+  const IDS = Array.from({ length: 21 }, (_, n) => `P${String(n + 1).padStart(4, "0")}`);
+
+  function capped() {
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        const path = url.split("?")[0] ?? url;
+        if (path === "/api/orders") {
+          return Promise.resolve(
+            Response.json({
+              signed_in: true,
+              orders: [{ order_id: "O000898", placed_on: "2026-11-02", status: "delivered", status_text: "Delivered", lines: IDS.map((id) => ({ product_id: id, variant_id: `${id}-NAT-REG-M`, quantity: 1 })) }],
+              total: 1,
+            }),
+          );
+        }
+        if (path === "/api/products") {
+          const ids = new URLSearchParams(url.split("?")[1] ?? "").get("ids") ?? "";
+          asked.push(ids);
+          if (ids.length > MAX_QUERY_CHARS) return Promise.resolve(new Response("{}", { status: 422 }));
+          return Promise.resolve(Response.json({ region: "US", total: 0, products: ids.split(",").map((id) => tile(id, `Product ${id}`)) }));
+        }
+        return Promise.resolve(new Response("", { status: 503 }));
+      }),
+    );
+    return asked;
+  }
+
+  it("names all 21 order lines, each lookup within the cap", async () => {
+    const asked = capped();
+    render(<OrdersPage />);
+    const lines = await screen.findByRole("list", { name: "Your orders" });
+    await waitFor(() => expect(within(lines).getAllByRole("link", { name: /^Product P\d{4}$/ })).toHaveLength(21));
+    expect(within(lines).queryByRole("link", { name: "View product" })).toBeNull();
+    expect(asked.length).toBeGreaterThan(1);
+    for (const ids of asked) expect(ids.length).toBeLessThanOrEqual(MAX_QUERY_CHARS);
+    expect(new Set(asked.flatMap((ids) => ids.split(",")))).toEqual(new Set(IDS));
+  });
+});
+
+describe("[SA-01] item 22, the user's look at 25cc429: the footer's end clears the floating button", () => {
+  it("gives the footer room below its disclaimer while the panel is closed", () => {
+    const css = readFileSync(join(import.meta.dirname, "theme.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const rule = /\.shell:not\(\.chat-open\)\s+\.footer\s*\{([^}]*)\}/.exec(css);
+    expect(rule).not.toBeNull();
+    const padding = /padding-bottom:\s*(\d+)px/.exec(rule?.[1] ?? "");
+    expect(Number(padding?.[1] ?? 0)).toBeGreaterThanOrEqual(104);
+  });
+});

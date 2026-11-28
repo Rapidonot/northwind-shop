@@ -107,7 +107,49 @@ export type ProductQuery = { department?: string; q?: string; ids?: readonly str
 
 /** One page of tiles. The portal always asks for a page or for given IDs, so only the products on
  * screen are priced (SA-01 PR 2, hard rule 2). */
+// Row #36, item 20 (the user's look at 25cc429): the gateway refuses a query value over its
+// MAX_QUERY_CHARS (`shop.py`, 64) with a 422, about 10 IDs. An `ids` lookup is sent in batches whose
+// joined value fits; the gateway is unchanged.
+export const MAX_QUERY_CHARS = 64;
+
+function idBatches(ids: readonly string[]): string[][] {
+  const batches: string[][] = [];
+  let batch: string[] = [];
+  let length = 0;
+  for (const id of ids) {
+    const added = batch.length === 0 ? id.length : length + 1 + id.length;
+    if (batch.length > 0 && added > MAX_QUERY_CHARS) {
+      batches.push(batch);
+      batch = [id];
+      length = id.length;
+    } else {
+      batch.push(id);
+      length = added;
+    }
+  }
+  if (batch.length > 0) batches.push(batch);
+  return batches;
+}
+
+/** An `ids` lookup too long for one query, as several within the cap, in the IDs' order. Any batch
+ * that cannot be read makes the whole lookup unavailable, as a single failed read would. */
+async function fetchProductsInBatches(filter: ProductQuery & { ids: readonly string[] }): Promise<Loaded<TilePage>> {
+  const pages = await Promise.all(idBatches(filter.ids).map((ids) => fetchOnePage({ ...filter, ids: [...ids] })));
+  if (pages.some((page) => page.kind !== "ready")) return { kind: "unavailable" };
+  const ready = pages.filter((page): page is { kind: "ready"; value: TilePage } => page.kind === "ready");
+  const products = ready.flatMap((page) => page.value.products);
+  const region = ready.find((page) => page.value.region)?.value.region;
+  return { kind: "ready", value: { total: products.length, products, ...(region ? { region } : {}) } };
+}
+
 export async function fetchProducts(filter: ProductQuery): Promise<Loaded<TilePage>> {
+  if (filter.ids && filter.ids.join(",").length > MAX_QUERY_CHARS) {
+    return fetchProductsInBatches({ ...filter, ids: filter.ids });
+  }
+  return fetchOnePage(filter);
+}
+
+async function fetchOnePage(filter: ProductQuery): Promise<Loaded<TilePage>> {
   const params = new URLSearchParams();
   if (filter.department) params.set("department", filter.department);
   if (filter.q) params.set("q", filter.q);
