@@ -267,6 +267,9 @@ FAILED services/assistant/tests/test_36_security_fixes.py::test_d_a_claim_padded
 ### Finding 2, names folded for the count guard: test_names_folded_*, against 04fe0a3
 FAILED services/assistant/tests/test_36_security_fixes.py::test_names_folded_for_the_count_guard_a_split_name_is_another_product
 1 failed, 41 deselected in 0.11s
+E       AssertionError: assert 'I can only give stock from the live stock check.' in '- Per\u200bcale and linen sheets: 7 in stock'
+E        +  where '- Per\u200bcale and linen sheets: 7 in stock' = check_text('- Per\u200bcale and linen sheets: 7 in stock', [Source(source_id='P0101', source_type='product', text='Halvardine Home Percale Queen Sheet Set\n\nBrand: Halvardine H..._id='P0103', source_type='product', text='Emberquay Sateen Queen Sheet Set\n\nBrand: Emberquay. Department: Bedding.')], {'P0101-WHT-QUEEN', 'P0102-WHT-QUEEN', 'P0103-WHT-QUEEN'}, live=LiveValues(prices=set(), stock={'P0101-WHT-QUEEN': 12, 'P0102-WHT-QUEEN': 7, 'P0103-WHT-QUEEN': 3}))
+(the reason: at 04fe0a3 the raw line names only P0102, through "linen"; the zero-width split hides "percale", so P0102's 7 vouched the count)
 
 ### Finding 3, fix E: test_e_a_newline_between_the_sign_and_the_digits_leaves_them_a_count, against 4c0fd53 (before E: \s? in _MONEY_DIGITS)
 FAILED services/assistant/tests/test_36_security_fixes.py::test_e_a_newline_between_the_sign_and_the_digits_leaves_them_a_count

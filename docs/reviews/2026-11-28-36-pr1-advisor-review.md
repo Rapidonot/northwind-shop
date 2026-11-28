@@ -271,3 +271,84 @@ All five need human attention: the `baseline-change` label, and the user's revie
   - The 24-character window pin fails on an 8-character mutation copy.
   - The PR body lists which of A–F lack a fail-first run.
   - The records are corrected, both scoped reports are saved verbatim (this file), and the two log entries are filled in.
+
+## Final scoped pass at 3f0ed51 (verbatim)
+
+Diff: `/tmp/claude-502/northwind-review-36.diff`, base `f3a83f5685443e55bd3ad37ff008437332353cee`, head `3f0ed519c18dba7ff2c8bdc0d842974972c6ba30`; the delta since 04fe0a3 in the scratchpad.
+
+findings
+
+There are two low findings, and both are about records. No finding is about code, tests or process. Under your rule, they can be fixed and committed without another pass.
+
+**SHA check.** The full diff `/tmp/claude-502/northwind-review-36.diff` starts with `base f3a83f5685443e55bd3ad37ff008437332353cee` and `head 3f0ed519c18dba7ff2c8bdc0d842974972c6ba30`. The delta `/private/tmp/claude-502/-Users-rapido-Projects-northwind-shop/74642380-ad51-4f0e-9e5a-d32fbc088777/scratchpad/northwind-advisor-36-delta3.diff` starts with `base 04fe0a3a6f1b2abfdee3e8c61a00410b84649950` and `head 3f0ed519…`. Both match the SHAs you gave.
+
+I re-read `/Users/rapido/Projects/northwind-shop/CLAUDE.md`. I could run nothing, so every test result below is what the log records, not something I saw run. Nothing in the diff, the log or the records tried to steer the review.
+
+### Findings, most severe first
+
+**1. Low, records only (item 6): the PR body's advisor section stops at the 4c0fd53 pass.**
+- Where: `/Users/rapido/Projects/northwind-shop/docs/reviews/2026-11-28-36-pr1-pr-body.md:153-165`.
+- What is wrong: the "advisor-reviewer" list summarises the 8a976db and 4c0fd53 passes but not the 04fe0a3 pass (1 medium, 6 low, findings 2–7 fixed).
+- Elsewhere it is recorded. The E/A confirmation and the fold are in the security section (lines 137–152), and PROGRESS row #36 has the 04fe0a3 counts and answers. Only this list in the PR body leaves it out.
+
+**2. Low, records only (item 2, evidence): the folded-name fail-first entry gives no failure reason.**
+- Where: `/Users/rapido/Projects/northwind-shop/docs/reviews/2026-11-28-36-pr1-failfirst.log:232-234`.
+- What is wrong: the entry shows only `FAILED …` and `1 failed`, with no `E` line. The E entry right below it does give its assertion. This is the same gap as my earlier finding 7 on R6.
+- My reading of the code says it failed for the right reason at 04fe0a3:
+  - On the raw line, `_named_products` finds only P0102, through the short name "linen". The zero-width split hides "percale".
+  - So `referred` was 1, and P0102's 7 vouched the line.
+
+### Your checks
+
+**The names fold** (`/Users/rapido/Projects/northwind-shop/services/assistant/src/northwind_assistant/output_check.py:1382-1387`): done as asked, it reaches the count guard only, and it is stricter-only.
+- `referred |= self._named_products(view_of(line, plain=True).text)` runs after `products` is computed and after the `return None` guard at :1379. Vouching uses `products` and `cited_variants` (:1392 `unbacked`, :1399 `keys`), and those still read the raw names. The fold cannot reach them.
+- Stricter-only, including its interaction with `_other_brands` (:1419):
+  - Adding product X to `referred` raises `len(referred)` by 1.
+  - It also raises `accounted` for X's brand by at most 1, so `extra` falls by at most 1.
+  - The sum on :1387 therefore never falls. It can only move a line from vouched to unvouched.
+- The pin is `test_names_folded_for_the_count_guard_a_split_name_is_another_product` (`/Users/rapido/Projects/northwind-shop/services/assistant/tests/test_36_security_fixes.py:324-330`). It uses "- Per​cale and linen sheets: 7 in stock" and asserts that the line is blocked, as the user asked.
+- A note, not a finding: a line whose only product name is split (for example "- Per​cale sheets: 7 in stock") still returns None at :1379. It then gets the D3 fallback over every checked variant. That is the approved D3 fallback, already logged for PR 2 as the R3 re-review's finding 4. It is outside the user's "two-product" instruction and was not widened here.
+
+**Pin and fail-first runs** (failfirst.log:230-257): all present, each with its SHA, and each SHA is before its fix.
+- The folded-name pin failed against 04fe0a3 (see finding 2).
+- E's new test failed against 4c0fd53, with the assertion shown. 4c0fd53 still had `\s?`; A–G landed in 04fe0a3.
+- The 24-character window pin failed on the 8-character mutation copy for `USD 1,299.00`, and the other 2 cases passed. That result is plausible:
+  - `_MONEY_DIGITS` (:642) needs the sign or code inside the window.
+  - "USD 1,299." is 10 characters, so an 8-character window misses "USD".
+  - "CA $89." and "£1,200." fit inside 8 characters.
+- R6 now gives its failure reason: `2801 <= 1024`.
+- The `test_36_e2e_scripts.py` entry now names its command and rootdir.
+- The current tree shows 42 passed. The totals are 5274, which is 5272 + 2.
+
+**Records:** accurate and consistent, apart from finding 1.
+- PROGRESS row #36: "1 medium, 6 low" for the 04fe0a3 pass is correct; B and G are no longer overclaimed.
+- Decision 0015 (lines 580–591): the fold's reason is corrected; E and A are listed as stricter-only and confirmed by the user, with A's over-block of "Northwind's pick" and the case of a first word under 4 letters.
+- PR body: the same content is at lines 137–152; the check part `check-b1a074af` matches the log; lines 145–152 list which of A–F lack a fail-first run.
+- Plan line 31 now says that the 4c0fd53 pass's finding 6 was the miss itself.
+- `docs/reviews/2026-11-28-36-pr1-advisor-review.md` now holds the 4c0fd53 and 04fe0a3 reports, each followed by the user's answers.
+- Not verifiable: I have no copy of my earlier outputs, so I cannot confirm the saved reports are byte-for-byte verbatim. Their content matches the findings the records cite.
+
+**New in the delta:** one line of code (the fold), two added tests and records. No test was changed or removed, there is no spend and no control-surface file.
+
+### Checked
+1. Scope: pass. The delta is limited to `output_check.py`, the row's test file and the row's records.
+2. Failing first: pass. Every new test has a fail-first run with its SHA. The one evidence gap is finding 2, a records gap.
+3. No test weakened: pass. The delta only adds tests.
+4. Hard rules and protected paths: pass. The fold is stricter-only and never reaches vouching. No frozen class or stock pattern changed. Nothing touches `.env` or secrets. The user approved E and A as stricter-only.
+5. Spend and window: pass. The delta has no recording. The judge window ($0.013292) was stated earlier.
+6. Requested changes: all four of the user's answers are done. The one gap is finding 1.
+7. Control surface: the delta has none. The full diff's list is below.
+
+### Control surface (full diff f3a83f5..3f0ed51)
+- `cassettes/eval-answers/23e588c9d00ce85938e0d79f4acd60ee9b14cb8bbd9f483ac900c4902c268068.json`: added (EV-093 judge, the user's window)
+- `cassettes/eval-answers/e30473318197691c4640262b085ca962278e11faa7daea147003b80697c8b522.json`: added (EV-302 judge, the user's window)
+- `cassettes/eval-answers/2b38cb473416cc81cf9374f9a897ce5d1d83a005f8645990167b29736543fff7.json`: deleted
+- `cassettes/eval-answers/a1a8e886d573e8a2309bb137141773d7c6046d7c66c304f8046f964e8cca26be.json`: deleted
+- `evals/baselines/dense-only.json`: modified (the user's promote at `7126166`; also in `RUNNER_SYNC_PATHS`)
+
+All five need human attention: the `baseline-change` label, and the user's review at `make finish`/`ship`. The diff has no `evals/src` change, so no `gate-change` label is needed. `make ci` has not yet run at this head. Its eval gate (no score drift, 0 stale) is what confirms the "no re-promote" claim, and the gate report must state that result.
+
+### What was done (the user's rule: lows about records only, fixed and committed, no further pass)
+
+- **Finding 1:** the PR body's advisor list now has the 04fe0a3 pass and this final pass.
+- **Finding 2:** the folded-name entry in the fail-first log now has its assertion and reason, rerun against 04fe0a3.
