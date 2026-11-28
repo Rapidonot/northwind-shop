@@ -786,6 +786,18 @@ p {
   gap: 4px 16px;
 }
 
+/* Row #36, item 20: an order line with its photo and name. */
+.order-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.order-line .image-box {
+  width: 48px;
+  flex: none;
+}
+
 .order-lines {
   margin: 6px 0 0;
   padding-left: 18px;
@@ -897,7 +909,59 @@ p {
 
 .chat-answer [data-testid="answer"] {
   margin: 0;
+}
+
+/* Row #36, item 3: the answer's paragraphs and lists, rendered as elements. A paragraph keeps the
+   model's single line breaks. */
+.chat-text p {
+  margin: 0;
   white-space: pre-wrap;
+}
+
+.chat-text p + p,
+.chat-text p + ul,
+.chat-text p + ol,
+.chat-text ul + p,
+.chat-text ol + p {
+  margin-top: 8px;
+}
+
+.chat-text ul,
+.chat-text ol {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+
+.chat-text li + li {
+  margin-top: 2px;
+}
+
+/* Row #36, item 4: a cited source as a small number that scrolls the chat to it. */
+.cite {
+  font-size: 11px;
+  line-height: 0;
+}
+
+.cite-link {
+  padding: 0 1px;
+  border: 0;
+  background: none;
+  color: var(--secondary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.cite-number {
+  display: inline-block;
+  min-width: 16px;
+  margin-right: 6px;
+  color: var(--secondary);
+  font-size: 12px;
+}
+
+.chat-card a {
+  white-space: nowrap;
 }
 
 .chat-products,
@@ -1038,6 +1102,12 @@ p {
 
 .chat-open .chat-button {
   display: none;
+}
+
+/* Row #36, item 22: while the panel is closed, the floating button (24px up, about 56px tall) sits
+   over the page's last row; the page ends above it instead. */
+.shell:not(.chat-open) .content {
+  padding-bottom: 112px;
 }
 
 /* ---- footer ------------------------------------------------------------------------------------ */

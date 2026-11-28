@@ -151,7 +151,8 @@ describe("[SA-01] product page", () => {
   it("shows the selected variant's live price, the facts and the hero image, uncropped", async () => {
     serve(() => Response.json({ product: PRODUCT }));
     render(<ProductPage id="P0001" />);
-    expect(await screen.findByTestId("price")).toHaveTextContent("$89.00");
+    // Row #36, item 19: the page opens on M; each variant still shows exactly its own sent price.
+    expect(await screen.findByTestId("price")).toHaveTextContent("$91.50");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Harbor Rain Jacket");
     expect(screen.getByRole("img")).toHaveAttribute("src", "/products/1600/P0001.webp");
     expect(screen.getByRole("img")).toHaveAttribute("alt", "Tidewick Harbor Rain Jacket");
@@ -159,6 +160,8 @@ describe("[SA-01] product page", () => {
     // SA-01 PR 2: the specifications grid words its labels and units.
     expect(screen.getByText("Waterproof rating")).toBeInTheDocument();
     expect(screen.getByText("10,000 mm")).toBeInTheDocument();
+    screen.getByRole("button", { name: "S" }).click();
+    await waitFor(() => expect(screen.getByTestId("price")).toHaveTextContent("$89.00"));
     screen.getByRole("button", { name: "M" }).click();
     await waitFor(() => expect(screen.getByTestId("price")).toHaveTextContent("$91.50"));
     screen.getByRole("button", { name: "Olive" }).click();

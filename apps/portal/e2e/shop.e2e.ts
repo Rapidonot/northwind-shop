@@ -129,3 +129,35 @@ test.describe("[SA-01] chat on a phone", () => {
     await expect(dock.getByLabel("Your question")).toBeVisible();
   });
 });
+
+// Row #36 PR 1 (items 18, 19 and 21) on the real gateway and catalog. P0035's first colour is
+// Glacier Blue (XS to XL); Navy and Sage add the larger sizes.
+test.describe("[SA-01] row 36: sizes, colours and an empty search", () => {
+  test("sizes run XS to 4XL, the page opens on M, and a colour change keeps the size", async ({ page }) => {
+    await page.goto("/#/p/P0035");
+    const size = page.getByRole("group", { name: "Size" });
+    const colour = page.getByRole("group", { name: "Colour" });
+    await expect(size.getByRole("button")).toHaveText(["XS", "S", "M", "L", "XL"]);
+    await expect(size.getByRole("button", { name: "M" })).toHaveAttribute("aria-pressed", "true");
+    await size.getByRole("button", { name: "L" }).click();
+    await colour.getByRole("button", { name: "Navy" }).click();
+    await expect(size.getByRole("button")).toHaveText(["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL"]);
+    await expect(size.getByRole("button", { name: "L" })).toHaveAttribute("aria-pressed", "true");
+    await size.getByRole("button", { name: "4XL" }).click();
+    await colour.getByRole("button", { name: "Glacier Blue" }).click();
+    // No 4XL in Glacier Blue: the first size in size order, never a silent jump elsewhere.
+    await expect(size.getByRole("button", { name: "XS" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("an empty search goes nowhere, and an empty query lists every product", async ({ page }) => {
+    await page.goto("/#/d/Jackets");
+    const box = page.getByRole("searchbox", { name: "Search products" });
+    await box.fill("   ");
+    await box.press("Enter");
+    await expect(page).toHaveURL(/#\/d\/Jackets$/);
+    await page.goto("/#/search?q=");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("All products");
+    await expect(page.getByText(/No products match/)).toHaveCount(0);
+    await expect(page.getByText(/^\d+ items$/)).toBeVisible();
+  });
+});

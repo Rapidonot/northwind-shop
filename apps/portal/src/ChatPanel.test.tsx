@@ -62,8 +62,9 @@ describe("[CHK-01] cart in the chat panel", () => {
     serve({ cart: () => Response.json({ cart: CART }) });
     render(<ChatPanel />);
     const items = await screen.findByRole("list", { name: "Cart items" });
-    expect(within(items).getByText(/Tidewick Harbor Rain Jacket \(Black, M, regular\) × 2: 178.00 GBP/)).toBeInTheDocument();
-    expect(screen.getByTestId("cart-subtotal")).toHaveTextContent("Subtotal: 178.00 GBP");
+    // Row #36, item 7: the site's money format, the same figures exactly as the gateway sent them.
+    expect(within(items).getByText(/Tidewick Harbor Rain Jacket \(Black, M, regular\) × 2: £178\.00/)).toBeInTheDocument();
+    expect(screen.getByTestId("cart-subtotal")).toHaveTextContent("Subtotal: £178.00");
   });
 
   it("marks a line that has gone out of stock", async () => {

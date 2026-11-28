@@ -56,45 +56,49 @@ describe("[SA-02] crafted markers and malformed sources", () => {
   ])("leaves %s as plain text with no link, element or handler", async (marker) => {
     const answer = await run(`Text ${marker} end.`, ["P0178"], [RUG]);
     expect(within(answer).queryAllByRole("link")).toHaveLength(0);
+    expect(within(answer).queryAllByRole("button")).toHaveLength(0);
     expect(answer.querySelector("img, b, script")).toBeNull();
     expect(answer).toHaveTextContent(`Text ${marker} end.`);
   });
 
+  // Row #36, items 1 and 4: a cited marker is a numbered button that scrolls the chat; its source
+  // is in `data-source`, and no citation changes the address.
+  const targets = (answer: HTMLElement) => within(answer).queryAllByRole("button").map((b) => b.getAttribute("data-source"));
+
   it("links a nested marker only to the cited inner ID", async () => {
     const answer = await run("See [[P0178]] now.", ["P0178"], [RUG]);
-    const links = within(answer).getAllByRole("link");
-    expect(links.map((l) => l.getAttribute("href"))).toEqual(["#source-P0178"]);
-    expect(answer).toHaveTextContent("See [[P0178]] now.");
+    expect(targets(answer)).toEqual(["P0178"]);
+    expect(answer).toHaveTextContent("See [1] now.");
   });
 
   it("links a marker with extra spaces only to the cited ID, as one cited ID", async () => {
     const answer = await run("A [ P0178 ] B", ["P0178"], [RUG]);
-    const links = within(answer).queryAllByRole("link");
-    for (const l of links) expect(l.getAttribute("href")).toBe("#source-P0178");
-    expect(answer).toHaveTextContent("A [ P0178 ] B");
+    expect(targets(answer)).toEqual(["P0178"]);
+    expect(answer).toHaveTextContent("A 1 B");
   });
 
-  it("links only the cited IDs in a group marker and keeps the text", async () => {
+  it("links only the cited IDs in a group marker and keeps the rest as text", async () => {
     const answer = await run("Both [P0178, R01080] and [P0178, P9999].", ["P0178", "R01080"], [RUG, REVIEW]);
-    const hrefs = within(answer).getAllByRole("link").map((l) => l.getAttribute("href"));
-    expect(hrefs).toEqual(["#source-P0178", "#source-R01080", "#source-P0178"]);
-    expect(answer).toHaveTextContent("Both [P0178, R01080] and [P0178, P9999].");
+    expect(targets(answer)).toEqual(["P0178", "R01080", "P0178"]);
+    expect(answer).toHaveTextContent("Both 1,2 and 1 [P9999].");
   });
 
   it("never links a marker whose ID is not among the cited ones, whatever it looks like", async () => {
     const answer = await run("[../x] [P0178#x] [P0178-evil]", ["P0178"], [RUG]);
     expect(within(answer).queryAllByRole("link")).toHaveLength(0);
+    expect(targets(answer)).toEqual([]);
   });
 
-  it("a cited ID that looks like a path links only to a fragment with that text, as an attribute", async () => {
+  it("a cited ID that looks like a path is only an attribute value, never an address", async () => {
     const answer = await run("Odd [../x].", ["../x"], [{ id: "../x", type: "document", title: "T" }]);
-    const [link] = within(answer).getAllByRole("link");
-    expect(link?.getAttribute("href")).toBe("#source-../x");
+    expect(targets(answer)).toEqual(["../x"]);
+    expect(within(answer).queryAllByRole("link")).toHaveLength(0);
   });
 
   it("makes no card and no link for a sources entry whose ID was not cited", async () => {
     const answer = await run("Rug [P0178].", ["R01080"], [RUG, REVIEW]);
     expect(within(answer).queryAllByRole("link")).toHaveLength(0);
+    expect(targets(answer)).toEqual([]);
     expect(screen.queryByRole("article")).toBeNull();
   });
 
@@ -110,7 +114,7 @@ describe("[SA-02] crafted markers and malformed sources", () => {
 
   it("renders when sources is malformed, still linking cited markers and showing no card", async () => {
     const answer = await run("Rug [P0178].", ["P0178"], "nope");
-    expect(within(answer).getAllByRole("link")).toHaveLength(1);
+    expect(targets(answer)).toEqual(["P0178"]);
     expect(screen.queryByRole("article")).toBeNull();
   });
 });

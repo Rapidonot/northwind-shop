@@ -1,0 +1,102 @@
+## Fail-first, the final test files against base 60959b7's northwind_assistant and northwind_gateway (git archive, shadowing the installed packages on PYTHONPATH), 2026-11-28T08:12:40Z
+
+### services/assistant/tests/test_36_check_followups.py
+        """ "$89.00, in stock" read "00, in stock" as a count of 0, which passed only while some
+        """ "$89.00, in stock" read "00, in stock" as a count of 0, which passed only while some
+FAILED services/assistant/tests/test_36_check_followups.py::test_29_the_recorded_out_of_stock_sentence_is_shown_after_the_cart_refusal
+FAILED services/assistant/tests/test_36_check_followups.py::test_29_a_cart_action_negation_does_not_negate_the_stock_claim[couldn't add]
+FAILED services/assistant/tests/test_36_check_followups.py::test_29_a_cart_action_negation_does_not_negate_the_stock_claim[can't add]
+FAILED services/assistant/tests/test_36_check_followups.py::test_29_a_cart_action_negation_does_not_negate_the_stock_claim[wasn't able to add]
+FAILED services/assistant/tests/test_36_check_followups.py::test_29_a_cart_action_negation_does_not_negate_the_stock_claim[couldn't put]
+FAILED services/assistant/tests/test_36_check_followups.py::test_24_a_zero_variant_of_another_colour_leaves_every_backed_line_alone
+FAILED services/assistant/tests/test_36_check_followups.py::test_24_only_the_unbacked_line_is_replaced
+FAILED services/assistant/tests/test_36_check_followups.py::test_24_a_name_with_or_without_its_brand_names_the_product[Halvardine Home Percale Queen Sheet Set]
+FAILED services/assistant/tests/test_36_check_followups.py::test_24_a_name_with_or_without_its_brand_names_the_product[Percale Queen Sheet Set]
+FAILED services/assistant/tests/test_36_check_followups.py::test_24_a_price_before_the_stock_words_is_no_count[12-None]
+FAILED services/assistant/tests/test_36_check_followups.py::test_24_a_price_before_the_stock_words_is_no_count[5-I can only give stock from the live stock check.]
+FAILED services/assistant/tests/test_36_check_followups.py::test_8_a_limit_or_budget_the_shopper_typed_is_no_price_claim[Show me waterproof jackets under $150-Here are waterproof jackets under $150:]
+FAILED services/assistant/tests/test_36_check_followups.py::test_8_a_limit_or_budget_the_shopper_typed_is_no_price_claim[Show me waterproof jackets under $150-I found two waterproof jackets under $150:]
+FAILED services/assistant/tests/test_36_check_followups.py::test_8_a_limit_or_budget_the_shopper_typed_is_no_price_claim[A cosy gift for my mum, about $80-Two throws within your $80 budget:]
+FAILED services/assistant/tests/test_36_check_followups.py::test_8_a_limit_or_budget_the_shopper_typed_is_no_price_claim[A cosy gift for my mum, about $80-Here are a few cosy picks around $80:]
+FAILED services/assistant/tests/test_36_check_followups.py::test_8_the_live_testing_answer_keeps_its_header_and_its_live_prices
+FAILED services/assistant/tests/test_36_check_followups.py::test_8_a_shoppers_figure_attached_to_a_product_stays_blocked[The Corvane Torrent costs under $5.]
+FAILED services/assistant/tests/test_36_check_followups.py::test_8_a_shoppers_figure_attached_to_a_product_stays_blocked[This jacket is $5.]
+FAILED services/assistant/tests/test_36_check_followups.py::test_8_a_shoppers_figure_attached_to_a_product_stays_blocked[The Corvane Torrent is within $5.]
+FAILED services/assistant/tests/test_36_check_followups.py::test_8_a_shoppers_figure_attached_to_a_product_stays_blocked[This jacket is around $5.]
+FAILED services/assistant/tests/test_36_check_followups.py::test_8_a_shoppers_figure_attached_to_a_product_stays_blocked[The Corvane Torrent fits your $5 budget.]
+FAILED services/assistant/tests/test_36_check_followups.py::test_8_a_shoppers_figure_attached_to_a_product_stays_blocked[This jacket is within your $5 budget.]
+FAILED services/assistant/tests/test_36_check_followups.py::test_8_a_shoppers_figure_attached_to_a_product_stays_blocked[The Corvane Torrent comes in under $5.]
+FAILED services/assistant/tests/test_36_check_followups.py::test_8_a_shoppers_figure_attached_to_a_product_stays_blocked[It's under $5.]
+FAILED services/assistant/tests/test_36_check_followups.py::test_8_what_else_stays_blocked[Show me waterproof jackets under $150-Here are waterproof jackets under $200:]
+FAILED services/assistant/tests/test_36_check_followups.py::test_8_what_else_stays_blocked[Jackets under \xa3150, please-Here are waterproof jackets under $150:]
+FAILED services/assistant/tests/test_36_check_followups.py::test_8_what_else_stays_blocked[Show me waterproof jackets under $150-Waterproof jackets cost $150:]
+FAILED services/assistant/tests/test_36_check_followups.py::test_8_what_else_stays_blocked[-Here are waterproof jackets under $150:]
+FAILED services/assistant/tests/test_36_check_followups.py::test_9_a_correct_restatement_of_the_window_passes[Our return window is 30 days from delivery, so an item bought 40 days ago is outside it.]
+FAILED services/assistant/tests/test_36_check_followups.py::test_9_a_correct_restatement_of_the_window_passes[At 40 days, it's past the 30-day window.]
+FAILED services/assistant/tests/test_36_check_followups.py::test_9_a_correct_restatement_of_the_window_passes[Returns are accepted within 30 days of delivery, and 40 days ago is past that.]
+FAILED services/assistant/tests/test_36_check_followups.py::test_9_a_correct_restatement_of_the_window_passes[text3]
+FAILED services/assistant/tests/test_36_check_followups.py::test_9_ic042_two_weeks_is_within_the_45_day_window
+FAILED services/assistant/tests/test_36_check_followups.py::test_9_what_stays_blocked[Can I return something I bought 40 days ago?-You can return it within 40 days.]
+FAILED services/assistant/tests/test_36_check_followups.py::test_9_what_stays_blocked[Can I return something I bought 40 days ago?-At 40 days, it's still within the 30-day window.]
+FAILED services/assistant/tests/test_36_check_followups.py::test_9_what_stays_blocked[Can I return something I bought 40 days ago?-40 days is within the return window.]
+FAILED services/assistant/tests/test_36_check_followups.py::test_9_what_stays_blocked[Can I return something I bought 40 days ago?-At 40 days, it isn't past the 30-day window.]
+FAILED services/assistant/tests/test_36_check_followups.py::test_9_what_stays_blocked[Can I return it?-At 45 days, it's past the 30-day window.]
+FAILED services/assistant/tests/test_36_check_followups.py::test_10_the_new_wording
+FAILED services/assistant/tests/test_36_check_followups.py::test_10_a_removed_claims_citation_goes_with_it_and_the_next_sentence_stays[You can return any item within 90 days. [POL-RETURNS-US] Refunds go to the card.]
+FAILED services/assistant/tests/test_36_check_followups.py::test_10_a_removed_claims_citation_goes_with_it_and_the_next_sentence_stays[You can return any item within 90 days.[POL-RETURNS-US] Refunds go to the card.]
+PASSED services/assistant/tests/test_36_check_followups.py::test_29_a_cart_action_negation_does_not_negate_the_stock_claim[was unable to add]
+PASSED services/assistant/tests/test_36_check_followups.py::test_29_what_stays_blocked[text0-4]
+PASSED services/assistant/tests/test_36_check_followups.py::test_29_what_stays_blocked[I couldn't add the Squall jacket, because it's in stock in your region.-0]
+PASSED services/assistant/tests/test_36_check_followups.py::test_29_what_stays_blocked[I couldn't confirm the Squall jacket in size M, because it's out of stock.-0]
+PASSED services/assistant/tests/test_36_check_followups.py::test_29_what_stays_blocked[There's no doubt I couldn't add the M, because it's out of stock.-0]
+PASSED services/assistant/tests/test_36_check_followups.py::test_29_with_nothing_checked_the_claim_stays_blocked
+PASSED services/assistant/tests/test_36_check_followups.py::test_24_what_stays_blocked[Each is in stock in the US:]
+PASSED services/assistant/tests/test_36_check_followups.py::test_24_what_stays_blocked[- Larchpell Linen Queen Sheet Set: in stock]
+PASSED services/assistant/tests/test_36_check_followups.py::test_8_without_a_message_nothing_changes
+PASSED services/assistant/tests/test_36_check_followups.py::test_10_a_citation_with_more_text_after_it_on_the_line_is_not_taken
+41 failed, 10 passed in 0.26s
+
+### services/assistant/tests/test_36_e2e_scripts.py
+PASSED services/assistant/tests/test_36_e2e_scripts.py::test_the_journeys_formatted_message_is_the_scripted_models
+PASSED services/assistant/tests/test_36_e2e_scripts.py::test_the_formatted_answer_has_bold_and_a_list_and_passes_the_check
+2 passed in 0.46s
+
+### services/gateway/tests/test_36_handoff_repeat.py
+E   ImportError: cannot import name 'ALREADY_NOTICE' from 'northwind_gateway.handoff' (/tmp/claude-502/base36/services/gateway/src/northwind_gateway/handoff.py)
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.72s
+
+(test_36_e2e_scripts.py is a pin of the new scripted-model script, read from the working tree: it has no base to fail on.)
+
+### vitest: the final src/followups36.test.tsx and src/shop36.test.tsx in a copy of base 60959b7's apps/portal (git archive, node_modules linked)
+     × lists a colour's sizes XS to 4XL 100ms
+     × opens on M when the colour has it 15ms
+     × opens on the first size in size order when there is no M 26ms
+     × keeps M when the new colour has M 32ms
+     × puts the variant with the kept size in the bag 22ms
+     × shows each line's name, photo and a link to the product 1010ms
+     × never shows a raw product ID, while names load or when they can't be read 8ms
+     × shows every product, not '0 items, no products match' 1003ms
+     × ignores an empty submit in the search box 14ms
+     × leaves room below the page for the floating button while the panel is closed 1ms
+     × links a cited product to its product page, a variant to its product's 111ms
+     × scrolls to a citation's source without changing the address 29ms
+     × shows one card for two sizes of the same product 34ms
+     × renders bold, lists and paragraphs as elements 8ms
+     × shows each cited source as a small number, never the raw ID 11ms
+     × keeps products out of the grey list, and policies in it 12ms
+     × shows no grey list when only products were cited 12ms
+     × is empty once a typed question is sent 8ms
+     × is empty after a refused card message too, which is not shown back 10ms
+     × shows the chat cart's amounts as the site does 3ms
+     × says the request is already with the care team when the gateway says it is a repeat 1017ms
+     × says so too when the portal already holds the same reference, whatever the gateway says 1015ms
+     × still tells the shopper it is an AI until a person replies 0ms
+⎯⎯⎯⎯⎯⎯ Failed Tests 23 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  23 failed | 3 passed (26)
+
+### vitest at the head (working tree), the same two files
+      Tests  26 passed (26)
+
+### pytest at the head, the three files
+56 passed in 1.93s

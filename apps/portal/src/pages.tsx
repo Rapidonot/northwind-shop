@@ -164,7 +164,8 @@ export function DepartmentPage({ name }: { name: string }) {
 
 export function SearchPage({ q }: { q: string }) {
   const { state, more } = usePaged({ q }, `s:${q}`);
-  if (!q) return <TileList state={{ kind: "ready", value: { total: 0, products: [] } }} heading="Search" more={null} />;
+  // Row #36, item 21: an empty query lists every product, as the gateway does for it.
+  if (!q) return <TileList state={state} heading="All products" more={more} />;
   return <TileList state={state} heading={`Results for “${q}”`} more={more} />;
 }
 
@@ -221,8 +222,25 @@ function ReviewList({ id }: { id: string }) {
   );
 }
 
+// Row #36, item 19: sizes in the product's own order (XS → 4XL, as `product.sizes` holds them), not
+// in variant-ID order (2XL, 3XL, L, M…). The page opens on M when the first colour has it.
+function bySize(product: Product): Product["variants"] {
+  const rank = (size: string) => {
+    const at = product.sizes.indexOf(size);
+    return at < 0 ? product.sizes.length : at;
+  };
+  return [...product.variants].sort((a, b) => rank(a.size) - rank(b.size));
+}
+
+function opening(product: Product): string | null {
+  const colour = product.variants[0]?.colour;
+  const ofColour = bySize(product).filter((v) => v.colour === colour);
+  return (ofColour.find((v) => v.size === "M") ?? ofColour[0])?.variant_id ?? null;
+}
+
 function ProductView({ product, onCartChanged }: { product: Product; onCartChanged: () => void }) {
-  const [variantId, setVariantId] = useState<string | null>(product.variants[0]?.variant_id ?? null);
+  const ordered = useMemo(() => bySize(product), [product]);
+  const [variantId, setVariantId] = useState<string | null>(() => opening(product));
   const [notice, setNotice] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const add = async (id: string) => {
@@ -237,13 +255,15 @@ function ProductView({ product, onCartChanged }: { product: Product; onCartChang
   const variant = product.variants.find((v) => v.variant_id === variantId) ?? null;
   const colours = useMemo(() => [...new Set(product.variants.map((v) => v.colour))], [product]);
   const sizes = useMemo(
-    () => [...new Set(product.variants.filter((v) => v.colour === variant?.colour).map((v) => v.size))],
-    [product, variant],
+    () => [...new Set(ordered.filter((v) => v.colour === variant?.colour).map((v) => v.size))],
+    [ordered, variant],
   );
+  // Row #36, item 18: a colour click keeps the chosen size when the new colour has it; otherwise the
+  // first size in size order, never a silent jump to 2XL.
   const pick = (colour: string, size?: string) => {
     const match =
-      product.variants.find((v) => v.colour === colour && (size === undefined || v.size === size)) ??
-      product.variants.find((v) => v.colour === colour);
+      ordered.find((v) => v.colour === colour && (size === undefined || v.size === size)) ??
+      ordered.find((v) => v.colour === colour);
     if (match) setVariantId(match.variant_id);
   };
   const name = displayName(product.brand, product.name);
@@ -278,7 +298,7 @@ function ProductView({ product, onCartChanged }: { product: Product; onCartChang
               {colours.map((colour) => {
                 const hex = swatch(colour);
                 return (
-                  <button key={colour} type="button" className="option colour-chip" aria-pressed={colour === variant?.colour} onClick={() => pick(colour)}>
+                  <button key={colour} type="button" className="option colour-chip" aria-pressed={colour === variant?.colour} onClick={() => pick(colour, variant?.size)}>
                     {hex && <span className="swatch" data-testid="swatch" style={{ backgroundColor: hex }} aria-hidden="true" />}
                     {colour}
                   </button>

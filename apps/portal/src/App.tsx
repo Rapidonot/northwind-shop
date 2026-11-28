@@ -81,6 +81,7 @@ function SearchBox({ initial }: { initial: string }) {
       return;
     }
     setRefused(false);
+    if (q.trim() === "") return; // row #36, item 21: an empty submit goes nowhere
     window.location.hash = href({ page: "search", q: q.trim() });
   };
   return (

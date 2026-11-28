@@ -1,5 +1,6 @@
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { AiDisclosure } from "./AiDisclosure";
+import { AnswerText, numbering } from "./answerText";
 import { mightBeCardData } from "./cardGuard";
 import {
   type ChatEvent,
@@ -10,6 +11,7 @@ import {
   sendMessage,
 } from "./chatStream";
 import { HandoffNotice, type HandoffState, type HandoffStatus, NO_STAFF_YET } from "./HandoffNotice";
+import { href } from "./router";
 
 const ERROR_TEXT: Record<ErrorCode, string> = {
   retrieval_failed: "Search isn't available right now, so I can't answer that.",
@@ -27,9 +29,11 @@ type Turn = { answer: string; sources: string[]; cards: SourceCard[]; notice: st
 const EMPTY: Turn = { answer: "", sources: [], cards: [], notice: null };
 
 // Row #17 (SA-02): "every product claim shows a source link". The prompt and the output check put
-// an [ID] marker on every product claim; each ID the gateway cited becomes a link to its entry in
-// the Sources list. An ID it did not cite stays plain text. Links change no text.
-const MARKER = /\[([^[\]]+)\]/g;
+// an [ID] marker on every product claim. Row #36 (items 1, 2, 4 and 5): each cited marker shows as a
+// small number that scrolls the chat to its product card or its source entry, never the address
+// (the portal routes on it); a cited product shows once, as a card linking to its page, whichever
+// of its variants was cited; the grey list holds only what is not a product. An uncited marker stays
+// plain text.
 const PRODUCT_TYPES: ReadonlySet<string> = new Set(["product", "variant"]);
 const TYPE_LABEL: Record<string, string> = {
   product: "Product",
@@ -37,59 +41,26 @@ const TYPE_LABEL: Record<string, string> = {
   document: "Guide or policy",
   review: "Shopper review",
 };
+const PRODUCT_ID = /^P\d{4}(?![0-9])/;
 
-// A group's parts, as the server reads them (`output_check.citation_parts`, row #30, M1).
-const citationParts = (group: string) =>
-  group
-    .split(/[,;]/)
-    .map((id) => id.trim())
-    .filter((id) => id !== "");
+/** The product a product or variant ID belongs to (`P0004-RST-REL-M` is `P0004`); any other ID is
+ * its own key. */
+const sourceKey = (id: string) => PRODUCT_ID.exec(id)?.[0] ?? id;
+const elementId = (id: string) => `chat-source-${sourceKey(id)}`;
 
-const anchor = (id: string) => `source-${id}`;
-
-function linked(answer: string, cited: ReadonlySet<string>): ReactNode[] {
-  const out: ReactNode[] = [];
-  let last = 0;
-  for (const match of answer.matchAll(MARKER)) {
-    const start = match.index;
-    const ids = citationParts(match[1] ?? "");
-    if (!ids.some((id) => cited.has(id))) continue;
-    out.push(answer.slice(last, start));
-    if (ids.length === 1 && ids[0] === match[1]?.trim()) {
-      out.push(
-        <a key={start} href={`#${anchor(ids[0] ?? "")}`}>
-          {match[0]}
-        </a>,
-      );
-    } else {
-      // "[P0011, R00002]": each cited ID in the group is its own link; separators and spaces are
-      // kept exactly as streamed, so links change no text.
-      out.push("[");
-      (match[1] ?? "").split(/(\s*[,;]\s*)/).forEach((part, n) => {
-        out.push(
-          n % 2 === 0 && cited.has(part.trim()) ? (
-            <a key={`${start}-${n}`} href={`#${anchor(part.trim())}`}>
-              {part}
-            </a>
-          ) : (
-            part
-          ),
-        );
-      });
-      out.push("]");
-    }
-    last = start + match[0].length;
-  }
-  out.push(answer.slice(last));
-  return out;
+function scrollToSource(id: string) {
+  document.getElementById(elementId(id))?.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
-function ProductCard({ card }: { card: SourceCard }) {
+function ProductCard({ card, number }: { card: SourceCard; number: number }) {
   const detail = [card.brand, card.department].filter(Boolean).join(" · ");
+  const product = sourceKey(card.id);
   return (
-    <article aria-label={card.title}>
+    <article aria-label={card.title} id={elementId(card.id)} className="chat-card">
+      {number > 0 && <span className="cite-number">{number}</span>}
       <strong>{card.title}</strong>
-      {detail && <span> {detail}</span>} <a href={`#${anchor(card.id)}`}>Source {card.id}</a>
+      {detail && <span className="muted"> {detail}</span>}{" "}
+      <a href={href({ page: "product", id: product })}>View product</a>
     </article>
   );
 }
@@ -140,7 +111,12 @@ export function Chat({
   const [asked, setAsked] = useState<string | null>(null);
   const [turn, setTurn] = useState<Turn>(EMPTY);
   const [busy, setBusy] = useState(false);
-  const [handoff, setHandoff] = useState<HandoffState>({ kind: "idle" });
+  const [handoff, setHandoffState] = useState<HandoffState>({ kind: "idle" });
+  const handoffNow = useRef<HandoffState>({ kind: "idle" });
+  const setHandoff = (next: HandoffState) => {
+    handoffNow.current = next;
+    setHandoffState(next);
+  };
   const history = useRef<HandoffTurn[]>([]);
   const lastTrigger = useRef<"button" | "message">("button");
   const unwatch = useRef<() => void>(() => {});
@@ -155,6 +131,12 @@ export function Chat({
   }
 
   async function startHandoff(trigger: "button" | "message") {
+    // Row #36, item 27: a request already with the care team is not announced as a new one.
+    const current = handoffNow.current;
+    if (trigger === "message" && (current.kind === "queued" || current.kind === "joined" || current.kind === "already")) {
+      setHandoff({ kind: "already", reference: current.reference });
+      return;
+    }
     lastTrigger.current = trigger;
     setHandoff({ kind: "requesting" });
     const sent = history.current;
@@ -166,7 +148,7 @@ export function Chat({
       setHandoff({ kind: "failed", message: result.message });
       return;
     }
-    setHandoff({ kind: "queued", reference: result.reference });
+    setHandoff(result.repeat ? { kind: "already", reference: result.reference } : { kind: "queued", reference: result.reference });
     unwatch.current();
     unwatch.current = handoffStatus.watch(result.reference, () =>
       setHandoff({ kind: "joined", reference: result.reference }),
@@ -175,7 +157,10 @@ export function Chat({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    await ask(message);
+    // Row #36, item 6: the box is emptied once a question is sent, card data or not.
+    const question = message;
+    setMessage("");
+    await ask(question);
   }
 
   /** SA-01 PR 2: a fresh conversation, as the recordings were made. Nothing of the last one is kept:
@@ -225,16 +210,26 @@ export function Chat({
   }
 
   const handoffOpen =
-    handoff.kind === "requesting" || handoff.kind === "queued" || handoff.kind === "joined";
+    handoff.kind === "requesting" || handoff.kind === "queued" || handoff.kind === "joined" || handoff.kind === "already";
 
-  // Only a cited source gets a card: an entry for an ID outside `source_ids` has no anchor to link.
+  // Only a cited source gets a card or an entry. A product shows once, as its first cited card.
   const cited = new Set(turn.sources);
   const cards = new Map(
     turn.cards.filter((card) => cited.has(card.id)).map((card) => [card.id, card]),
   );
-  const products = [...cards.values()].filter(
-    (card) => PRODUCT_TYPES.has(card.type) && card.title,
-  );
+  const products = [
+    ...new Map(
+      [...cards.values()]
+        .filter((card) => PRODUCT_TYPES.has(card.type) && card.title)
+        .map((card) => [sourceKey(card.id), card] as const)
+        .reverse(),
+    ).values(),
+  ].reverse();
+  // A product shown as a card is not listed again; one with no card (an older gateway, a malformed
+  // entry) stays in the list, so every cited source is still reachable.
+  const carded = new Set(products.map((card) => sourceKey(card.id)));
+  const others = turn.sources.filter((id) => !carded.has(sourceKey(id)));
+  const number = numbering(turn.answer, cited, sourceKey);
 
   // SA-01 PR 2 (look round 1): the suggestions show only while the chat is empty. "New
   // conversation" empties it again, so a recorded question is always a fresh conversation's first.
@@ -242,7 +237,7 @@ export function Chat({
   const answered = turn.answer !== "" || products.length > 0 || turn.sources.length > 0;
 
   return (
-    <section aria-label="Chat" className="chat">
+    <section aria-label="Chat" className="chat" aria-busy={busy}>
       <div className="chat-intro">
         <AiDisclosure />
         {/* Row #12 (RAG-09): the assistant looks up price and stock live, through its catalog tools. */}
@@ -255,24 +250,25 @@ export function Chat({
           </p>
         )}
         <div className={answered ? "chat-answer" : "chat-answer is-empty"}>
-          <p data-testid="answer" aria-live="polite">
-            {linked(turn.answer, cited)}
-          </p>
+          <div data-testid="answer" className="chat-text" aria-live="polite">
+            <AnswerText text={turn.answer} citations={{ cited, number, onCite: scrollToSource }} />
+          </div>
           {products.length > 0 && (
-            <div aria-label="Products" className="chat-products">
+            <div role="group" aria-label="Products" className="chat-products">
               {products.map((card) => (
-                <ProductCard key={card.id} card={card} />
+                <ProductCard key={sourceKey(card.id)} card={card} number={number(card.id)} />
               ))}
             </div>
           )}
-          {turn.sources.length > 0 && (
+          {others.length > 0 && (
             <ul aria-label="Sources" className="chat-sources">
-              {turn.sources.map((sourceId) => {
+              {others.map((sourceId) => {
                 const label = sourceLabel(cards.get(sourceId));
+                const n = number(sourceId);
                 return (
-                  <li key={sourceId} id={anchor(sourceId)}>
-                    <span>{sourceId}</span>
-                    {label && <span> {label}</span>}
+                  <li key={sourceId} id={elementId(sourceId)}>
+                    {n > 0 && <span className="cite-number">{n}</span>}
+                    <span>{label ?? sourceId}</span>
                   </li>
                 );
               })}

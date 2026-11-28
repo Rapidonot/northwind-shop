@@ -141,7 +141,7 @@ export async function sendMessage(
 export type HandoffTurn = { role: "shopper" | "assistant"; text: string };
 
 export type HandoffResult =
-  | { kind: "queued"; reference: string }
+  | { kind: "queued"; reference: string; repeat?: boolean }
   | { kind: "failed"; message: string; turnsRefused?: boolean };
 
 export const HANDOFF_FAILED = "A person can't be reached from here right now. Please try again.";
@@ -168,11 +168,12 @@ export async function requestHandoff(
       return { kind: "failed", message: HANDOFF_TURNS_REFUSED, turnsRefused: turns.length > 0 };
     }
     if (response.status !== 202) return { kind: "failed", message: HANDOFF_FAILED };
-    const body = (await response.json()) as { status?: unknown; reference?: unknown };
+    const body = (await response.json()) as { status?: unknown; reference?: unknown; repeat?: unknown };
     if (body.status !== "queued" || typeof body.reference !== "string" || !REFERENCE.test(body.reference)) {
       return { kind: "failed", message: HANDOFF_FAILED };
     }
-    return { kind: "queued", reference: body.reference };
+    // Row #36, item 27: only a literal `true` says the gateway already held this request.
+    return { kind: "queued", reference: body.reference, ...(body.repeat === true ? { repeat: true } : {}) };
   } catch {
     return { kind: "failed", message: HANDOFF_FAILED };
   }

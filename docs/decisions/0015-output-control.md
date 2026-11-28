@@ -464,3 +464,40 @@ checked on its own, as it already was without a link before it (security review 
 - **Links (M2):** the match ends before the punctuation that ends its sentence, so the next sentence is checked on its own.
 - **Citation groups (M1):** `citation_parts` and `citation_ids` are the one reading (`,` and `;`) for the check, `turn.py`
   and the evals, mirrored in the portal. They live in `output_check.py` so the check's identity hash covers them.
+
+## Row #36 note (2026-11-28): five narrowings from live testing (the user's approval of the plan)
+
+Items 29, 24, 8, 9 and 10 of `docs/reviews/2026-11-28-sa01-followups-input.md`, approved with
+`docs/reviews/2026-11-28-36-plan.md` (stop 5: each loosens a check, and three narrow an earlier decision of the user's).
+None changes a model request: the check post-processes, and the shopper's message reaches it after the model options are
+built (`turn.py`). Over the 448 recorded answer calls, 7 shown texts change (`docs/reviews/2026-11-28-36-step0.md`). Tests:
+`services/assistant/tests/test_36_check_followups.py`.
+
+- **Item 29 (narrows 18a D5 (a)):** before a claim of no stock, the assistant's own failed cart action ("I couldn't add
+  / can't add / wasn't able to add / was unable to add / couldn't put … because it's out of stock") is not a negation.
+  The cart's refusal already records that variant at zero (`tools._record_cart`), so the claim is vouched as any "out of
+  stock" is. Any other negation in the sentence still leaves the claim unvouched; a positive claim after the action is
+  not affected.
+- **Item 24 (narrows D3, "every checked variant"):** on a list line, "in stock" and its kin are vouched by the line's own
+  product: the variants the line cites, else the products it cites or names (a product source's first line, with or
+  without its brand). None of those checked: unvouched. A line naming no product, and any text that is not a list line,
+  keep D3. The claim waits for its line's end (at most 2L view characters), where the citation usually stands.
+  **Found with it:** in "$89.00, in stock" the count pattern read "00, in stock" as a count of 0, which passed only while
+  some checked variant was at zero. Digits right after a currency sign or a decimal point are a price's, not a count.
+- **Item 8 (narrows D5, "a figure the shopper wrote is blocked"; the user's rule, 2026-11-28):** a money figure equal to
+  one in the shopper's message passes only when echoed as a search limit or budget: a limit phrase (under, below, less
+  than, up to, at most, within, around, about, for under…) after a plural noun that is no verb or pronoun ("jackets
+  under $150"), or "your/a $X budget/limit". Never when the sentence up to the figure names a product of this turn's
+  sources or cites a product ID. Stays blocked: "The Corvane Torrent costs under $5", "This jacket is $5", "… is within
+  $5", "… is around $5", "… fits your $5 budget". So does IC-024's "which is well within your £100 budget" (attached to
+  the product's price). Without a message (`check_text` default), nothing changes.
+- **Item 9:** a policy duration equal to one in the shopper's message passes when its sentence or the one before states a
+  vouched policy window (a public document's), and the first verdict word after it matches the arithmetic in days or
+  weeks ("40 days ago is outside" a 30-day window; "two weeks after delivery is within" a 45-day one, IC-042). A
+  negation before the verdict, months or years, a range, or no verdict: not passed. "You can return it within 40 days"
+  is still replaced.
+- **Item 10:** the false_policy sentence is now "I left out a claim that isn't in Northwind's policy." (the user's
+  wording). A citation standing alone right after a replaced or dropped sentence goes with it, and a full stop directly
+  before a citation (`.[POL-…] Next`) ends the dropped sentence, which used to take the next one too.
+- **Residual (item 23, the user's English-only decision):** the money patterns cover `$`, `£`, `€`, `¥`, codes and English
+  words only; "59.00 美元" would pass unchecked. PR 2's prompt line (reply in English) is the fix.

@@ -117,7 +117,9 @@ def test_the_queued_case_has_the_five_acceptance_fields_and_the_reply_has_none_o
         )
     assert response.status_code == 202
     body = response.json()
-    assert set(body) == {"status", "reference", "notice"} and body["status"] == "queued"
+    # Row #36, item 27: `repeat` too, a boolean that holds none of the five fields.
+    assert set(body) == {"status", "reference", "notice", "repeat"} and body["status"] == "queued"
+    assert body["repeat"] is False
     [case] = rig.state.cases.values()
     assert case.reference == body["reference"]
     payload = case.to_dict()

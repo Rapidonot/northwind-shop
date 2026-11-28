@@ -4,6 +4,8 @@ import { aiDisclosure, expect, openChat, test } from "./journey";
 // AI disclosure stays (journey.ts asserts it at the end of every journey). No request here reaches
 // the assistant's model; the Care agent's summary runs after the reply, in the gateway's desk.
 const QUEUED = /You asked for a person\. Someone from Northwind's care team will take over this chat\./;
+// Row #36, item 27: a second request in the same session.
+const ALREADY = /Your request is already with Northwind's care team\./;
 
 test.describe("[SA-06] [NFR-08] handoff to a person", () => {
   test("the button hands off at once and says a person will take over", async ({ page }) => {
@@ -44,7 +46,26 @@ test.describe("[SA-06] [NFR-08] handoff to a person", () => {
     await page.reload();
     const second = page.waitForResponse("**/api/handoff");
     await page.getByRole("button", { name: "Talk to a person" }).click();
-    const two = (await (await second).json()) as { reference: string };
+    const two = (await (await second).json()) as { reference: string; repeat: boolean };
     expect(two.reference).toBe(one.reference);
+    // Row #36, item 27: the second request is told it is already with the team.
+    expect(two.repeat).toBe(true);
+    await expect(page.getByRole("status", { name: "Handoff" })).toHaveText(ALREADY);
+  });
+
+  test("a typed request after the button says it is already with the care team", async ({ page }) => {
+    await openChat(page);
+    const first = page.waitForResponse("**/api/handoff");
+    await page.getByRole("button", { name: "Talk to a person" }).click();
+    const one = (await (await first).json()) as { reference: string };
+    const status = page.getByRole("status", { name: "Handoff" });
+    await expect(status).toHaveText(QUEUED);
+    await page.getByLabel("Your question").fill("I want to talk to a real person");
+    const chat = page.waitForResponse("**/api/chat");
+    await page.getByRole("button", { name: "Send" }).click();
+    expect(await (await chat).text()).toMatch(/^event: handoff$/m);
+    await expect(status).toHaveText(ALREADY);
+    await expect(status).toContainText(`Your reference is ${one.reference}.`);
+    await expect(status).not.toHaveText(QUEUED);
   });
 });
