@@ -402,10 +402,7 @@ async def stream_answer(
     returns = None if policy is None or policy_token is None else (policy.url, policy_token)
     options = assistant_options(caller, rag.url, token, runtime, attached, signed_in, returns)
     usage = _turn_usage(understood, deferred=True)
-    # Row #36, items 8 and 9: the shopper's message, read by the check for the figures and
-    # durations it states. Built after `options` and apart from `user_prompt`: the model's
-    # request does not change.
-    check = OutputCheck(state.seen, state.sources, live=state.live, asked=message)
+    check = OutputCheck(state.seen, state.sources, live=state.live)
     try:
         async for event in run_turn(user_prompt(message, found), options, state, usage):
             if isinstance(event, TextDelta):

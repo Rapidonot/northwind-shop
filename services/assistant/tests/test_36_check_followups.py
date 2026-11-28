@@ -204,83 +204,11 @@ def test_24_what_stays_blocked(text: str) -> None:
     assert check_text(text, SHEETS, SEEN, live=units) == text.replace(text.lstrip("- "), STOCK)
 
 
-# -- item 8: a shopper's figure echoed as a search limit or budget, never as a product's price -----
-
-JACKETS = "Show me waterproof jackets under $150"
-
-
-@pytest.mark.req("RAG-09")
-@pytest.mark.parametrize(
-    ("asked", "text"),
-    [
-        (JACKETS, "Here are waterproof jackets under $150:"),
-        (JACKETS, "I found two waterproof jackets under $150:"),
-        ("A cosy gift for my mum, about $80", "Two throws within your $80 budget:"),
-        ("A cosy gift for my mum, about $80", "Here are a few cosy picks around $80:"),
-    ],
-)
-def test_8_a_limit_or_budget_the_shopper_typed_is_no_price_claim(asked: str, text: str) -> None:
-    assert check_text(text, asked=asked) == text
-    assert every_split(text, asked=asked) == {text}
-
-
-@pytest.mark.req("RAG-09")
-def test_8_the_live_testing_answer_keeps_its_header_and_its_live_prices() -> None:
-    text = (
-        "Here are waterproof jackets under $150:\n\n"
-        "- Tidewick Harbor Rain Jacket: $139.00 [P0001]\n"
-        "- Brindlemoor Squall Rain Jacket: $140.00 [P0008]"
-    )
-    evidence = live({"139.00": "USD", "140.00": "USD"})
-    shown = check_text(text, seen={"P0001", "P0008"}, live=evidence, asked=JACKETS)
-    assert shown == text
-
-
-FIVE = "Is there anything for $5?"
-
-
-@pytest.mark.req("RAG-09")
-@pytest.mark.parametrize(
-    "text",
-    [
-        # The user's adversarial cases (2026-11-28): the figure attached to a product's price.
-        "The Corvane Torrent costs under $5.",
-        "This jacket is $5.",
-        "The Corvane Torrent is within $5.",
-        "This jacket is around $5.",
-        "The Corvane Torrent fits your $5 budget.",
-        "This jacket is within your $5 budget.",
-        "The Corvane Torrent comes in under $5.",
-        "It's under $5.",
-    ],
-)
-def test_8_a_shoppers_figure_attached_to_a_product_stays_blocked(text: str) -> None:
-    assert check_text(text, asked=FIVE) == MONEY
-
-
-@pytest.mark.req("RAG-09")
-@pytest.mark.parametrize(
-    ("asked", "text"),
-    [
-        (JACKETS, "Here are waterproof jackets under $200:"),  # not the shopper's figure
-        (
-            "Jackets under £150, please",
-            "Here are waterproof jackets under $150:",
-        ),  # not its currency
-        (JACKETS, "Waterproof jackets cost $150:"),  # no limit phrase
-        ("", "Here are waterproof jackets under $150:"),  # no message: the old pin (D5)
-    ],
-)
-def test_8_what_else_stays_blocked(asked: str, text: str) -> None:
-    assert check_text(text, asked=asked) == MONEY
-
-
-@pytest.mark.req("RAG-09")
-def test_8_without_a_message_nothing_changes() -> None:
-    assert check_text("Jackets under $100 are listed.") == MONEY
-
-
-# -- item 9: the shopper's own duration, restated against the policy window ----------------------
+# -- items 8 and 9: no exemption in the check (the user's decision A, 2026-11-28) ---------------
+# The security re-review found the shopper-figure rules leaky (R1, R2: high). The user chose to take
+# both out of the check and move items 8 and 9 to PR 2's prompt ("within your budget", the window
+# without restating how long ago). A figure or duration the shopper typed is blocked as before this
+# row (D5); these pin that, with the reviewers' inputs.
 
 POLICY = FIXED_SENTENCES["false_policy"]
 US = [
@@ -289,49 +217,64 @@ US = [
 CA = [
     Source("POL-RETURNS-CA", "document", "You can return unworn items within 45 days of delivery.")
 ]
-FORTY = "Can I return something I bought 40 days ago?"
+
+
+@pytest.mark.req("RAG-09")
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Here are waterproof jackets under $150:",
+        "Two throws within your $80 budget:",
+        "The Corvane Torrent costs under $5.",
+        "This jacket is $5.",
+        "This jacket is one of the jackets under $5.",
+    ],
+)
+def test_8_a_figure_no_live_tool_returned_is_blocked_whoever_wrote_it(text: str) -> None:
+    assert check_text(text) == MONEY
+
+
+@pytest.mark.req("RAG-09")
+def test_8_a_live_price_in_a_list_under_a_blocked_header_is_still_shown() -> None:
+    text = (
+        "Here are waterproof jackets under $150:\n\n"
+        "- Tidewick Harbor Rain Jacket: $139.00 [P0001]\n"
+        "- Brindlemoor Squall Rain Jacket: $140.00 [P0008]"
+    )
+    evidence = live({"139.00": "USD", "140.00": "USD"})
+    shown = check_text(text, seen={"P0001", "P0008"}, live=evidence)
+    assert shown.split("\n")[0] == MONEY
+    assert shown.split("\n")[2:] == text.split("\n")[2:]
 
 
 @pytest.mark.req("RAG-08")
 @pytest.mark.parametrize(
     "text",
     [
-        "Our return window is 30 days from delivery, so an item bought 40 days ago is outside it.",
         "At 40 days, it's past the 30-day window.",
-        "Returns are accepted within 30 days of delivery, and 40 days ago is past that.",
-        "You can return unworn items within 30 days of delivery. Since you bought it 40 days ago, "
-        "it's outside the window.",
+        "You have 40 days after delivery to return it, beyond the old 30-day window.",
+        "You can return it within 40 days.",
     ],
 )
-def test_9_a_correct_restatement_of_the_window_passes(text: str) -> None:
-    assert check_text(text, US, asked=FORTY) == text
-    assert every_split(text, sources=US, asked=FORTY) == {text}
+def test_9_a_duration_no_policy_states_is_replaced_whoever_wrote_it(text: str) -> None:
+    assert POLICY in check_text(text, US)
 
 
 @pytest.mark.req("RAG-08")
-def test_9_ic042_two_weeks_is_within_the_45_day_window() -> None:
-    """The recorded assistant-intents answer (cassette 670dc82c, IC-042 in PROGRESS)."""
-    text = (
-        "In Canada, you can return unworn, unwashed items within 45 days of delivery. Two weeks "
-        "after delivery is within that window, as long as the sweater is unworn and unwashed."
-    )
-    asked = "I picked up a sweater two weeks ago and I'm not sure about it."
-    assert check_text(text, CA, asked=asked) == text
+def test_9_the_policys_own_window_still_passes() -> None:
+    text = "Our return window is 30 days from delivery."
+    assert check_text(text, US) == text
 
 
 @pytest.mark.req("RAG-08")
-@pytest.mark.parametrize(
-    ("asked", "text"),
-    [
-        (FORTY, "You can return it within 40 days."),  # the shopper's figure as the policy
-        (FORTY, "At 40 days, it's still within the 30-day window."),  # the wrong verdict
-        (FORTY, "40 days is within the return window."),  # no policy window stated
-        (FORTY, "At 40 days, it isn't past the 30-day window."),  # a negated verdict
-        ("Can I return it?", "At 45 days, it's past the 30-day window."),  # not the shopper's
-    ],
-)
-def test_9_what_stays_blocked(asked: str, text: str) -> None:
-    assert POLICY in check_text(text, US, asked=asked)
+def test_9_and_8_the_check_takes_no_shopper_message() -> None:
+    import inspect
+
+    from northwind_assistant.output_check import OutputCheck, hits
+
+    assert "asked" not in inspect.signature(check_text).parameters
+    assert "asked" not in inspect.signature(hits).parameters
+    assert "asked" not in {f.name for f in __import__("dataclasses").fields(OutputCheck)}
 
 
 # -- item 10: the false_policy sentence, and the citation of a removed claim -----------------------

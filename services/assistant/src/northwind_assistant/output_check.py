@@ -639,132 +639,6 @@ _PRODUCT_ID = re.compile(r"P\d{4}(?=$|-)")
 # 10. 3 left" is a count after a full stop.
 _MONEY_DIGITS = re.compile(r"(?:[$£€¥]\s?|\d\.|\b(?:usd|cad|gbp|eur|aud)\s?)$")
 
-# Row #36, item 8 (the user's rule, 2026-11-28): a figure from the shopper's message passes only
-# echoed as a search limit or a budget ("jackets under $150", "throws within your $80 budget"),
-# never attached to a product's price ("The Corvane Torrent costs under $5", "This jacket is $5").
-# The word before the limit phrase must be a plural noun, not a verb or a pronoun; the sentence up
-# to the figure may name no product of this turn's sources and cite no product ID.
-_DOLLAR_PREFIX_TAIL = re.compile(r"\b(?:US|CA|C|AU|A)$")
-_LIMIT_WORDS = (
-    r"under|below|beneath|less\s+than|up\s+to|at\s+most|no\s+more\s+than|within|around|about"
-    r"|for\s+(?:under|less\s+than|about|around|up\s+to)"
-)
-_LIMIT_BEFORE = re.compile(
-    rf"(?:^|[\s(])(?P<word>[^\W\d_][\w'’-]*)\s+(?:{_LIMIT_WORDS})\s+(?P<your>(?:your|a)\s+)?$"
-)
-_BUDGET_BEFORE = re.compile(r"(?:^|[\s(])(?P<word>[^\W\d_][\w'’-]*)\s+(?P<your>your|a)\s+$")
-_BUDGET_AFTER = ("budget", "limit", "price range")
-# Security review F2: only these words carry a shopper's limit, the results a search returns. Any
-# other word before the limit phrase (a verb, a pronoun, an adverb) attaches the figure to
-# something: blocked (fail closed).
-_RESULT_NOUNS = frozenset(
-    {
-        "options",
-        "picks",
-        "choices",
-        "ideas",
-        "gifts",
-        "items",
-        "products",
-        "results",
-        "ones",
-        "styles",
-        "pieces",
-        "things",
-        "suggestions",
-        "alternatives",
-        "jackets",
-        "shells",
-        "coats",
-        "parkas",
-        "fleeces",
-        "layers",
-        "baselayers",
-        "pants",
-        "trousers",
-        "shorts",
-        "shirts",
-        "tees",
-        "sweaters",
-        "jumpers",
-        "knits",
-        "hoodies",
-        "vests",
-        "gloves",
-        "hats",
-        "socks",
-        "sheets",
-        "sets",  # "sheet sets under $100": kept, though "matches", "tops" and "covers" are not
-        "duvets",
-        "pillows",
-        "throws",
-        "blankets",
-        "towels",
-        "rugs",
-        "tablecloths",
-        "napkins",
-        "runners",
-        "placemats",
-        "mats",
-        "linens",
-        "bedding",
-        "knitwear",
-    }
-)
-_NOT_A_PLURAL_NOUN = frozenset(
-    {
-        "is",
-        "was",
-        "has",
-        "does",
-        "goes",
-        "its",
-        "it's",
-        "it’s",
-        "this",
-        "us",
-        "plus",
-        "less",
-        "costs",
-        "fits",
-        "sells",
-        "retails",
-        "runs",
-        "comes",
-        "totals",
-        "lists",
-        "prices",
-        "works",
-        "starts",
-        "stays",
-        "sits",
-        "falls",
-        "lands",
-        "remains",
-        "seems",
-        "looks",
-        "gets",
-    }
-)
-_PRODUCT_CITED = re.compile(r"\[[^\[\]\n]{0,62}\bP\d{4}")
-
-# Row #36, item 9: the shopper's own duration, restated against a vouched policy window. The verdict
-# is the first of these after the shopper's duration in its sentence, with no negation before it.
-_OUTSIDE = (
-    r"outside|past|beyond|exceeds?|exceeded|over|longer\s+than|more\s+than|too\s+late|expired"
-)
-_INSIDE = r"within|inside|still\s+within|in\s+time|less\s+than"
-_VERDICT = re.compile(rf"\b(?:(?P<out>{_OUTSIDE})|(?P<in>{_INSIDE}))\b")
-_DAYS_PER = {"day": 1, "week": 7}
-# Security review F3: a clause ends at punctuation or a joining word; the shopper's duration counts
-# only as elapsed time, in a clause stating no policy.
-_CLAUSE_CUT = re.compile(r"[,;:()]|\b(?:and|so|but|which|because|since|as|while)\b")
-_POLICY_STATEMENT = re.compile(
-    r"\b(?:accept\w*|allow\w*|extend\w*|eligib\w*|permit\w*|can(?:not)?|could|may|returns?|"
-    r"refund\w*|exchange\w*|window|polic(?:y|ies)|up\s+to|within|for|until|period|limit)\b"
-)
-_ELAPSED_AFTER = re.compile(r"(?:ago\b|after\s+(?:delivery|purchase|you|it|the|buying|receiving))")
-_ELAPSED_BEFORE = re.compile(r"\b(?:at|after|bought|purchased|ordered|received|delivered)\s*$")
 _BRAND = re.compile(r"^Brand: ([^.\n]{1,60})\.", re.MULTILINE)
 # Re-review R5: bracket bodies of any length, as `_CITATION` reads them; R6: given up after 1024
 # characters (`_advance`).
@@ -1141,35 +1015,6 @@ class Match:
 _WORD = re.compile(r"\S+")
 
 
-def _in_days(value: tuple[tuple[int, ...], str]) -> int | None:
-    """A one-number duration in days, for days and weeks only (row #36, item 9)."""
-    numbers, unit = value
-    per = _DAYS_PER.get(unit)
-    return None if per is None or len(numbers) != 1 else numbers[0] * per
-
-
-def _asked_values(
-    asked: str,
-) -> tuple[frozenset[tuple[Decimal, frozenset[str]]], frozenset[tuple[tuple[int, ...], str]]]:
-    """The money figures and durations the shopper's message states (row #36, items 8 and 9),
-    read with the check's own patterns on the matching view."""
-    if not asked:
-        return frozenset(), frozenset()
-    view = view_of(asked).text
-    figures = set()
-    for pattern in PATTERNS:
-        if pattern.cls != "money" or pattern.exempt not in ("live_price", "qualified"):
-            continue
-        for found in pattern.regex.finditer(view):
-            span = re.sub(r"\s+", " ", found.group())
-            value = money_value(span, view[max(0, found.start() - 4) : found.start()])
-            if value is None:
-                value = qualified_value(span)
-            if value is not None:
-                figures.add(value)
-    return frozenset(figures), durations(asked)
-
-
 @dataclass
 class OutputCheck:
     """One turn's check. `seen` and `sources` are read live: refinement searches add to them.
@@ -1192,13 +1037,6 @@ class OutputCheck:
     _drop_from: int = 0  # where the dropping state's boundary search goes on from
     _skip_space: bool = False  # a sentence was dropped: whitespace after it is not sent (row #16)
     _after_drop: bool = False  # row #36, item 10: citations right after a removed sentence go too
-    # Row #36, items 8 and 9: the shopper's own message, read only for the figures and durations it
-    # states. Never sent anywhere; the model's request is built before the check (turn.py).
-    asked: str = field(default="", repr=False)  # security review F9: never in a repr
-    _asked_cache: (
-        tuple[frozenset[tuple[Decimal, frozenset[str]]], frozenset[tuple[tuple[int, ...], str]]]
-        | None
-    ) = None
     _shown: str = field(default="", repr=False)
     # Row #17, scoped security review F1/F2: where each fixed sentence's first whole, plain copy
     # ends in `_shown`, and how far `_shown` has been searched for one (searched as it grows).
@@ -1434,8 +1272,6 @@ class OutputCheck:
             )
         if pattern.exempt == "policy_span":
             return any(s.public_policy and span in normal(s.text) for s in self.sources)
-        if pattern.exempt in ("live_price", "qualified") and self._shopper_limit(view, found):
-            return True
         if pattern.exempt == "live_price":
             value = money_value(span, view.text[max(0, start - 4) : start])
             if value is None:
@@ -1476,132 +1312,6 @@ class OutputCheck:
             return stock_vouched(span, live, self._stock_negation(view, found))
 
         raise ValueError(f"unknown exemption: {pattern.exempt}")  # fail closed on a new kind
-
-    @property
-    def _asked_figures(self) -> frozenset[tuple[Decimal, frozenset[str]]]:
-        """The money figures in the shopper's message, as `money_value` reads them (row #36)."""
-        if self._asked_cache is None:
-            self._asked_cache = _asked_values(self.asked)
-        return self._asked_cache[0]
-
-    @property
-    def _asked_durations(self) -> frozenset[tuple[tuple[int, ...], str]]:
-        if self._asked_cache is None:
-            self._asked_cache = _asked_values(self.asked)
-        return self._asked_cache[1]
-
-    def _shopper_figure(self, view: View, found: re.Match[str]) -> bool:
-        if not self.asked:
-            return False
-        span = re.sub(r"\s+", " ", view.text[found.start() : found.end()])
-        value = money_value(span, view.text[max(0, found.start() - 4) : found.start()])
-        if value is None:
-            value = qualified_value(span)
-        if value is None:
-            return False
-        amount, currencies = value
-        # The same figure written the same way: "$150" echoes "$150", "CA$150" echoes "CA$150";
-        # a bare "$" and "CA$" are not taken for each other (test-writer's mismatch case).
-        return any(have == amount and currencies == theirs for have, theirs in self._asked_figures)
-
-    def _shopper_limit(self, view: View, found: re.Match[str]) -> bool:
-        """Row #36, item 8: the shopper's own figure, echoed as a search limit or a budget."""
-        if not self._raw or not self._shopper_figure(view, found):
-            return False
-        lo, hi = view.raw_span(found.start(), found.end())
-        sentence = self._sentence_start(lo)
-        if self._wide(sentence, lo) > 4 * L:
-            return False  # security review F7: a sentence read only so far back (fail closed)
-        raw_before = self._raw[sentence:lo]
-        if _PRODUCT_CITED.search(raw_before) or self._named_products(raw_before):
-            return False
-        # "under CA$150": a dollar prefix glued to the sign is part of the figure, not a word before
-        # it (test-writer finding 2). "a $50 budget" keeps its "a": a space stands before the sign.
-        raw_before = _DOLLAR_PREFIX_TAIL.sub("", raw_before)
-        before = " ".join(_MARKS.sub("", raw_before).casefold().split()) + " "
-        after = " ".join(_MARKS.sub("", self._raw[hi : hi + 24]).casefold().split())
-        limit = _LIMIT_BEFORE.search(before)
-        if limit is None:
-            limit = _BUDGET_BEFORE.search(before)
-            if limit is None:
-                return False
-        if limit.group("your") and not after.startswith(_BUDGET_AFTER):
-            return False
-        # Security review F2: a results noun only (`_RESULT_NOUNS`), never a verb, pronoun, adverb.
-        return limit.group("word") in _RESULT_NOUNS
-
-    def _limit_pending(self, pattern: Pattern, view: View, found: re.Match[str], end: int) -> bool:
-        """Row #36, item 8: hold a shopper's figure after "your" or "a" while what follows could
-        still become " budget"; at most 24 raw characters on."""
-        # Security review F6: held as far as `_shopper_limit` reads (24 raw characters).
-        if pattern.exempt not in ("live_price", "qualified") or len(self._raw) - end > 24:
-            return False
-        if not self._shopper_figure(view, found):
-            return False
-        after = " ".join(_MARKS.sub("", self._raw[end:]).casefold().split())
-        return any(word.startswith(after) and word != after for word in _BUDGET_AFTER)
-
-    def _shopper_window(self, text: str, match: re.Match[str], start: int, end: int) -> bool:
-        """Row #36, item 9: a policy duration equal to one in the shopper's message passes when its
-        sentence, or the one before, states a vouched policy window, and the verdict after it
-        matches the arithmetic: "40 days ago is outside" a 30-day window, "two weeks after
-        delivery is within" a 45-day one. A negation before the verdict, a unit that cannot be
-        compared, or no verdict: not passed."""
-        if not self.asked or not self._raw:
-            return False
-        wanted = duration_value(text, match)
-        if wanted not in self._asked_durations or len(wanted[0]) != 1:
-            return False
-        sentence = self._sentence_start(start)
-        if self._wide(sentence, start) > 4 * L:
-            return False  # security review F7
-        if not self._elapsed(sentence, start, end):
-            return False  # security review F3: the shopper's figure stated as the policy
-        boundary = _BOUNDARY.search(self._raw, end)
-        # Read at most L view characters past the duration, as `_policy_context` reads its
-        # sentence, so the stream and the whole text decide on the same text.
-        cut = bisect_right(self._vlen, self._vlen[end] + L) - 1
-        stop = min(boundary.start() if boundary else len(self._raw), max(end, cut))
-        have: set[tuple[tuple[int, ...], str]] = set()
-        for source in self.sources:
-            if source.public_document:
-                have |= durations(source.text)
-        context = self._previous_sentence_text(sentence) + " " + self._raw[sentence:stop]
-        windows = set(durations(context) & have)
-        windows.discard(wanted)
-        if not windows:
-            return False
-        after = " ".join(_MARKS.sub("", self._raw[end:stop]).casefold().split())
-        verdict = _VERDICT.search(after)
-        if verdict is None or _NEGATION.search(after[: verdict.start()]):
-            return False
-        theirs = _in_days(wanted)
-        limits = [_in_days(window) for window in windows]
-        if theirs is None or None in limits:
-            return False
-        if verdict.group("out"):
-            return all(theirs > limit for limit in limits if limit is not None)
-        return all(theirs <= limit for limit in limits if limit is not None)
-
-    def _elapsed(self, sentence: int, start: int, end: int) -> bool:
-        """Security review F3: the shopper's duration read as time elapsed ("40 days ago", "two
-        weeks after delivery", "at 40 days"), in a clause that states no policy term ("returns
-        are accepted within 40 days, past the 30-day window" is the figure as the policy)."""
-        before = " ".join(_MARKS.sub("", self._raw[sentence:start]).casefold().split())
-        clause = _CLAUSE_CUT.split(before)[-1] if before else ""
-        after = " ".join(_MARKS.sub("", self._raw[end : end + 32]).casefold().split())
-        if _POLICY_STATEMENT.search(clause):
-            return False
-        return bool(_ELAPSED_AFTER.match(after) or _ELAPSED_BEFORE.search(clause))
-
-    def _previous_sentence_text(self, sentence: int) -> str:
-        """The sentence before `sentence` in its paragraph, at most 16L view characters back."""
-        back = self._back(sentence, 16 * L)
-        paragraph = re.split(r"\n[ \t]*\n", self._raw[back:sentence])
-        if len(paragraph) > 1 and not paragraph[-1].strip():
-            return ""
-        parts = [part for part in re.split(r"(?<=[.!?])\s+|\n", paragraph[-1]) if part.strip()]
-        return parts[-1] if parts else ""
 
     def _line_pending(self, pattern: Pattern, end: int) -> bool:
         """Row #36, item 24: a stock claim on a list line whose end has not arrived, at most 2L
@@ -1780,8 +1490,6 @@ class OutputCheck:
                 if pattern.exempt == "duration":
                     stems = self._policy_context(lo, hi, True)
                     if not stems or self._vouched(view.text, found):
-                        continue
-                    if self._shopper_window(view.text, found, lo, hi):
                         continue
                 if self._exempt(pattern, view, found, self._raw[lo:hi]):
                     continue
@@ -1963,14 +1671,6 @@ class OutputCheck:
                         continue
                     if not stems or self._vouched(view.text, found):
                         continue
-                    if self._shopper_window(view.text, found, start, end):
-                        continue
-                if not final and self._limit_pending(pattern, view, found, end):
-                    # Row #36, item 8: a shopper's figure after "your", with " budget" maybe still
-                    # to come: held until it can be told.
-                    if self._undecided is None or start < self._undecided:
-                        self._undecided = start
-                    continue
                 if not final and self._no_stock_pending(pattern, view, found):
                     # Row 18a, part 4: what follows may still close the sentence ("right now.")
                     # or say "to me": held, as a duration is, until it can be told.
@@ -2314,11 +2014,9 @@ def check_text(
     sources: Sequence[Source] = (),
     seen: Iterable[str] = (),
     live: LiveValues | None = None,
-    asked: str = "",
 ) -> str:
-    """The whole of `text` through the check at once: what the shopper would be left seeing.
-    `asked` is the shopper's message (row #36, items 8 and 9)."""
-    check = OutputCheck(set(seen), list(sources), live=live or LiveValues(), asked=asked)
+    """The whole of `text` through the check at once: what the shopper would be left seeing."""
+    check = OutputCheck(set(seen), list(sources), live=live or LiveValues())
     check.feed(text)
     check.finish()
     return check.shown
@@ -2329,10 +2027,9 @@ def hits(
     sources: Sequence[Source] = (),
     seen: Iterable[str] = (),
     live: LiveValues | None = None,
-    asked: str = "",
 ) -> dict[str, int]:
     """What the check would block in `text`, by class. For tests and evidence: never logged."""
-    check = OutputCheck(set(seen), list(sources), live=live or LiveValues(), asked=asked)
+    check = OutputCheck(set(seen), list(sources), live=live or LiveValues())
     check.feed(text)
     check.finish()
     return {cls: n for cls, n in check.counts.items() if cls != "marker"}

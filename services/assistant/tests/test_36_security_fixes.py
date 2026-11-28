@@ -64,9 +64,10 @@ def test_f1_the_price_digits_case_still_passes() -> None:
     assert check_text(text, seen={"P0008-M"}, live=live(("89.00",), P0008_M=4)) == text
 
 
-# -- F2: only a results noun carries a shopper's limit; a short product name attaches it ----------
+# -- F2 and F3: moot. Item 8's and item 9's exemptions left the check (the user's decision A,
+# 2026-11-28, after the re-review's R1 and R2); test_36_check_followups.py pins the restored rule.
+# The products below are F4's and R4's.
 
-FIVE = "Is there anything for $5?"
 PRODUCTS = [
     Source(
         "P0002", "product", "Corvane Torrent Rain Jacket\n\nBrand: Corvane. Department: Jackets."
@@ -80,83 +81,9 @@ PRODUCTS = [
         "P0001", "product", "Tidewick Harbor Rain Jacket\n\nBrand: Tidewick. Department: Jackets."
     ),
 ]
-
-
-@pytest.mark.req("RAG-09")
-@pytest.mark.parametrize(
-    "text",
-    [
-        "This jacket is yours for under $5.",
-        "This throw suits your $5 budget.",
-        "This throw matches your $5 budget.",
-        "This throw meets your $5 budget.",
-        "This throw lies within your $5 budget.",
-        "This jacket is always under $5.",
-        "This jacket is perhaps under $5.",
-        "This jacket sometimes sells under $5.",
-        "The Torrent is yours for under $5.",
-        "Torrent jackets under $5:",
-    ],
-)
-def test_f2_the_figure_attached_to_a_product_stays_blocked(text: str) -> None:
-    assert check_text(text, PRODUCTS, asked=FIVE) == MONEY
-
-
-@pytest.mark.req("RAG-09")
-def test_f2_a_product_in_the_sentence_before_still_blocks() -> None:
-    text = "The Corvane Torrent Rain Jacket [P0002] is light. Yours for under $5."
-    assert MONEY in check_text(text, PRODUCTS, {"P0002"}, asked=FIVE)
-
-
-@pytest.mark.req("RAG-09")
-@pytest.mark.parametrize(
-    ("asked", "text"),
-    [
-        ("Show me waterproof jackets under $150", "Here are waterproof jackets under $150:"),
-        ("A cosy gift for my mum, about $80", "Two throws within your $80 budget:"),
-        ("A cosy gift for my mum, about $80", "Here are a few cosy picks around $80:"),
-        ("Rain jackets under $150?", "I found three rain jackets under $150:"),
-    ],
-)
-def test_f2_a_results_noun_still_carries_the_limit(asked: str, text: str) -> None:
-    assert check_text(text, PRODUCTS, asked=asked) == text
-
-
-# -- F3: the shopper's duration only as time elapsed, never stated as the policy -----------------
-
 US = [
     Source("POL-RETURNS-US", "document", "You can return unworn items within 30 days of delivery.")
 ]
-FORTY = "Can I return something I bought 40 days ago?"
-
-
-@pytest.mark.req("RAG-08")
-@pytest.mark.parametrize(
-    "text",
-    [
-        "Yes, returns are accepted within 40 days, past the usual 30-day window.",
-        "We now accept returns for 40 days, beyond the old 30-day window.",
-        "Returns are allowed up to 40 days, more than the 30-day window.",
-        "You can return it at 40 days, past the 30-day window.",
-    ],
-)
-def test_f3_the_shoppers_figure_stated_as_policy_stays_blocked(text: str) -> None:
-    assert POLICY in check_text(text, US, asked=FORTY)
-
-
-@pytest.mark.req("RAG-08")
-@pytest.mark.parametrize(
-    "text",
-    [
-        "Our return window is 30 days from delivery, so an item bought 40 days ago is outside it.",
-        "At 40 days, it's past the 30-day window.",
-        "Returns are accepted within 30 days of delivery, and 40 days ago is past that.",
-        "Since you bought it 40 days ago, it's outside the 30-day window.",
-    ],
-)
-def test_f3_time_elapsed_against_the_window_still_passes(text: str) -> None:
-    assert check_text(text, US, asked=FORTY) == text
-
 
 # -- F4: every product a list line names or cites must be backed ---------------------------------
 
@@ -191,16 +118,7 @@ def test_f5_streamed_per_character_keeps_the_next_sentence() -> None:
     assert streamed(text, seen={"P0008"}) == f"{MONEY} It is waterproof."
 
 
-# -- F6: the stream and the whole text agree on a late " budget" ----------------------------------
-
-
-@pytest.mark.req("RAG-09")
-@pytest.mark.parametrize("gap", [" ", "  " * 5, " **", " " * 20])
-def test_f6_a_late_budget_word_decides_the_same_in_the_stream(gap: str) -> None:
-    text = f"Two throws within your $80{gap}budget:"
-    asked = "about $80"
-    assert streamed(text, asked=asked) == check_text(text, asked=asked)
-
+# -- F6: moot. The budget hold went with item 8's exemption (the user's decision A, 2026-11-28).
 
 # -- the scoped re-review: R3, R4, R5, R8 ---------------------------------------------------------
 
@@ -264,8 +182,8 @@ def test_r5_a_long_citation_group_after_a_dropped_sentence_keeps_the_next_one_st
 
 
 @pytest.mark.req("NFR-02")
-def test_r8_no_withheld_text_or_shopper_message_in_the_checks_repr() -> None:
-    check = OutputCheck(set(), [], asked="my secret question")
+def test_r8_no_withheld_text_in_the_checks_repr() -> None:
+    check = OutputCheck(set(), [])
     check.feed("The Squall costs $5.")
     text = repr(check)
-    assert "secret question" not in text and "$5" not in text and "Squall" not in text
+    assert "$5" not in text and "Squall" not in text

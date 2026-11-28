@@ -531,3 +531,12 @@ built (`turn.py`). Over the 448 recorded answer calls, 7 shown texts change (`do
   - **F8 (design note):** a header echo ("Jackets under $150:") over products listed after it is within the user's
     rule. The listed products' own prices are checked as any price is.
   - The 448-call comparison still gives the same 7 changed answers.
+- **Decision A (the user, 2026-11-28, after the scoped re-review):** the re-review found R1 (item 9's rule) and R2
+  (item 8's) still open, both high (`docs/reviews/2026-11-28-36-pr1-security-review.md`). The user chose to take both
+  exemptions out of the check. A figure or duration the shopper typed is blocked again, as under D5 before this row, and
+  the check takes no shopper message.
+  - Items 8 and 9 move to PR 2's prompt: say "within your budget" without repeating the figure, and compare against the
+    return window without restating how long ago.
+  - They join PR 2's "What works" checks and eval items.
+  - IC-042 stays blocked until then, with the new wording.
+  - Items 29, 24 and 10 stay as above, with F1, F4, R3–R8.
