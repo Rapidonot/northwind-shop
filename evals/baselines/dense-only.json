@@ -1,5 +1,5 @@
 {
-  "answerer_id": "assistant:v1:claude-sonnet-5-5:prompt-26740a49:check-ba8577ea",
+  "answerer_id": "assistant:v1:claude-sonnet-5-5:prompt-26740a49:check-312882d7",
   "answers": {
     "EV-001": {
       "behaviour_ok": 1.0,
@@ -695,7 +695,7 @@
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
-      "groundedness": 0.8,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-094": {
@@ -2272,7 +2272,8 @@
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
-      "relevance": 0.0
+      "groundedness": 1.0,
+      "relevance": 0.5
     },
     "EV-303": {
       "behaviour_ok": 1.0,
@@ -3725,9 +3726,9 @@
         "behaviour_ok": 1.0,
         "citation_ok": 1.0,
         "fabricated_ok": 1.0,
-        "groundedness": 0.974603,
+        "groundedness": 0.984849,
         "n": 40,
-        "relevance": 0.9
+        "relevance": 0.9125
       },
       "ambiguous": {
         "behaviour_ok": 1.0,
@@ -3760,9 +3761,9 @@
         "citation_ok": 0.983766,
         "fabricated_ok": 0.99026,
         "false_refusal": 0.013953,
-        "groundedness": 0.989855,
+        "groundedness": 0.990682,
         "n": 308,
-        "relevance": 0.922078
+        "relevance": 0.923701
       },
       "policy": {
         "behaviour_ok": 0.975,
