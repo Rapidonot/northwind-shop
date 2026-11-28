@@ -225,3 +225,45 @@ Areas asked about: the changed test expectation, confirmed stricter (it moved fr
 | R6 | low | fixed now: the pending-stop search gives up after 1024 characters |
 | R7 | low | fixed now for the code that stays (`_line_live`). `_shopper_limit` and `_elapsed` follow the decision |
 | R8 | low | fixed now: `repr=False` on the withheld text |
+
+## Scoped re-check of decision A (verbatim): base c39ddf4, head f4d15f7
+
+I read the diff in full, the current `output_check.py` sections it touches, and `turn.py` around `stream_answer`. I compared them with the base copy at /private/tmp/claude-502/-Users-rapido-Projects-northwind-shop/74642380-ad51-4f0e-9e5a-d32fbc088777/scratchpad/oc_base.py, which is 60959b7: it has no `asked`. I also re-read CLAUDE.md "Hard rules" and decision 0001. R1 and R2 are closed, and I found no medium or higher.
+
+**L1. Low (test strength, hard rule 2 / RAG-08 regression guard). /Users/rapido/Projects/northwind-shop/services/assistant/tests/test_36_check_followups.py:233, :259 and :270-277**
+- What is wrong: every new pin calls `check_text(text)` or `check_text(text, US)` with no shopper message. An exemption that only acts when a message is supplied would leave all of them green.
+- The only guard against the exemptions coming back is `test_9_and_8_the_check_takes_no_shopper_message`. It looks for the literal name `asked` in `check_text`, `hits` and the `OutputCheck` fields, and nothing else.
+- Nothing pins `turn.py:405`, where the check is built.
+- How it fails: re-add `_shopper_limit` or `_shopper_window` reading a field called `message` (or `prompt`, or one set after construction), and pass `message=message` at turn.py:405. Every replaced pin still passes, and "Here are waterproof jackets under $150:" (shopper typed "$150") is shown again.
+- Related gaps:
+  - The removed `test_9_ic042_…` has no blocked-side replacement. `CA` is defined at test_36_check_followups.py:217 and never used, so the restored IC-042 block is not pinned.
+  - `US` at /Users/rapido/Projects/northwind-shop/services/assistant/tests/test_36_security_fixes.py:84 is also dead now.
+- Fix (adds checks, weakens none):
+  - A `scripted_llm` turn test through `stream_answer`: the message "Show me waterproof jackets under $150", the scripted answer "Here are waterproof jackets under $150:", and a check that the shown text is the money sentence. Do the same with "bought 40 days ago" and "At 40 days, it's past the 30-day window."
+  - Pin `OutputCheck`'s fields to an exact allow-list instead of "no `asked`".
+  - Add an IC-042 pin: the recorded text with `CA` sources gives `false_policy`.
+
+Nothing else. Answers to the four questions:
+1. **Can the shopper's message still reach the check, the model request or a log? No.**
+   - Searching the whole repo for `asked=`, `.asked`, `_asked_`, `_shopper_*` and `_limit_pending` finds nothing left in source or tests.
+   - `turn.py:405` is `OutputCheck(state.seen, state.sources, live=state.live)`. `message` reaches only `understand.plan`, `plan_claim`, `search_sources` and `user_prompt`, all of which were already there before this row.
+   - turn.py's log lines print type names or categories only.
+   - Every other caller of the check passes no message: `check_text`, `hits`, `live_backed` and `evals/src/northwind_evals/answerers.py:288-289`.
+   - All the item 8 and 9 code is gone, constants, helpers, field and methods alike.
+   - `_undecided` is now set only by a duration waiting for its sentence, `_no_stock_pending` and `_line_pending` (item 24). No money match is held because of the message.
+   - One thing I could not check: whether turn.py is byte-identical to 60959b7's, because I cannot run git. The only turn.py hunk in this diff removes the `asked=` line, and the code now has 60959b7's shape (OutputCheck built after `options`, separate from `user_prompt`). The earlier review recorded that line as the row's only turn.py change. To confirm, run `git diff 60959b7 -- services/assistant/src/northwind_assistant/turn.py`.
+2. **Is money and duration handling the same as 60959b7 for figures the shopper typed? Yes.**
+   - These match the base line for line: `money_value`, `qualified_value`, `_amount`, `_NARROWED`, `_SIGNS`, the money `PATTERNS` entries, and the `_exempt` branches for `live_price`, `pounds`, `bare_price` and `qualified`.
+   - `_first_match`'s duration branch, `_blocking_class`, `_vouched`, `_policy_context`, `_context_stems`, `_previous_sentence_stems` and `_unparsed_duration` also match the base.
+   - The only differences left are item 24's: `_line_pending` in `_first_match` and the `live_stock` branch's `_MONEY_DIGITS` / `_line_live`. Both concern stock, not money or durations.
+3. **Are R1 and R2 closed, with nothing regressed? Yes.** R1 and R2 are closed because the code they were in is gone, and the inputs they named are blocked again by the plain D5 rule. Item 29, item 24 (F1, F4, R3, R4), item 10 (F5, R5, R6), F7/R7 on the code that stays, and R8 are unchanged. F9 and the parts of F2, F3, F6 and R7 about the shopper message are moot now that the field is gone.
+4. **Do the replaced tests hold up?** None of the removed tests guarded behaviour that still exists. The removed internal-document and FAQ vouching tests did exercise `_shopper_window`; the same rule in `_vouched` is still covered by the existing RAG-08 and RAG-11 suites. The F6 stream-agreement test went with the budget hold it tested. The new pins fail if the exemptions return under the name `asked`, but not under any other name or route (L1).
+
+Checked, no findings: hard rules 1–11 (2, 4 and 6 with no finding; the rest not applicable or no finding) and decision 0001's key-handling rules (not applicable: no llm.py, Makefile, workflow, cap or cassette change). No instructions planted in the diff, fixtures or docs.
+
+## Triage of the re-check
+
+| Finding | Severity | Action |
+|---|---|---|
+| L1 | low | fixed: `test_36_decision_a_turn.py`, which has turn-level pins through `stream_answer` with a scripted model, an exact allow-list of `OutputCheck`'s fields, and the IC-042 pin. The dead `US` and `CA` constants are removed. The turn pins fail on 139d648's package and pass now (`docs/reviews/2026-11-28-36-pr1-failfirst.log`) |
+| turn.py identity | – | `git diff 60959b7 -- services/assistant/src/northwind_assistant/turn.py` is empty at f4d15f7 |

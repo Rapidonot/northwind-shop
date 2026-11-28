@@ -81,9 +81,6 @@ PRODUCTS = [
         "P0001", "product", "Tidewick Harbor Rain Jacket\n\nBrand: Tidewick. Department: Jackets."
     ),
 ]
-US = [
-    Source("POL-RETURNS-US", "document", "You can return unworn items within 30 days of delivery.")
-]
 
 # -- F4: every product a list line names or cites must be backed ---------------------------------
 

@@ -161,3 +161,14 @@ FAILED services/assistant/tests/test_36_security_fixes.py::test_r8_no_withheld_t
 (the 2 passes: R3's one-product pin, and R4's over-long-line case, already blocked)
 
 ### after: the row's three check test files 234 passed; assistant + gateway + evals 5218 passed, 18 skipped (A2A stale), 46 xfailed; recorded replays 158 passed; the 448-call comparison still 7 changed
+
+## The security re-check's L1: turn-level pins of decision A
+
+### test_36_decision_a_turn.py against 139d648's northwind_assistant (the exemptions still in, asked= passed at turn.py)
+FAILED services/assistant/tests/test_36_decision_a_turn.py::test_a_limit_the_shopper_typed_is_blocked_through_the_turn
+FAILED services/assistant/tests/test_36_decision_a_turn.py::test_a_duration_the_shopper_typed_is_replaced_through_the_turn
+FAILED services/assistant/tests/test_36_decision_a_turn.py::test_the_check_holds_exactly_these_fields
+3 failed, 1 passed in 4.56s
+
+### at f4d15f7 + the new tests
+4 passed in 2.65s
