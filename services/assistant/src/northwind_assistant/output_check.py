@@ -1379,6 +1379,11 @@ class OutputCheck:
         if not (cited_variants or products):
             return None
         referred = products | {variant[:5] for variant in cited_variants}
+        # The scoped advisor pass at 04fe0a3, finding 2: for the count guard only, names are also
+        # read on the folded, markup-free view, so a name split by an invisible character still
+        # counts as a product here. Vouching (`products`) keeps the raw reading: folding there
+        # would widen the user's approved name-only reading.
+        referred |= self._named_products(view_of(line, plain=True).text)
         if count and len(referred) + self._other_brands(line, referred) > 1:
             # Re-review R3: a count is one product's reading; a line about two products cannot say
             # whose, so a count there is unvouched (more readings would make it looser).

@@ -356,3 +356,24 @@ def test_f_a_longer_or_spaced_price_still_is_no_count(price: str) -> None:
 def test_f_a_count_after_a_price_is_still_checked() -> None:
     line = "- Halvardine Home Percale Queen Sheet Set: $89.00 – 3 left"
     assert STOCK in check_text(line, SHEETS, SHEET_SEEN, live=live(("89.00",), P0101_WHT_QUEEN=12))
+
+
+# -- the scoped advisor pass at 04fe0a3: its findings 2 and 3 -------------------------------------
+
+
+@pytest.mark.req("RAG-09")
+def test_names_folded_for_the_count_guard_a_split_name_is_another_product() -> None:
+    """A product name split by an invisible character still names it for the two-product count
+    guard, so "7 in stock" is not read as linen's 7 alone (Percale has 12)."""
+    line = f"- Per{ZW}cale and linen sheets: 7 in stock"
+    units = live((), P0101_WHT_QUEEN=12, P0102_WHT_QUEEN=7, P0103_WHT_QUEEN=3)
+    assert STOCK in check_text(line, SHEETS, SHEET_SEEN, live=units)
+
+
+@pytest.mark.req("RAG-09")
+def test_e_a_newline_between_the_sign_and_the_digits_leaves_them_a_count() -> None:
+    """Fix E: "$" then a newline then "89.00" is no price's digits for the count: "00, in stock"
+    is checked as a count of 0, which the stock reading (12) does not vouch."""
+    text = "Price $\n89.00, in stock"
+    shown = check_text(text, live=live(("89.00",), P0101_WHT_QUEEN=12))
+    assert STOCK in shown

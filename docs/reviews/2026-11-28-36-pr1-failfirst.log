@@ -261,3 +261,32 @@ FAILED services/assistant/tests/test_36_security_fixes.py::test_d_a_claim_padded
 (the 5 passes: E, whose stream/whole-text disagreement was unconfirmed and did not occur; and F's four pins of the wider window, which 8a976db's \d\. rule exempted too, so they guard the window and cannot fail first)
 
 ### after: the four check test files 158 passed; assistant + gateway + evals 5272 passed, 18 skipped (A2A stale), 46 xfailed; recorded replays 158 passed; vitest 506 passed; the 448-call comparison still 7 changed, the same calls
+
+## The scoped advisor pass at 04fe0a3: its findings 2, 3 and 7 (2026-11-28)
+
+### Finding 2, names folded for the count guard: test_names_folded_*, against 04fe0a3
+FAILED services/assistant/tests/test_36_security_fixes.py::test_names_folded_for_the_count_guard_a_split_name_is_another_product
+1 failed, 41 deselected in 0.11s
+
+### Finding 3, fix E: test_e_a_newline_between_the_sign_and_the_digits_leaves_them_a_count, against 4c0fd53 (before E: \s? in _MONEY_DIGITS)
+FAILED services/assistant/tests/test_36_security_fixes.py::test_e_a_newline_between_the_sign_and_the_digits_leaves_them_a_count
+1 failed, 41 deselected in 0.11s
+E       AssertionError: assert 'I can only give stock from the live stock check.' in 'Price $\n89.00, in stock'
+
+### Finding 7, R6's failure reason: test_r6_*, against 139d648 again
+E       assert ([2, 3, 4, 5, 6, 7, ...] and 2801 <= 1024)
+E        +  where 2801 = max([2, 3, 4, 5, 6, 7, ...])
+
+### Finding 7, the test_36_e2e_scripts.py entry above, in full: the file services/assistant/tests/test_36_e2e_scripts.py copied into a git-archive of 60959b7's services/assistant/e2e and apps/portal/e2e (so its REPO is that copy), run as
+    cd $COPY && uv run --offline --project <checkout> pytest -q -p no:cacheprovider -rf --rootdir=$COPY services/assistant/tests/test_36_e2e_scripts.py
+  (pytest printed the test IDs relative to the rootdir; both of the file's tests failed, for the reasons given above)
+
+### at the current tree
+42 passed in 0.51s
+
+### Finding 3, the 24-character window: test_f_a_longer_or_spaced_price_still_is_no_count, against the current check with its window cut back to start - 8 (a mutation copy, the one-line change verified applied)
+FAILED services/assistant/tests/test_36_security_fixes.py::test_f_a_longer_or_spaced_price_still_is_no_count[USD 1,299.00]
+1 failed, 2 passed, 39 deselected in 0.12s
+(the shorter prices fit in 8; the USD 1,299.00 case is the one the wider window guards)
+
+### after the 04fe0a3 pass's fixes: assistant + gateway + evals 5274 passed, 18 skipped (A2A stale), 46 xfailed; recorded replays 158 passed; the 448-call comparison still 7 changed, the same calls; check part check-b1a074af

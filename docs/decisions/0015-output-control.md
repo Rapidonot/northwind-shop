@@ -577,5 +577,15 @@ unchanged from `60959b7`). Over the 448 recorded answer calls, 7 shown texts cha
   - Every brand mention past those the line's products account for counts as another product.
   - A claim whose own span pads past 2L raw characters is unvouched.
   - A newline no longer joins a currency sign to its digits.
-  - Product names are not folded: that would widen the approved name-only reading.
+  - **Product names:** for the two-product count guard only, names are also read on the folded view (the scoped advisor
+    pass at 04fe0a3, finding 2), so a name split by an invisible character still counts as a product there. Vouching
+    keeps the raw reading, because folding there would widen the approved name-only reading.
+  - **E and A, confirmed by the user (2026-11-28) as stricter-only changes to this row's own regexes, not the frozen
+    patterns of the user's stop:**
+    - E: `[ \t]?` in place of `\s?` in `_MONEY_DIGITS`.
+    - A: a multi-word brand is also matched by its first word.
+  - **Known effects of A:**
+    - "Northwind's pick" on a count line now blocks: "Northwind" is the first word of the brand "Northwind Trail" and also
+      the shop's name. That is an over-block, not a leak.
+    - A multi-word brand whose first word has fewer than 4 letters would not be matched. No catalog brand has that shape.
   - The 448-call comparison is unchanged.
