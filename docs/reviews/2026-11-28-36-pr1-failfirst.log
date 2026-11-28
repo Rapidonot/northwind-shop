@@ -307,3 +307,31 @@ FAILED services/assistant/tests/test_36_security_fixes.py::test_f_a_longer_or_sp
   × "pnpm recursive exec" failed in /Users/rapido/Projects/northwind-shop/
 
 ### after: vitest 508 passed (29 files); typecheck and eslint clean
+
+### The two tests above, rerun for their failure reasons (the scoped pass on the look fixes, finding 1): src/shop36.test.tsx as committed at 8aaed16, in a copy of 25cc429's apps/portal
+     × names all 21 order lines, each lookup within the cap 1093ms
+     × gives the footer room below its disclaimer while the panel is closed 2ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+TestingLibraryElementError: Unable to find role="link" and name `/^Product P\d{4}$/`
+AssertionError: expected null not to be null
+      Tests  2 failed | 10 skipped (12)
+(the reasons: at 25cc429 the 21-ID lookup was one ids value of 105 characters, the stub answered 422 as the gateway does, so no line was named and waitFor timed out; and theme.css had no .shell:not(.chat-open) .footer rule. The footer test was written after the first run above, which is why that run counted 11 tests and the second 12.)
+
+## The scoped pass on the look fixes, findings 2-4 (2026-11-28)
+
+### src/shop36.test.tsx's batching tests (the describe "within the gateway's query cap"), in a copy of c0d558c's apps/portal
+     × asks for each ID once, however often it is given 9ms
+     × refuses a page (offset or limit) on a lookup that has to be batched 4ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected [ 'P0001', 'P0002', 'P0003', …(40) ] to deeply equal [ 'P0001', 'P0002', 'P0003', …(18) ]
+- Expected
++ Received
+AssertionError: promise resolved "{ kind: 'ready', …(1) }" instead of rejecting
+- Expected
++ Received
+      Tests  2 failed | 4 passed | 11 skipped (17)
+(dedupe and the refusal of offset/limit failed first; the merged order, all-or-nothing, the bag and the 21-ID test pass at c0d558c too: they pin what c0d558c already did, and were added as coverage)
+
+### the cap tie, services/gateway/tests/test_36_portal_cap.py, at the current tree
+1 passed in 0.53s
+(a pin of two equal values: it has no earlier state to fail on)

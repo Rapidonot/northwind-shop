@@ -105,8 +105,6 @@ export async function fetchDepartments(): Promise<Loaded<Departments>> {
 
 export type ProductQuery = { department?: string; q?: string; ids?: readonly string[]; offset?: number; limit?: number };
 
-/** One page of tiles. The portal always asks for a page or for given IDs, so only the products on
- * screen are priced (SA-01 PR 2, hard rule 2). */
 // Row #36, item 20 (the user's look at 25cc429): the gateway refuses a query value over its
 // MAX_QUERY_CHARS (`shop.py`, 64) with a 422, about 10 IDs. An `ids` lookup is sent in batches whose
 // joined value fits; the gateway is unchanged.
@@ -131,10 +129,15 @@ function idBatches(ids: readonly string[]): string[][] {
   return batches;
 }
 
-/** An `ids` lookup too long for one query, as several within the cap, in the IDs' order. Any batch
- * that cannot be read makes the whole lookup unavailable, as a single failed read would. */
+/** An `ids` lookup too long for one query, as several within the cap, in the IDs' order (each ID
+ * once). Any batch that cannot be read makes the whole lookup unavailable, as a single failed read
+ * would. A page (`offset`, `limit`) cannot be split across batches, so it is refused. */
 async function fetchProductsInBatches(filter: ProductQuery & { ids: readonly string[] }): Promise<Loaded<TilePage>> {
-  const pages = await Promise.all(idBatches(filter.ids).map((ids) => fetchOnePage({ ...filter, ids: [...ids] })));
+  if (filter.offset !== undefined || filter.limit !== undefined) {
+    throw new Error("an ids lookup too long for one query takes no offset or limit");
+  }
+  const ids = [...new Set(filter.ids)];
+  const pages = await Promise.all(idBatches(ids).map((batch) => fetchOnePage({ ...filter, ids: batch })));
   if (pages.some((page) => page.kind !== "ready")) return { kind: "unavailable" };
   const ready = pages.filter((page): page is { kind: "ready"; value: TilePage } => page.kind === "ready");
   const products = ready.flatMap((page) => page.value.products);
@@ -142,8 +145,11 @@ async function fetchProductsInBatches(filter: ProductQuery & { ids: readonly str
   return { kind: "ready", value: { total: products.length, products, ...(region ? { region } : {}) } };
 }
 
+/** One page of tiles. The portal always asks for a page or for given IDs, so only the products on
+ * screen are priced (SA-01 PR 2, hard rule 2). An `ids` value too long for one query goes in
+ * batches (row #36, item 20). */
 export async function fetchProducts(filter: ProductQuery): Promise<Loaded<TilePage>> {
-  if (filter.ids && filter.ids.join(",").length > MAX_QUERY_CHARS) {
+  if (filter.ids && [...new Set(filter.ids)].join(",").length > MAX_QUERY_CHARS) {
     return fetchProductsInBatches({ ...filter, ids: filter.ids });
   }
   return fetchOnePage(filter);

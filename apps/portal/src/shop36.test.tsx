@@ -4,8 +4,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { OrdersPage } from "./checkoutPages";
-import { ProductPage, SearchPage } from "./pages";
-import type { Product, Tile } from "./shopApi";
+import { CartPage, ProductPage, SearchPage } from "./pages";
+import { fetchProducts, MAX_QUERY_CHARS, type Product, type Tile } from "./shopApi";
 
 // Row #36 PR 1 (docs/reviews/2026-11-28-sa01-followups-input.md): the shop-page items 18–22.
 // Failing first on base 60959b7.
@@ -215,7 +215,6 @@ describe("[SA-01] item 22: the ASK NORTHWIND button covers nothing", () => {
 // (64, about 10 IDs) with a 422, so a shopper with 21 ordered products saw "View product" on every
 // line. The lookups are sent in batches that fit; the gateway is unchanged.
 describe("[SA-01] item 20: names for many products, within the gateway's query cap", () => {
-  const MAX_QUERY_CHARS = 64;
   const IDS = Array.from({ length: 21 }, (_, n) => `P${String(n + 1).padStart(4, "0")}`);
 
   function capped() {
@@ -253,7 +252,49 @@ describe("[SA-01] item 20: names for many products, within the gateway's query c
     expect(within(lines).queryByRole("link", { name: "View product" })).toBeNull();
     expect(asked.length).toBeGreaterThan(1);
     for (const ids of asked) expect(ids.length).toBeLessThanOrEqual(MAX_QUERY_CHARS);
-    expect(new Set(asked.flatMap((ids) => ids.split(",")))).toEqual(new Set(IDS));
+    expect(asked.flatMap((ids) => ids.split(","))).toEqual(IDS); // each ID once, in order
+  });
+
+  it("merges the batches in the IDs' order", async () => {
+    capped();
+    const found = await fetchProducts({ ids: [...IDS].reverse() });
+    expect(found.kind).toBe("ready");
+    if (found.kind === "ready") expect(found.value.products.map((p) => p.product_id)).toEqual([...IDS].reverse());
+  });
+
+  it("is unavailable when any batch cannot be read, never a partial list", async () => {
+    let call = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        call += 1;
+        const ids = new URLSearchParams(url.split("?")[1] ?? "").get("ids") ?? "";
+        if (call === 2) return Promise.resolve(new Response("", { status: 503 }));
+        return Promise.resolve(Response.json({ region: "US", total: 0, products: ids.split(",").map((id) => tile(id, `Product ${id}`)) }));
+      }),
+    );
+    expect(await fetchProducts({ ids: IDS })).toEqual({ kind: "unavailable" });
+  });
+
+  it("asks for each ID once, however often it is given", async () => {
+    const asked = capped();
+    await fetchProducts({ ids: [...IDS, ...IDS, IDS[0] as string] });
+    expect(asked.flatMap((ids) => ids.split(","))).toEqual(IDS);
+  });
+
+  it("refuses a page (offset or limit) on a lookup that has to be batched", async () => {
+    capped();
+    await expect(fetchProducts({ ids: IDS, limit: 5 })).rejects.toThrow(/offset or limit/);
+    await expect(fetchProducts({ ids: IDS, offset: 24 })).rejects.toThrow(/offset or limit/);
+  });
+
+  it("batches the bag's lookup too: 21 products in the bag all get their tile", async () => {
+    const asked = capped();
+    const lines = IDS.map((id) => ({ variant_id: `${id}-NAT-REG-M`, product_id: id, name: `Larchpell Product ${id}`, colour: "Natural", size: "M", fit: "regular", quantity: 1, unit_price: "10.00", line_total: "10.00", currency: "USD", on_hand: 5, in_stock: true }));
+    render(<CartPage cart={{ kind: "ready", cart: { region: "US", lines, item_count: 21, subtotal: "210.00", currency: "USD" } }} />);
+    await waitFor(() => expect(document.querySelectorAll(".bag-line .tile-brand")).toHaveLength(21));
+    for (const ids of asked) expect(ids.length).toBeLessThanOrEqual(MAX_QUERY_CHARS);
+    expect(asked.length).toBeGreaterThan(1);
   });
 });
 
