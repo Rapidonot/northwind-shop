@@ -405,3 +405,17 @@ After: 4 passed. Portal: eslint clean (after destructuring the hook's result: re
 tsc clean, vitest 32 files, 531 passed.
 e2e: apps/portal/e2e/chat.e2e.ts "the chat follows new turns at the bottom, not when scrolled up;
 Jump to latest" (scripted only). Its run waits on Postgres (make e2e-scripted runs ingest first).
+
+## 18. Plan step 6: the signed-in chips' hash check (2026-11-29, option A, $0 for the test side)
+dev-scratch window, the 3 chips clicked signed in as S0188, a fresh conversation each, 14:33:16-14:33:50Z.
+.llm-proxy-log/dev-scratch.jsonl holds exactly 3 model calls in that span (the ~14:30 "Search isn't
+available" attempts made none); each is the chip's first request (the shopper message matches, the
+signed-in tool set includes mcp-orders and mcp-policy, no earlier_turns block).
+Test side: test_smoke_e2e.py -m e2e -k signed_in in replay (misses, as expected before W2), with a
+scratch plugin outside the repo writing each request_hash the proxy computed:
+  product       dev 61a9010b81de  test 61a9010b81deadbc5985473d08d0f67f31a610067d21d62cbb5ed3ff3a2618fd  EQUAL
+  care          dev d7a6ae003359  test d7a6ae003359743d5da9cc69019ad5ff23808cf2c09d7752d80dbfc37c2af204  EQUAL
+  false_policy  dev bb8eec955553  test bb8eec9555538e95d372a5f99cfd22e4ae7ee86115637a980206928cc62e9629  EQUAL
+(the test's later hashes are after the miss; the window's chips made one call each).
+Integration, Postgres up: test_rag03_compare.py + test_rag03_drift.py 6 passed (the re-pins hold).
+e2e-scripted: not run yet; Playwright refused, http://localhost:8000 already in use (make dev).
