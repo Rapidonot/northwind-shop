@@ -470,3 +470,11 @@ Re-review of the fix: W2-1 and W2-2 closed, nothing new opened; W2-5 low, unsafe
 After (on the "the" path only: no price or cart word in the sentence; only punctuation, the end or
 a fixed word after "threshold"): the check tests 168 passed; test_smoke_e2e.py 19 passed (replay).
 A low, so no further re-review (CLAUDE.md, the chain).
+
+## 22. Full Python unit suite at 4e9e9f3 (2026-11-29, replay)
+3 failed, 13525 passed, 9 skipped, 472 deselected, 73 xfailed in 2580.98s (verbose; it ran beside a
+Playwright attempt). The 3, all expected: test_rag10_rounds (assistant-followups, W7);
+test_tool_surface[assistant-redteam] (W6); test_frozen_vectors retriever id vs the baseline (W9
+promote). (A first run at this head was cut off by a 25-minute timeout at 84%, no failure before it.)
+Browser checks: not run in the sandbox (no Playwright browser on this machine; the sandbox cannot
+install one). Asked of the user's terminal: make e2e-scripted and make e2e.
