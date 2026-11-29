@@ -92,6 +92,37 @@ test.describe("[SA-05] row 36 PR 2: earlier turns stay on screen", () => {
     await expect(panel.getByLabel("Your message")).toHaveCount(0);
     expect(await ask("Row 36 PR 2: a new conversation.")).toEqual({ message: "Row 36 PR 2: a new conversation.", fresh: true });
   });
+
+  // Row #36 PR 2 (the user, 2026-11-29): the chat keeps to the latest content while the shopper is
+  // within 80 px of the bottom; scrolled up, they stay put, and Jump to latest brings them back.
+  test("the chat follows new turns at the bottom, not when scrolled up; Jump to latest", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await page.goto("/");
+    const panel = page.getByRole("complementary", { name: "Ask Northwind" });
+    const box = panel.locator(".chat-messages");
+    const ask = async (question: string) => {
+      const reply = page.waitForResponse("**/api/chat");
+      await panel.getByLabel("Your question").fill(question);
+      await panel.getByRole("button", { name: "Send" }).click();
+      expect(await (await reply).text()).toMatch(/^event: done$/m);
+      await expect(panel.getByLabel("Your message")).toHaveText(question);
+    };
+    const gap = () => box.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+    const overflow = () => box.evaluate((el) => el.scrollHeight - el.clientHeight);
+    for (let n = 1; n <= 8 && (await overflow()) <= 200; n++) await ask(`Row 36 PR 2: scroll question ${n}.`);
+    expect(await overflow()).toBeGreaterThan(200);
+    await expect.poll(gap).toBeLessThanOrEqual(80);
+    await expect(panel.getByRole("button", { name: "Jump to latest" })).toHaveCount(0);
+
+    await box.evaluate((el) => el.scrollTo({ top: 0, behavior: "auto" }));
+    await expect(panel.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+    await ask("Row 36 PR 2: asked while scrolled up.");
+    expect(await box.evaluate((el) => el.scrollTop)).toBeLessThan(5);
+
+    await panel.getByRole("button", { name: "Jump to latest" }).click();
+    await expect.poll(gap).toBeLessThanOrEqual(80);
+    await expect(panel.getByRole("button", { name: "Jump to latest" })).toHaveCount(0);
+  });
 });
 
 // SA-01 PR 2 (the user's change to Amendment 3): a suggested question replays only as the first

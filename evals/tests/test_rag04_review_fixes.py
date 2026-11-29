@@ -210,4 +210,7 @@ def test_the_frozen_part_texts_are_the_searched_ones() -> None:
     repo = Path(__file__).resolve().parents[2]
     items = load_items(repo / ITEMS)
     texts = query_plans.part_texts([(i.query, i.region) for i in items], repo / "cassettes")
-    assert len(texts) == 3  # EV-018, EV-067 and EV-190's rewritten parts; none names a product
+    # EV-018, EV-067 and EV-190's rewritten parts, and since row #36 PR 2 EV-312's (its plan
+    # recorded at W1: "rain jacket under 120 dollars"); none names a product.
+    assert len(texts) == 4
+    assert "rain jacket under 120 dollars" in texts

@@ -13,6 +13,7 @@ import {
 import { HandoffNotice, type HandoffState, type HandoffStatus, NO_STAFF_YET } from "./HandoffNotice";
 import { ProductImage } from "./ProductTile";
 import { href } from "./router";
+import { useStickToLatest } from "./stickToLatest";
 
 const ERROR_TEXT: Record<ErrorCode, string> = {
   retrieval_failed: "Search isn't available right now, so I can't answer that.",
@@ -368,6 +369,19 @@ export function Chat({
       <HandoffNotice state={handoff} onRetry={() => void startHandoff(lastTrigger.current)} />
     </div>
   );
+  // Row #36 PR 2 (the user, 2026-11-29): new content keeps the chat at its latest, while the
+  // shopper is at or near the bottom; scrolled up, they stay put and can jump back.
+  const version = [
+    earlier.length,
+    serial,
+    turn.answer.length,
+    turn.cards.length,
+    turn.sources.length,
+    turn.notice === null ? "" : "notice",
+    handoff.kind,
+    asked === null ? "" : "asked",
+  ].join(":");
+  const { ref: latestRef, onScroll: onLatestScroll, away, jump: jumpToLatest } = useStickToLatest(version);
 
   return (
     <section aria-label="Chat" className="chat" aria-busy={busy}>
@@ -376,7 +390,7 @@ export function Chat({
         {/* Row #12 (RAG-09): the assistant looks up price and stock live, through its catalog tools. */}
         <p className="chat-note">{PRICE_NOTE}</p>
       </div>
-      <div className="chat-messages">
+      <div className="chat-messages" ref={latestRef} onScroll={onLatestScroll}>
         {noticeAt === 0 && notice}
         {earlier.map((shown) => (
           <Fragment key={shown.serial}>
@@ -387,6 +401,11 @@ export function Chat({
         <TurnView key={serial} shown={current} latest />
         {(noticeAt === "latest" || (noticeAt === serial && noticeAt !== 0)) && notice}
       </div>
+      {away && (
+        <button type="button" className="btn btn-outline chat-jump" onClick={jumpToLatest}>
+          Jump to latest
+        </button>
+      )}
       <div className="chat-bottom">
         {empty && suggestions.length > 0 && (
           <div className="chat-suggestions" role="group" aria-label="Suggested questions">

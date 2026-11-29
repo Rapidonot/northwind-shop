@@ -224,6 +224,18 @@ def intent_keys() -> set[str]:
     return {frozen_key(text) for text in [*(message for message, _ in asked), *parts]}
 
 
+# Row #36 PR 2 (plan: item 16's add-only `make embed-cache`): its 7 new eval items, EV-309 to
+# EV-315, and the part texts their planned first searches embed. Named, so nothing else is exempt.
+ROW_36_ITEMS = tuple(f"EV-{n}" for n in range(309, 316))
+
+
+def row36_keys() -> set[str]:
+    items = [i for i in load_items(REPO / ITEMS) if i.id in ROW_36_ITEMS]
+    assert [i.id for i in items] == list(ROW_36_ITEMS)
+    parts = part_texts([(i.query, i.region) for i in items], REPO / "cassettes")
+    return {frozen_key(text) for text in [*(i.query for i in items), *parts]}
+
+
 def new_vector_problems(new: set[str], wanted: set[str], exempt: set[str]) -> list[str]:
     problems = [f"stray vector {key}" for key in sorted(new - wanted)]
     others = new - exempt
@@ -277,7 +289,7 @@ def test_every_new_frozen_vector_is_the_key_of_a_frozen_query() -> None:
     new = set(now) - old
     wanted = {frozen_key(t) for t in _frozen_queries(load_items(REPO / ITEMS))}
     # Not an exact count: once a row merges, origin/main holds its keys and they are not `new`.
-    assert new_vector_problems(new, wanted, intent_keys()) == []
+    assert new_vector_problems(new, wanted, intent_keys() | row36_keys()) == []
 
 
 # 3. The ledger (RAG-10 cap)

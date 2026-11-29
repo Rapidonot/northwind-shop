@@ -385,3 +385,23 @@ Green after the R1-R5 fixes: 86 passed in 2.91s. Comparison 0 differ. Full Pytho
 FAILED services/assistant/tests/test_36_pr2_security_fixes.py::test_r5b_a_size_number_is_never_the_quantity_enough_is_checked_against[Yes, there's enough in size 8 for 10
 1 failed, 1 passed, 29 deselected in 0.12s
 Green after the R5-b fix: 31 passed in 0.10s
+
+## 16. Window 1 (SUITE=query-understanding, 2026-11-29) and the pins it moved
+Spend (make llm-spend): $43.291784 before, $43.292064 after (+$0.000280, one plan: EV-315's question).
+The earlier rise from the previous record was the user's dev-scratch looks, not a window.
+Added: cassettes/query-understanding/9230fac7….json (one file, added, none modified), 8 frozen
+vectors (make embed-cache, add-only), evals/contexts/dense-only.jsonl at 315 items.
+Pins moved by design (the 7 approved items EV-309..EV-315 and the approved review cap):
+- evals/tests/test_rag04_post_review_tw.py: the row-36 items exempted from the frozen-vector pin.
+- evals/tests/test_rag04_review_fixes.py: 4 part texts (adds "rain jacket under 120 dollars").
+- evals/tests/test_rag03_compare.py: n 215 -> 222.
+- evals/tests/test_rag03_drift.py: MACOS_HASH 4ff43f46…, MACOS_HASH_PLAIN 125df8ab…. Verified first:
+  with cap_reviews a no-op over EV-001..EV-308 the old pins (b5bc42db…, 168c823b…) come back exactly.
+  The integration run of these two files waits on Postgres (make up, the user's terminal).
+
+## 17. Chat auto-scroll (the user, 2026-11-29, mid-row; no recording changes)
+apps/portal/src/autoscroll36pr2.test.tsx before stickToLatest.ts was wired in: 4 failed (4).
+After: 4 passed. Portal: eslint clean (after destructuring the hook's result: react-hooks/refs),
+tsc clean, vitest 32 files, 531 passed.
+e2e: apps/portal/e2e/chat.e2e.ts "the chat follows new turns at the bottom, not when scrolled up;
+Jump to latest" (scripted only). Its run waits on Postgres (make e2e-scripted runs ingest first).

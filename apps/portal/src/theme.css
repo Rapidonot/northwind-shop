@@ -1080,6 +1080,17 @@ p {
   width: 100%;
 }
 
+/* Row #36 PR 2 (the user, 2026-11-29): back to the latest content after scrolling up. */
+.chat-jump {
+  align-self: center;
+  margin: -44px 0 8px;
+  position: relative;
+  z-index: 1;
+  padding: 6px 14px;
+  font-size: 13px;
+  background: var(--surface, #fff);
+}
+
 .chat-cart {
   padding: 10px 20px 14px;
   border-top: 1px solid var(--hairline);
