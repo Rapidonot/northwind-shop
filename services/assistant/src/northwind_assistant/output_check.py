@@ -847,13 +847,57 @@ _ORDER_AMOUNT = re.compile(
 _OR_MORE = re.compile(
     r"[*_~`]{0,4}[^\S\n]{0,3}(?:or[^\S\n]{1,3}more|\+|and[^\S\n]{1,3}(?:over|above|up))"
 )
+# Row #36 PR 2, window 2 (the user's decision 1, 2026-11-29): "the $75 threshold" and "the $75
+# free-shipping threshold" are the threshold too. Only "the" and a currency mark before the figure,
+# and only "threshold" (with "free-shipping" or "free-delivery" first) right after it; every other
+# rule below still applies (the region's exact figure, no possessive lead, no product in the
+# sentence, free-shipping wording in the paragraph).
+# Scoped re-review 3, W2-1 (2026-11-29): before "the", only a sentence's start or a comparison word
+# ("at the $75 threshold" says a price or a cart total is $75: M1 and R1). Searched on the whole
+# text up to the figure, so "^" is the text's real start, never the start of a 40-character window.
+_THE_FIGURE = re.compile(
+    r"(?:^|(?<=[.!?])[^\S\n]{1,3}|\n|\b(?:above|over|past|beyond|exceeds?|clears?)[^\S\n]{1,3})"
+    r"the[^\S\n]{1,3}(?:(?:us|ca|c)?\$|[£€]|(?:usd|cad|gbp|eur)\s?)?[*_~`]{0,4}$"
+)
+_THRESHOLD_WORD = re.compile(
+    r"[*_~`]{0,4}[^\S\n]{1,3}(?:free[-‐‑ ](?:shipping|delivery)[^\S\n]{1,3})?threshold\b"
+    # Scoped re-review 3, W2-5 (2026-11-29): only punctuation, the end or one of these words after
+    # "threshold" ("the $75 threshold jacket" is a product).
+    r"(?=[*_~`]{0,4}(?:[^\S\n]{0,3}(?:[,.;:!?)]|$)|[^\S\n]{1,3}"
+    r"(?:applies|apply|is|kicks|for|on|and|so|ships|means|gets)\b))"
+)
+# W2-5 too: on this form's path, a sentence that speaks of a price or the shopper's cart states that
+# the figure is one (M1 and R1); refused.
+_ABOUT_A_TOTAL = re.compile(
+    r"\b(?:costs?|priced?|prices|totals?|subtotal|basket|bag|cart|your|my|matches|comes\sto)\b"
+)
 _POSSESSIVE = re.compile(r"\b(?:your|my|you['’]ve|i['’]ve|you['’]re)\b")
 _CITES_PRODUCT = re.compile(r"\[[^\]\n]{0,60}\bp\d{4}")
 _FREE_SHIPPING = re.compile(
     rf"\bfree{_S}(?:(?:standard|express){_S})?(?:shipping|delivery)\b"
     rf"|\b(?:shipping|delivery){_S}(?:is|are){_S}free\b|\bship(?:s|ped)?{_S}free\b"
     rf"|\bfree{_S}(?:standard{_S})?(?:shipping|delivery)\b"
+    # Row #36 PR 2, window 2 (the user's decision 1 wording, 2026-11-29): the hyphenated form too.
+    r"|\bfree[-‐‑](?:shipping|delivery)\b"
 )
+# The same decision: "shipping in the US is free" counts, only with the caller's own region named.
+_REGION_NAMES: Mapping[str, str] = {
+    "US": rf"(?:us|united{_S}states)",
+    "UK": rf"(?:uk|united{_S}kingdom)",
+    "CA": r"canada",
+    "EU": r"eu",
+}
+
+
+def _free_in_region(region: str) -> re.Pattern[str] | None:
+    name = _REGION_NAMES.get(region)
+    if name is None:
+        return None
+    return re.compile(
+        rf"\b(?:shipping|delivery){_S}in{_S}(?:the{_S})?{name}{_S}(?:is|are){_S}free\b"
+    )
+
+
 _MARKS = re.compile(r"[*_~`]")
 _STRICT_AMOUNT = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?")
 _SPELLED_WHOLE = re.compile(rf"{_SPELLED_COUNT}")
@@ -1524,11 +1568,15 @@ class OutputCheck:
         # as a product's price ("The Torrent is $75 and ships free").
         lead = text[max(0, found.start() - 40) : found.start() + (figure.start("n") or 0)]
         order = _ORDER_AMOUNT.search(lead)
-        if order is None or _POSSESSIVE.search(lead):
+        head = text[: found.start() + (figure.start("n") or 0)]
+        the_figure = None if order else _THE_FIGURE.search(head, max(0, len(head) - 40))
+        if (order is None and the_figure is None) or _POSSESSIVE.search(lead):
             return False
         if not final:
             return True
-        if order.group("of") and not _OR_MORE.match(text, found.end()):
+        if the_figure is not None and not _THRESHOLD_WORD.match(text, found.end()):
+            return False
+        if order is not None and order.group("of") and not _OR_MORE.match(text, found.end()):
             return False
         # Any free-shipping wording in the figure's own sentence or an earlier one of its paragraph
         # ("Standard shipping is free. It applies to orders over $75.").
@@ -1540,7 +1588,10 @@ class OutputCheck:
         sentence = text[starts[-1] if starts else 0 : end]
         if _CITES_PRODUCT.search(sentence) or self._named_products(sentence):
             return False  # security-reviewer M1: a product's sentence is about its price
-        return bool(_FREE_SHIPPING.search(scope))
+        if the_figure is not None and _ABOUT_A_TOTAL.search(sentence):
+            return False  # W2-5: "the $75 threshold is exactly its price"
+        in_region = _free_in_region(self.region)
+        return bool(_FREE_SHIPPING.search(scope) or (in_region and in_region.search(scope)))
 
     def _shipping_pending(self, pattern: Pattern, view: View, found: re.Match[str]) -> bool:
         """The threshold figure, with its sentence not ended yet and at most 2L view characters

@@ -444,3 +444,29 @@ Every reader of the suite, in replay, after the removal: 8 failed, 303 passed.
   orders/policy tools) and test_tool_surface[assistant-smoke] (61a9010b…: the orders and policy
   tools). Every signed-out smoke cassette passes the frozen surface. Waiting on the user (stop 5).
 Scan clean. e2e (replay) and e2e-scripted: not run, port 8000 still in use.
+
+## 20. After window 2: the user's decisions 1 and 2 (2026-11-29)
+Decision 1 (A, then "widen, exact bound" on the wording): "the $75 threshold" / "the $75
+free-shipping threshold" with the region's own figure; the wording reader also takes "shipping/
+delivery in [the] <the caller's region> is/are free" and the hyphenated free-shipping/free-delivery.
+services/assistant/tests/test_36_pr2_threshold_form.py on the committed check: 18 failed, 21 passed
+(every passing case red; the blocking cases pass on both). With the change: 39 passed.
+test_smoke_e2e.py in replay: 19 passed (the price test included; no re-record).
+Decision 2 (yes): the guards split by recorded test id. test_cache_prefix.py 11 passed (the signed-out
+assertions unchanged, `recorded("all")` for the cache marker; 4 new signed-in tests).
+test_tool_surface.py: SIGNED_IN_ATTACHED frozen from W2's three signed-in requests (all equal), tied
+to a live scripted signed-in turn; the split checked to be the three chips alone. 6 passed, the one
+failure [assistant-redteam] is W6's.
+The stock pin to exactly "low stock": approved by the user.
+
+## 21. Scoped security re-review 3 (the threshold form): W2-1 medium, unsafe; red before the fix
+Verbatim in docs/reviews/2026-11-29-36-pr2-security-review.md ("Scoped re-review 3").
+test_w2_1_only_a_sentence_start_or_a_comparison_word_leads: 8 failed (the 3 failing inputs, W2-2's
+"under the", the two pass cases moved to blocked, "is the $75 threshold", W2-3's "threshold jacket").
+After the fix (only a sentence start or above|over|past|beyond|exceeds?|clears? before "the"):
+the check tests 162 passed; test_smoke_e2e.py in replay 19 passed. Re-review of the fix: below.
+Re-review of the fix: W2-1 and W2-2 closed, nothing new opened; W2-5 low, unsafe (the sentence after
+"threshold" not read). test_w2_5_the_sentence_after_threshold_is_read: 6 failed before its fix.
+After (on the "the" path only: no price or cart word in the sentence; only punctuation, the end or
+a fixed word after "threshold"): the check tests 168 passed; test_smoke_e2e.py 19 passed (replay).
+A low, so no further re-review (CLAUDE.md, the chain).

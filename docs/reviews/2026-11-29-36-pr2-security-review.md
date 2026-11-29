@@ -293,3 +293,51 @@ Second scoped re-review of the R1–R5 fixes for row #36 PR 2. I only read the c
   - Informational, no fix needed: `_variant_ids` reads the prices twice per product. A price change between the two reads can at most return a kept product with an empty list.
 
 None of these fixes touches tool scoping, keys, cassettes, budgets or the Makefile.
+
+---
+
+## Scoped re-review 3 (2026-11-29): the window-2 threshold form only (verbatim)
+
+Scoped security re-review of row #36 PR 2, window-2 threshold change (diff /tmp/claude-502/northwind-36-w2-threshold.diff, base a8ebe64, working tree). I read the code only and ran nothing. The failing inputs below are traced by hand through the regexes in /Users/rapido/Projects/northwind-shop/services/assistant/src/northwind_assistant/output_check.py, so a fail-first test should confirm each one.
+
+**Result: findings, not a pass.** There is one medium, and it is unsafe: it reopens M1 and R1. The rest are informational.
+
+### W2-1. Medium, unsafe (hard rule 2): the new lead lets a product's price or a cart total through when it equals the threshold (M1 and R1 reopened)
+- **Where:** `output_check.py:855-857` (`_THE_FIGURE`) and `:1558-1559`.
+- **What is wrong:** `_THE_FIGURE` only requires "the" plus a currency mark at the end of the 40-character lead. Any word may come before "the", including equality words such as "at", "is", "to" and "brings you to". M1 and R1 closed this hole by requiring a comparison word directly after an order noun. The new form has no such rule, and `_POSSESSIVE` does not catch "it's", "you" or "that". The product check looks only at the figure's own sentence, so a pronoun gets past it.
+- **Failing input 1, a product price.** Region US, P0006 seen this turn, live price $89 (or no price fetched at all): "I found the Corvane Torrent Jacket [P0006]. It's priced right at the $75 threshold, so it ships free." Only the `[$£€]` money pattern matches, with span "$75"; the figure equals 75.00 USD; the lead ends "…it's priced right at the $", so `_ORDER_AMOUNT` is None, `_THE_FIGURE` matches and there is no possessive; `_THRESHOLD_WORD` matches " threshold"; the sentence cites and names no product; "ships free" matches `_FREE_SHIPPING`, so the exemption holds. The stream decides the same way.
+- **Failing input 2, a cart total.** Region US, no live values: "Adding the scarf brings you to the $75 threshold, so shipping is free." and "That brings the basket to the $75 threshold, so standard shipping is free." Both pass. Each says the subtotal is $75, which is never a live value (tools.py F2). User pin 3 and R1 say it must stay blocked.
+- **Smallest fix:** accept the new lead only at the start of a sentence, or after a fixed list of comparison words before "the": `above|over|past|beyond|exceeds?|clears?`; refuse every other word before "the" (fail closed). The recorded sentence still passes. "Orders reach free shipping at the $75 free shipping threshold." would then be blocked: a tightening that enforces M1 and R1; move it to the blocked list. Add both failing inputs as fail-first tests, whole text and stream.
+
+### W2-2. Info (folds into W2-1's fix): the direction of the claim is not checked
+- "Orders under the $75 threshold ship free." passes (region US). The W2-1 allowlist closes this as well. Even after the fix, a comparison about a pronoun or a cart ("Adding the scarf takes you above the $75 threshold") is not checked; it states no false figure.
+
+### W2-3. Info: `threshold\b` accepts a following noun
+- "Free shipping: the $75 threshold jacket." would pass. No catalog product contains "threshold", and a sentence that names or cites a product is still refused, so this is not exploitable today. The W2-1 fix blocks it.
+
+### W2-4. Info: the widened wording is as broad as the existing "shipping is free"
+- "Return shipping in the US is free", "express shipping in the US is free" and "…is free of duties" satisfy `_free_in_region`, as they already satisfy "shipping is free". The figure must still be the region's exact threshold. `_free_in_region` compiles only the caller's own region; "U.S." and "European Union" are not covered (blocked, the safe direction). "free-shipping threshold" supplies its own wording, as the spaced form already did.
+
+### Checked, no finding
+- Line breaks (`[^\S\n]` only), markdown (plain view; marks only in lead and tail), currency marks (region's own currency), stream versus whole text (hold on the lead; final sees "threshold"; a newline blocks both paths), `_FREE_SHIPPING`'s hyphen alternative used only in `_free_shipping_figure`, M1/R1/"of … or more" on the `_ORDER_AMOUNT` path, "Your subtotal of $75 meets the $75 threshold" stays blocked. Other hard rules and decision 0001 items not applicable. No injected instructions.
+
+## Scoped re-review 3, of the W2-1 fix (2026-11-29, verbatim)
+
+Scoped re-review of the W2-1 fix (diff /tmp/claude-502/northwind-36-w2-threshold-r2.diff, base a8ebe64, working tree). I read the code only and ran nothing.
+
+**Result: W2-1 and W2-2 are closed, and the fix opens nothing new.** One low remains, and it is unsafe. It comes from the new form generally (the reading stops at "threshold"), not from this fix.
+
+### W2-5. Low, unsafe (hard rule 2): after "the $75 threshold" the sentence is not read, so the figure can still be said to be a price or a cart total
+- **Where:** `output_check.py:1563`. `_THRESHOLD_WORD` is the only thing read after the figure, and `_POSSESSIVE` looks only at the 40-character lead before it.
+- **Failing inputs (region US, no live values, or a live $89 for P0006):** "The $75 threshold is exactly what the basket comes to, so shipping is free." (states a cart total of $75); "I found the Corvane Torrent Jacket [P0006]. The $75 threshold is exactly its price, so it ships free." (the product is in the previous sentence); "The $75 threshold jacket ships free." (passes at a sentence start; W2-3 was only blocked mid-sentence).
+- **Severity:** low, each phrasing is unnatural. The old `_ORDER_AMOUNT` form has the same gap after the figure in principle. The natural W2-1 phrasings are closed.
+- **Smallest fix:** on the `the_figure` path only, refuse when the figure's sentence matches `\b(?:costs?|priced?|prices|totals?|subtotal|basket|bag|cart|your|my)\b`, or when a word follows "threshold" directly other than a fixed list such as applies|is met|kicks in|for|on. The recorded window-2 sentence holds none of these words. Add the three inputs as fail-first tests, whole text and stream.
+
+### Checked, no finding
+- W2-1 closed ("at", "to", "is", "brings you to", "priced right at", ":" before "the" refused); W2-2 closed ("under", "below" not on the list).
+- Newline start needs "the" right after the newline: "- the", "* the", "# the", "> the" blocked (fail closed). `(?<=[.!?])` admits "1. the $75 threshold" and "vs. the"/"e.g. the": sentence-start readings; a product on the same line is still refused.
+- Lookbehind with pos: `^` without `re.M` matches only at index 0; lookbehind and `\b` see before `pos`.
+- 40-character window: the longest prefix is about 24 characters, so it always fits; distance from the sentence start does not matter.
+- Markdown before "the": money runs on the plain view; "**The $75 threshold**" reads as "the $75 threshold" (benign at a sentence start, blocked after ":"); `~` not dropped, "~~the $75~~" blocked.
+- `$` anchor, stream versus whole text (agree), `_POSSESSIVE` on the lead ("Your basket is over the $75 threshold", "You're past the $75 threshold" blocked), comparisons about a pronoun (informational).
+- Unchanged in this diff: the wording widening, the hyphen alternative, R1 and M1. No injected instructions.

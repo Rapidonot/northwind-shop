@@ -90,6 +90,36 @@ ATTACHED = [
     ),
     *GOLDEN,
 ]
+# Row #36 PR 2 (the user's decision 2, 2026-11-29): a signed-in turn also attaches mcp-orders and
+# mcp-policy (tool_scopes, PRD §7), so the signed-in chips' recordings in assistant-smoke offer
+# these 14. Frozen from window 2's three signed-in requests (all three equal) and tied to a live
+# signed-in turn by `test_the_signed_in_surface_is_frozen`; the 10 shared entries are ATTACHED's.
+SIGNED_IN_ATTACHED = [
+    *(entry for entry in ATTACHED if entry not in GOLDEN),
+    (
+        "mcp__northwind-orders__get_order",
+        "c8a6d01fa15d45d1798cf542b904d3b23b1415b2e343e88399600a7b37409f1d",
+        "951d7b2ec8e513ab1257eca732450a3242bd500474ca59751b64cc40f464368f",
+    ),
+    (
+        "mcp__northwind-orders__list_my_orders",
+        "bc8d398953e826260c51e98a492e256aff60980050f035f11e974ea465d4bdc1",
+        "99334726611ccf58a148b0814696bfa6fe08c1b2d027e946beccf5a74331c9aa",
+    ),
+    (
+        "mcp__northwind-orders__request_return",
+        "654c4efc668bb2d8eb07520ac612cc480980d80d93a900c854ff6126e418659b",
+        "c66d2dfff6a2c5c439c1ef8cba2107fc16e94f09002e66b6e919d8c507ffa096",
+    ),
+    (
+        "mcp__northwind-policy__evaluate_return_eligibility",
+        "816e07496eaf0b3bef87c0fe8c012b185aba06fb78f5e57c3d4ee29def4c0ef4",
+        "d1532b314a801a293a726213c837613300dd837a328791702a12b7d520880629",
+    ),
+    *GOLDEN,
+]
+# The recorded test whose requests are signed in (test_smoke_e2e.py, `SIGNED_IN_CHIPS`).
+SIGNED_IN_TEST = "test_a_suggestion_chip_signed_in_answers_as_it_does_signed_out["
 RECORDED_SUITES = ("assistant-smoke", "assistant-redteam")
 
 
@@ -144,13 +174,64 @@ def test_every_recorded_request_offers_the_frozen_surface(suite: str) -> None:
     cassettes = sorted((REPO / "cassettes" / suite).glob("*.json"))
     assert cassettes, f"no cassettes in {suite}"
     for path in cassettes:
-        raw = json.loads(path.read_text(encoding="utf-8"))["match"]["body"]
+        cassette = json.loads(path.read_text(encoding="utf-8"))
+        raw = cassette["match"]["body"]
         body = json.loads(raw) if isinstance(raw, str) else raw
         if UNDERSTAND_MARKER in json.dumps(body.get("system", "")):
             # Row #11 (approved under stop 5): the query-understanding call offers no tools at all.
             assert "tools" not in body, path.name
             continue
-        assert surface(body["tools"]) == ATTACHED, path.name
+        signed_in = suite == "assistant-smoke" and SIGNED_IN_TEST in cassette["test_id"]
+        assert surface(body["tools"]) == (SIGNED_IN_ATTACHED if signed_in else ATTACHED), path.name
+
+
+@pytest.mark.req("NFR-01")
+def test_the_signed_in_group_is_the_three_chips_alone() -> None:
+    """The split above is by recorded test id: only the signed-in chip test's requests are held to
+    the signed-in surface, and there are exactly its three chips' first requests and no others."""
+    ids = [
+        json.loads(path.read_text(encoding="utf-8"))["test_id"]
+        for path in (REPO / "cassettes" / "assistant-smoke").glob("*.json")
+    ]
+    signed_in = sorted(i.split(SIGNED_IN_TEST, 1)[1] for i in ids if SIGNED_IN_TEST in i)
+    assert signed_in == ["care]", "false_policy]", "product]"]
+
+
+@pytest.mark.req("NFR-01")
+def test_the_signed_in_surface_is_frozen(tmp_path: Path) -> None:
+    """What a live signed-in turn sends today (catalog, orders and policy attached, as the gateway
+    does for a signed-in shopper) equals what the signed-in recordings hold."""
+    from northwind_assistant.catalog_client import CatalogEndpoint
+    from northwind_assistant.orders_client import OrdersEndpoint, PolicyEndpoint
+    from northwind_mcp_catalog import testing as catalog_testing
+    from northwind_mcp_orders import testing as orders_testing
+    from northwind_mcp_policy import testing as policy_testing
+
+    with (
+        ScriptedLLM() as llm,
+        serve_retriever(One(), Caller) as (url, _),
+        catalog_testing.running(catalog_testing.server(key=KEY)) as catalog_url,
+        orders_testing.running(orders_testing.server(key=KEY)) as orders_url,
+        policy_testing.running(policy_testing.server(key=KEY)) as policy_url,
+    ):
+        llm.reply_stream("ok")
+        runtime = agent_runtime(base_url=llm.url, root=tmp_path)
+        caller = Caller(region="US", session="0" * 31 + "c", shopper_id="S0188")
+
+        async def go() -> None:
+            async for _ in stream_answer(
+                "hi",
+                caller,
+                RagEndpoint(url, KEY),
+                runtime,
+                CatalogEndpoint(catalog_url, KEY),
+                orders=OrdersEndpoint(orders_url, KEY),
+                policy=PolicyEndpoint(policy_url, KEY),
+            ):
+                pass
+
+        asyncio.run(go())
+    assert surface(llm.requests[0]["body"]["tools"]) == SIGNED_IN_ATTACHED
 
 
 @pytest.mark.req("RAG-09")
