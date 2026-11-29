@@ -70,12 +70,16 @@ LIST_REVIEWS = "list_reviews"
 PORTAL_ONLY_TOOLS = frozenset({BROWSE_PRODUCTS, GET_PRICES, LIST_REVIEWS})
 PORTAL_CATALOG_TOOLS = frozenset({GET_CART, "get_product", *PORTAL_ONLY_TOOLS})
 
-# Row #27 (CHK-06). One read of the signed-in shopper's own order; no list.
+# Row #27 (CHK-06). One read of the signed-in shopper's own order.
 GET_ORDER = "get_order"
 # PR 2 (CHK-07, decision 0024): the shopper's own return request. Outside PRD §7's list, by the
 # user's decision (D6): non-monetary, and no label, refund or case.
 REQUEST_RETURN = "request_return"
-ORDER_TOOLS = frozenset({GET_ORDER, REQUEST_RETURN})
+# Row #36 PR 2, item 12 (the user's stop 5 yes, plan 2026-11-28): the signed-in shopper's own newest
+# orders, read-only and with no arguments, for the assistant only, so "my latest order" needs no
+# number. The portal keeps `list_orders`, which no model is given.
+LIST_MY_ORDERS = "list_my_orders"
+ORDER_TOOLS = frozenset({GET_ORDER, REQUEST_RETURN, LIST_MY_ORDERS})
 # SA-01 PR 2 (the user's stop 5 yes, 2026-11-27): the portal's order history, the signed-in
 # shopper's own orders in their region, read-only, never offered to a model. The assistant keeps
 # `get_order`, one order by number, and no list.

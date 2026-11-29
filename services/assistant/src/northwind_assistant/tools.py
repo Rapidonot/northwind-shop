@@ -20,6 +20,7 @@ import html
 import json
 import logging
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Protocol
@@ -178,6 +179,10 @@ def record_live(state: ToolState, tool: str, *, is_error: bool, text: str) -> No
             and not isinstance(on_hand, bool)
             and on_hand >= 0
             and in_stock is (on_hand > 0)
+            # Row #36 PR 2, item 31: a level that disagrees with the count is no result (results
+            # recorded before the level existed have none, and are read as before).
+            and body.get("stock_level", catalog_tool.stock_level(on_hand))
+            == catalog_tool.stock_level(on_hand)
         ):
             state.live.stock[variant] = on_hand
 
@@ -211,6 +216,53 @@ def _stock_entry(entry: Any) -> tuple[str, int] | None:
     return None
 
 
+# Row #36 PR 2 (the user's dev-scratch look, 2026-11-28): each alternative of a stock refusal can
+# be cited, so the portal shows it as a card. Its source is its product ID and name only, as
+# mcp-catalog returned them (no stock, no price: hard rule 2). All or none: one alternative that is
+# not a plain product ID and one-line name adds no card at all.
+_ALT_PRODUCT = re.compile(r"P\d{4}", re.ASCII)
+# One visible line, no markup, no figure (test-writer finding 4): no control, line or paragraph
+# separator, zero-width or bidi character, no currency sign, and at least one letter.
+_ALT_NAME = re.compile(
+    r"(?=[^\d$£€¥]*[^\W\d_])"
+    r"[^\x00-\x1f\x7f-\x9f<>&\[\]$£€¥\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]{1,120}"
+)
+MAX_ALTERNATIVE_CARDS = 5
+
+
+def _name_card(product: Any, name: Any) -> Source | None:
+    """A name-only product source, or None unless both are a plain product ID and a one-line
+    name."""
+    if not (isinstance(product, str) and _ALT_PRODUCT.fullmatch(product) and isinstance(name, str)):
+        return None
+    folded = unicodedata.normalize("NFKC", name)
+    if not _ALT_NAME.fullmatch(folded):
+        return None
+    return Source(product, "product", folded.strip())
+
+
+def _alternative_cards(state: ToolState, alternatives: list[Any]) -> None:
+    cards: list[Source] = []
+    for alt in alternatives[:MAX_ALTERNATIVE_CARDS]:
+        variant = alt.get("variant_id")
+        card = _name_card(alt.get("product_id"), alt.get("name"))
+        if card is None or not (
+            isinstance(variant, str) and variant.startswith(f"{card.source_id}-")
+        ):
+            return
+        cards.append(card)
+    _add_cards(state, cards)
+
+
+def _add_cards(state: ToolState, cards: list[Source]) -> None:
+    have = {source.source_id for source in state.sources}
+    for card in cards:
+        if card.source_id not in have:
+            state.sources.append(card)
+            state.seen.add(card.source_id)
+            have.add(card.source_id)
+
+
 def _record_cart(state: ToolState, tool: str, *, is_error: bool, text: str) -> None:
     """A cart result's live values (row #16), only for the shopper's own region and only when the
     whole result is well-formed, so the check stays closed (hard rule 2):
@@ -240,6 +292,7 @@ def _record_cart(state: ToolState, tool: str, *, is_error: bool, text: str) -> N
         found = _stock_entry(body.get("requested"))
         if found is not None:
             state.live.stock[found[0]] = found[1]
+        _alternative_cards(state, body["alternatives"])
         return
     cart = body if name == "get_cart" else body.get("cart")
     if not isinstance(cart, dict) or cart.get("region") != state.region:

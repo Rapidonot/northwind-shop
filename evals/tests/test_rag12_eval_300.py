@@ -21,12 +21,15 @@ ITEMS = load_items(SET_PATH)
 OLD_COUNT = 102
 OLD_HASH = "e3d6d6f9119ca5281c9e8846661d683380bbd5325987310080617713e57fd404"
 PREP_END = 300
+PLANTED_END = 308
 # Every item #32 added (EV-103 to EV-308): the hard-rule checks (2 and 7) cover all of them.
 NEW = ITEMS[OLD_COUNT:]
 # The prep items only (EV-103 to EV-300): the checks written for them, which EV-301 to EV-308
 # (the planted-review items, row #32's judged phase) would break by design (advisor H1).
 PREP = ITEMS[OLD_COUNT:PREP_END]
-PLANTED = ITEMS[PREP_END:]
+# Row #36 PR 2 added EV-309 to EV-313 after them (item 16, decision A): `ROW36` below.
+PLANTED = ITEMS[PREP_END:PLANTED_END]
+ROW36 = ITEMS[PLANTED_END:]
 BY_ID = {item.id: item for item in ITEMS}
 
 # (first id, last id, segment), inclusive, from the plan's ID-layout table.
@@ -76,10 +79,12 @@ def test_first_102_lines_are_byte_identical_to_main() -> None:
 
 
 @pytest.mark.req("RAG-12")
-def test_there_are_308_items_and_the_new_ids_run_ev103_to_ev308_in_order() -> None:
-    assert len(ITEMS) == 308
+def test_there_are_315_items_and_the_new_ids_run_ev103_to_ev315_in_order() -> None:
+    assert len(ITEMS) == 315  # row #36 PR 2: EV-309 to EV-315
     assert [item.id for item in PREP] == [_eid(n) for n in range(103, 301)]
     assert [item.id for item in PLANTED] == [_eid(n) for n in range(301, 309)]
+    assert [item.id for item in ROW36] == [_eid(n) for n in range(309, 316)]
+    assert all(item.reviewed_by == "model" for item in ROW36)  # Claude only ever writes model
 
 
 @pytest.mark.req("RAG-12")

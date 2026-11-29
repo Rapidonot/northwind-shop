@@ -68,7 +68,9 @@ describe("[SA-02] Chat edges", () => {
     ]);
   });
 
-  it("clears the last answer, sources and notice when a new question is sent", async () => {
+  // Row #36 PR 2, item 11 (by design, plan): the new question's turn starts clean, and the last one
+  // now stays on screen as an earlier turn (before: it was replaced).
+  it("starts the new question's turn clean, keeping the last one as an earlier turn", async () => {
     mockFetch(
       streamOf(
         frame("token", { text: "First answer" }),
@@ -83,8 +85,9 @@ describe("[SA-02] Chat edges", () => {
     ask("two");
     await waitFor(() => expect(screen.getByTestId("answer")).toHaveTextContent("Second answer"));
     expect(screen.getByTestId("answer")).not.toHaveTextContent("First answer");
-    expect(screen.queryByText("FAQ-001")).not.toBeInTheDocument();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument(); // the earlier notice is no alert now
+    expect(screen.getByTestId("earlier-answer")).toHaveTextContent("First answer");
+    expect(screen.getByText("FAQ-001")).toBeInTheDocument(); // in the earlier turn's sources
   });
 
   it("renders streamed text and source IDs as plain text, never as markup", async () => {

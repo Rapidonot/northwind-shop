@@ -356,6 +356,8 @@ READ_ONLY_ORDER_TOOL = ("shopper-assistant", "northwind-orders", "get_order")
 READ_ONLY_ORDER_TOOLS = {
     READ_ONLY_ORDER_TOOL,
     ("shopper-portal", "northwind-orders", "list_orders"),
+    # Row #36 PR 2, item 12 (stop 5, plan): read-only, the assistant's own newest orders.
+    ("shopper-assistant", "northwind-orders", "list_my_orders"),
 }
 
 
@@ -374,8 +376,11 @@ def test_the_one_order_read_is_read_only_and_the_orders_server_has_one_request_m
     # Row #27 PR 2 (CHK-07, decision 0024): plus the shopper's own return request, exactly. It
     # places no order. SA-01 PR 2 (the user's stop 5 yes, 2026-11-27): plus the portal's read-only
     # `list_orders`; the assistant's set stays exactly `get_order` and `request_return`.
-    assert set(ORDERS_TOOLS) == {"get_order", "request_return", "list_orders"}
-    assert set(tool_scopes.ORDER_TOOLS) == {"get_order", "request_return"}
+    # Row #36 PR 2, item 12 (stop 5, plan): plus the assistant's read-only `list_my_orders`.
+    assert set(ORDERS_TOOLS) == {"get_order", "request_return", "list_orders", "list_my_orders"}
+    assert set(tool_scopes.ORDER_TOOLS) == {"get_order", "request_return", "list_my_orders"}
+    mine = ORDERS_TOOLS["list_my_orders"].tool.annotations
+    assert mine is not None and mine.read_only_hint is True
     listed = ORDERS_TOOLS["list_orders"].tool.annotations
     assert listed is not None and listed.read_only_hint is True
     made = ORDERS_TOOLS["request_return"].tool.annotations

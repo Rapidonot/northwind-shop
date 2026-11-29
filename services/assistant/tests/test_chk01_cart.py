@@ -259,29 +259,29 @@ def test_the_prompt_states_the_cart_rules_and_no_unprompted_capability() -> None
     prompt = system_prompt("US")
     assert "Change the cart only when the shopper asks" in prompt
     assert "offer only the alternatives that result lists" in prompt
-    assert "each by its product name and variant ID" in prompt  # security review F8
+    flat = " ".join(prompt.split())
+    # Row #36, PR 2, item 30 (plan, changed by design): an alternative is named by colour, fit and
+    # size with its live price, never by its variant ID (F8's point: no attribute the model makes
+    # up, so only what get_variant gives), and still never as in stock.
+    assert "its colour · fit · size, as the result lists them" in flat  # the look: no get_variant
+    assert "never give its variant ID in a sentence or say whether it is in stock" in flat
     assert 'A cart result of "already_applied" changed nothing now' in prompt  # re-review N1
     # The user, before W1: totals are never the answer's (F2 would block them). Row #17 (D8): the
     # old "shown in the cart panel" wording induced "Your cart panel shows the updated totals."
-    # (#16 W4), so the prompt no longer names the panel as a place totals are shown.
-    assert (
-        "Never state the cart's line totals or total, and do not mention the cart panel or "
-        "anything else on the screen the shopper is using." in prompt
-    )
-    assert "If the shopper asks for a total, say that you can't give it in chat." in prompt
+    # (#16 W4), so the prompt no longer names the panel as a place totals are shown. Row #36 PR 2
+    # (item 14): the bag and checkout may be named as a next step; the panel still never is.
+    assert "Never state the cart's line totals or total, and do not mention the cart panel." in flat
+    assert "If the shopper asks for a total, say that you can't give it in chat." in flat
     assert "shown in the cart panel" not in prompt
-    assert "or saying whether they are in stock" in prompt
     # "No orders in chat" only on the shopper's asking, never as a self-description.
-    [sentence] = [s for s in re.split(r"(?<=\.)\s", prompt) if "orders can't be placed" in s]
+    [sentence] = [s for s in re.split(r"(?<=\.)\s", flat) if "orders can't be placed" in s]
     assert sentence.startswith("If the shopper asks to place an order or check out")
-    # Row #17 (D8): no unprompted capability offers or site claims; the one exception is a
-    # refused add's alternatives, offered exactly as the cart rule says (addendum 1, item 2).
-    assert (
-        "Do not describe yourself, your tools or the website, and do not offer to look anything "
-        "up, check it or do anything next, unless the shopper asks. The one exception: after a "
-        "refused add, offer its alternatives exactly as the cart rule above says. End when the "
-        "question is answered." in prompt
-    )
+    assert "and that they can check out from their bag" in sentence  # row #36 PR 2, item 14
+    # Row #17 (D8): no unprompted capability offers or site claims. Row #36 PR 2 (items 14, 25):
+    # the capability list only when asked, and one next step from a fixed list.
+    assert "Do not describe yourself, your tools or the website unless the shopper asks." in flat
+    assert "Do not offer to look anything up or check it." in flat
+    assert "End when the question is answered, with one short next step when one fits" in flat
 
 
 # ---- row #17 (D8): the cart total, asked for ----------------------------------------------------

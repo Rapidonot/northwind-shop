@@ -203,6 +203,7 @@ def test_the_statuses_split_into_confirmed_and_not() -> None:
     }
     assert order_tool.ALLOWED_TOOLS == (  # PR 2 (CHK-07) adds request_return, exactly
         "mcp__northwind-orders__get_order",
+        "mcp__northwind-orders__list_my_orders",  # row #36 PR 2, item 12
         "mcp__northwind-orders__request_return",
     )
 

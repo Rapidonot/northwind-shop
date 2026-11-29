@@ -87,7 +87,11 @@ def test_a_cited_id_that_looks_like_a_path_gets_a_card_only_if_it_has_source_tex
 def test_the_prompt_keeps_the_cart_rules_after_the_d8_change() -> None:
     prompt = system_prompt("US")
     assert "offer only the alternatives that result lists" in prompt
-    assert "each by its product name and variant ID" in prompt
-    assert "without describing them further or saying whether they are in stock" in prompt
+    # Row #36 PR 2, item 30 (plan, changed by design): by colour, fit and size with a live price,
+    # never the variant ID, and still never whether they are in stock.
+    assert "name each by its product name and its colour · fit · size" in " ".join(prompt.split())
+    flat = " ".join(prompt.split())
+    assert "never give its variant ID in a sentence or say whether it is in stock" in flat
+    assert "cite each alternative's product, like [P0001], so it shows as a card" in flat
     assert "If the shopper asks to place an order or check out" in prompt
     assert "Never state the cart's line totals or total" in prompt

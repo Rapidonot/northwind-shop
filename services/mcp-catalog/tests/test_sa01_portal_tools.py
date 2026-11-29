@@ -35,9 +35,12 @@ from northwind_mcp_catalog.tools import TOOLS
 pytestmark = pytest.mark.req("SA-01")
 
 # The assistant's catalog `tools/list` at 361d396 (origin/main when SA-01 started), as a digest of
-# each tool's name, description, input schema and annotations, sorted by name.
+# each tool's name, description, input schema and annotations, sorted by name. Row #36 PR 2, item 31
+# (stop 5, plan 2026-11-28) changed `check_stock`'s description on purpose: re-pinned for that alone
+# (the old digest was cb426006…), and once more for `search_products`' attribute filters (the RAG
+# sweep, stop 5 yes); SA-01's portal tools still add nothing to this listing.
 ASSISTANT_CATALOG_LISTING_AT_BASE = (
-    "cb4260066347fae0e2b996f1566629de431b4cdfe5386ed634d8d89c59088a2a"
+    "dc53e1b2d059b4689753a898805101ac0bf66893c5de53f769fe90eca6720416"
 )
 ASSISTANT_ALLOWED_AT_BASE = (
     "mcp__northwind-catalog__add_to_cart",
@@ -50,6 +53,7 @@ ASSISTANT_ALLOWED_AT_BASE = (
     "mcp__northwind-catalog__search_products",
     "mcp__northwind-catalog__set_cart_quantity",
     "mcp__northwind-orders__get_order",
+    "mcp__northwind-orders__list_my_orders",  # row #36 PR 2, item 12 (stop 5, plan)
     "mcp__northwind-orders__request_return",
     "mcp__northwind-policy__evaluate_return_eligibility",
 )

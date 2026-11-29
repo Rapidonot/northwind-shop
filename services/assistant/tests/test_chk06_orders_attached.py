@@ -58,12 +58,13 @@ GET_ORDER = order_tool.GET_ORDER_TOOL
 # sha256 of `system_prompt(region)`. Row #27 pinned origin/main f84f97d's here (D3's byte-identity:
 # row #27 changed no anonymous prompt). Row #30 (SA-04 and D8's remainder) changes the prompt for
 # every shopper, anonymous and signed in, so these are re-pinned on purpose at its merge of row #27.
-# Re-pinned once more for row #30's one prompt fix round (the user's option (b), 2026-11-25).
+# Re-pinned once more for row #30's one prompt fix round (the user's option (b), 2026-11-25), and
+# for row #36 PR 2's one batched prompt change (plan 2026-11-28; re-pinned at its freeze).
 MAIN_PROMPTS = {
-    "US": "fbb0200f5c09a66097ac39baa7b5c804d0b878cb92d9effa662bfb29f6786b18",
-    "CA": "57b5d8c701eb3b4442ef131a5f2c83f5ac01ef70c165cd06135e43ffb5f1d462",
-    "UK": "87f2bacc269530dc73e6f194e82122b00f5b4de12104151a04ceb435e3706a2f",
-    "EU": "d1c797ce5de97265e5bd6eaadf192c5aab32830a177dfeab4deaf7ac754e3148",
+    "US": "2da411229024d74bd94637c928e2f4090b97831295d241aecf92de2afc96fea2",
+    "CA": "31a37085c2ff8511bcc4f8bd262412c09f768b011a0846dc65dee9d67f9d5bf9",
+    "UK": "9c5986223a7a23564d1aa80e92c5614931622dbcec5d4fc2da4151614735308c",
+    "EU": "16fa82d95b3630254d4d6ee190aa7073b901b8cbb2de8fa58128b0a9be652083",
 }
 
 
@@ -206,12 +207,15 @@ def test_a_signed_in_turn_offers_get_order_and_the_order_section(
             ALLOWED_TOOL,
             *catalog_tool.ALLOWED_TOOLS,
             GET_ORDER,
+            "mcp__northwind-orders__list_my_orders",  # row #36 PR 2, item 12
             "mcp__northwind-orders__request_return",
             "mcp__northwind-policy__evaluate_return_eligibility",
         }
     )
     system = _system(request)
-    assert ORDERS_RULES in system and system.endswith("The shopper is in the US region.")
+    assert ORDERS_RULES in system and system.endswith(  # row #36 PR 2, item 26
+        "The shopper is in the US region. Standard shipping there is free on orders above $75."
+    )
     assert "S0188" not in json.dumps(request["body"])  # the shopper ID never reaches the model
 
 
@@ -237,6 +241,7 @@ def test_each_server_gets_its_own_token_and_only_orders_and_policy_name_the_shop
         ALLOWED_TOOL,
         *catalog_tool.ALLOWED_TOOLS,
         GET_ORDER,
+        "mcp__northwind-orders__list_my_orders",  # row #36 PR 2, item 12
         "mcp__northwind-orders__request_return",
         "mcp__northwind-policy__evaluate_return_eligibility",
     ]

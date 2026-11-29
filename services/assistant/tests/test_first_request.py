@@ -411,9 +411,11 @@ def test_text_streamed_before_the_cap_is_reset_before_the_fixed_reply(tmp_path: 
         for n in range(8):
             script(llm, [text("Let me check. "), tool_use(f"q{n}", n)], "tool_use")
         events = run("hi", Recording_of_counting(), llm, tmp_path)
-    assert Reset() in events
-    after = events[events.index(Reset()) + 1 :]
-    assert after == [TextDelta(INSUFFICIENT_EVIDENCE), Citations(())]
+    # Row #36 PR 2 (the re-look, 2026-11-28; changed by design): a step that ends in a tool call
+    # is held and never sent,
+    # so "Let me check." is not even sent, and nothing needs resetting.
+    assert not any(isinstance(e, TextDelta) and "Let me check" in e.text for e in events)
+    assert events[-2:] == [TextDelta(INSUFFICIENT_EVIDENCE), Citations(())]
     assert not any(isinstance(e, TurnError) for e in events)
 
 

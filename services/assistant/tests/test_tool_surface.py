@@ -50,7 +50,7 @@ ATTACHED = [
     ),
     (
         "mcp__northwind-catalog__check_stock",
-        "3ca59182b19f7184392e7fd2cff24101e07c61d68ce31739fc3d2e5cf95de671",
+        "61dd32e4d5d6db39c96f9beab69959efadcb1e6c6580c1e8586591492bc3a4f6",  # row #36 PR 2, item 31
         "4ed0912153ead4e8018c78cd2e31495c25f1774aae0e754ee54b883691bc3d58",
     ),
     (
@@ -79,9 +79,9 @@ ATTACHED = [
         "2a0b6bf5fece06fcd1be53ee63ac0451a9b72089102cde92b2894a9978b0bea3",
     ),
     (
-        "mcp__northwind-catalog__search_products",
-        "11adb9122eefcc30023f1763c9ec5e52686aa3fdd1ae52d683274a1823e8746b",
-        "c24ea675aba27bae5482a38385e8ca12fb2381fe4aadd6f5ad4a01bbe8018788",
+        "mcp__northwind-catalog__search_products",  # row #36 PR 2: the attribute filters
+        "c24e7447377f5b9963e3aa49cd71dea9201f3870195ecfa45dfc9dfac0d2da04",
+        "839d821bcd2edb6b35b361543c4ee260584b47f37f91d953d1a49089920f03b4",
     ),
     (
         "mcp__northwind-catalog__set_cart_quantity",

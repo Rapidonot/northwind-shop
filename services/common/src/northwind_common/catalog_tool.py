@@ -24,7 +24,7 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
-from typing import Any
+from typing import Any, Literal
 
 from northwind_common.errors import ENVELOPE_KEYS
 from northwind_common.mcp_token import CATALOG_SERVER
@@ -41,6 +41,22 @@ CART_TOOL_NAMES = frozenset(f"mcp__{SERVER_NAME}__{name}" for name in CART_TOOLS
 REFUSAL_CODES = frozenset({"out_of_stock", "insufficient_stock"})
 # How a reader joins a result's text blocks before `labelled_result`: one block is unchanged.
 BLOCK_SEPARATOR = "\n"
+
+# Row #36 PR 2, item 31 (the user's decision, plan 2026-11-28): the stock level `check_stock`
+# reports beside the count, from this code constant, never a model judgment, so the output check can
+# verify "Low stock" with the same function. 1 to LOW_STOCK_AT units on hand is low; the user may
+# change it (it changes the tool's results, so recorded turns that read a level go stale).
+LOW_STOCK_AT = 5
+StockLevel = Literal["in_stock", "low_stock", "out_of_stock"]
+
+
+def stock_level(on_hand: int) -> StockLevel:
+    if on_hand < 0:
+        raise ValueError("no stock level for a negative count")
+    if on_hand == 0:
+        return "out_of_stock"
+    return "low_stock" if on_hand <= LOW_STOCK_AT else "in_stock"
+
 
 _LABELLED = re.compile(
     rf'\A<{TAG} tool="(?P<tool>[a-z_]{{1,32}})">\n(?P<body>[^<>&]*)\n</{TAG}>\Z', re.ASCII

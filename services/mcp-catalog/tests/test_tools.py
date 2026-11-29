@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from northwind_common import catalog_tool
 from northwind_common.errors import ENVELOPE_KEYS
 from northwind_mcp_catalog.live import FixtureCatalog, Price, Product, Variant
 from northwind_mcp_catalog.server import CatalogServer
@@ -216,7 +217,12 @@ def test_search_products_finds_a_public_product_by_name(url: str) -> None:
         "category": "apparel",
         "department": "Jackets",
         "subcategory": body["products"][0]["subcategory"],
+        # Row #36 PR 2 (the re-look, 2026-11-28; stop 5 yes): the match's visible variant IDs.
+        "variant_ids": body["products"][0]["variant_ids"],
     }
+    assert body["products"][0]["variant_ids"] and all(
+        v.startswith("P0001-") for v in body["products"][0]["variant_ids"]
+    )
     assert (body["returned"], body["more"]) == (1, False)
 
 
@@ -240,7 +246,9 @@ def test_search_products_carries_no_price_or_stock(url: str) -> None:
             "category",
             "department",
             "subcategory",
+            "variant_ids",  # row #36 PR 2: IDs only, never a price or a count
         }
+        assert all(isinstance(v, str) for v in product["variant_ids"])
 
 
 def test_get_product_returns_the_record_and_its_variant_ids(url: str) -> None:
@@ -294,6 +302,7 @@ def test_check_stock_reads_the_token_region(url: str, region: str) -> None:
         "region": region,
         "on_hand": on_hand,
         "in_stock": on_hand > 0,
+        "stock_level": catalog_tool.stock_level(on_hand),  # row #36 PR 2, item 31 (stop 5, plan)
     }
 
 

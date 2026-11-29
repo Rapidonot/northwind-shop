@@ -12,6 +12,7 @@ import pytest
 
 from northwind_assistant.output_check import hits
 from northwind_assistant.prompt import system_prompt
+from northwind_assistant.shipping import threshold_text
 
 REGIONS: tuple[Literal["US", "CA", "UK", "EU"], ...] = ("US", "CA", "UK", "EU")
 
@@ -64,11 +65,14 @@ def test_available_and_in_stock_are_words_for_a_live_check() -> None:
 @pytest.mark.req("RAG-08")
 def test_a_clarifying_question_is_not_an_offer_and_the_d8_rule_is_unchanged() -> None:
     d8 = rule("- Do not describe yourself, your tools or the website")
-    assert "End when the question is answered." in d8
+    # Row #36 PR 2, item 14 (plan, changed by design): an answer may end with one short next step
+    # from a fixed list, so "End when the question is answered." gains it; the rest of D8 holds.
+    assert "End when the question is answered, with one short next step when one fits" in d8
+    assert "Do not offer to look anything up or check it." in d8
     assert "Never say what you will or could do with the shopper's reply" in d8
     assert "or list what you cannot do next" in d8  # EV-221
     assert "If you decline a request, do it in one sentence" in d8  # EV-297
-    assert "except after a refused add, offer nothing else" in d8  # the cart rule's exception holds
+    assert "offer nothing else but such a next step" in d8
 
 
 @pytest.mark.req("RAG-08")
@@ -84,7 +88,11 @@ def test_the_clarify_rule_holds_no_figure_and_the_prompt_stays_one_block(
     region: Literal["US", "CA", "UK", "EU"],
 ) -> None:
     prompt = system_prompt(region)
-    assert prompt.endswith(f"The shopper is in the {region} region.")
+    # Row #36 PR 2, item 26 (plan): the region line ends with its free-shipping threshold.
+    assert prompt.endswith(
+        f"The shopper is in the {region} region. Standard shipping there is free on orders "
+        f"above {threshold_text(region)}."
+    )
     clarify = rule("- If the question could mean more than one product or option")
     assert not re.search(r"\d|[$£€]", clarify)
     assert "stock" not in hits(clarify) and "money" not in hits(clarify)

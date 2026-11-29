@@ -104,23 +104,29 @@ async function refusal(response: Response): Promise<ChatEvent> {
   }
 }
 
+/** POST /api/chat. Row #36 PR 2, item 11 (SA-05 partial): `fresh` asks the gateway to drop the
+ * exchanges it remembers for this session before the turn; it is sent only as a literal `true`, so
+ * any other message's body stays `{"message": …}` exactly. Resolves to whether the gateway took the
+ * request (a streamed answer began): a refused or failed request never reached the conversation,
+ * so the chat does not count it as a turn the gateway remembers. */
 export async function sendMessage(
   message: string,
   onEvent: (event: ChatEvent) => void,
-): Promise<void> {
+  options: { fresh?: boolean } = {},
+): Promise<boolean> {
   // SA-01: a message sent before the page's first session response waits for it (session.ts).
   const response = await sessionFetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify(options.fresh === true ? { message, fresh: true } : { message }),
   });
   if (response.status === 422) {
     onEvent(await refusal(response));
-    return;
+    return false;
   }
   if (!response.ok || !response.body) {
     onEvent({ type: "error", code: "internal" });
-    return;
+    return false;
   }
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
@@ -129,7 +135,7 @@ export async function sendMessage(
     const { done, value } = await reader.read();
     if (done) {
       if (!ended) onEvent({ type: "error", code: "internal" });
-      return;
+      return true;
     }
     const { events, rest } = parseFrames(buffer + value);
     buffer = rest;

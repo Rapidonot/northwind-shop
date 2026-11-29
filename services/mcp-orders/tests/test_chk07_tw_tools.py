@@ -407,7 +407,11 @@ def test_the_assistant_is_offered_exactly_the_read_and_the_request(
         async with testing.connect(live[1], testing.token()[0]) as client:
             return sorted(tool.name for tool in (await client.list_tools()).tools)
 
-    assert asyncio.run(names()) == ["get_order", "request_return"]
+    assert asyncio.run(names()) == [
+        "get_order",
+        "list_my_orders",
+        "request_return",
+    ]  # row #36 PR 2, item 12
 
 
 def test_a_tool_that_does_not_exist_is_the_same_refusal_as_one_not_allowed(

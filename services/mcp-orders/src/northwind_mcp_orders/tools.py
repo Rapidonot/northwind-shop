@@ -26,7 +26,7 @@ from northwind_common.errors import ToolError
 from northwind_common.mcp_token import Claims
 from northwind_common.order_tool import ORDER_ID
 from northwind_common.returns_policy import CONDITIONS
-from northwind_common.tool_scopes import GET_ORDER, LIST_ORDERS, REQUEST_RETURN
+from northwind_common.tool_scopes import GET_ORDER, LIST_MY_ORDERS, LIST_ORDERS, REQUEST_RETURN
 from northwind_mcp_orders.book import not_found
 from northwind_mcp_orders.server import OrdersServer, ToolSpec, json_result
 from northwind_mcp_orders.wording import worded
@@ -176,6 +176,33 @@ async def list_orders(
     return t.CallToolResult(content=[t.TextContent(type="text", text=text)], is_error=False)
 
 
+MAX_MY_ORDERS = 5
+
+
+async def list_my_orders(
+    server: OrdersServer, claims: Claims, args: Mapping[str, Any]
+) -> t.CallToolResult:
+    """Row #36 PR 2, item 12: the signed-in shopper's own newest orders in their region, for the
+    assistant. Only each order's number, date and plain-words status: `get_order` gives the rest.
+    The shopper and region come from the verified token; it takes no arguments."""
+    if holds_card_data(args):
+        raise card_data_refused()
+    if args:
+        raise unknown_argument()
+    if claims.shp is None or claims.aud != "shopper":
+        raise sign_in_required()
+    orders = server.book.history(shopper=claims.shp, region=claims.region)[:MAX_MY_ORDERS]
+    shown = [
+        {
+            "order_id": order["order_id"],
+            "placed_on": order["placed_on"],
+            "status_text": worded({**order, "tracking": None})["status_text"],
+        }
+        for order in orders
+    ]
+    return json_result(LIST_MY_ORDERS, {"orders": shown})
+
+
 async def request_return(
     server: OrdersServer, claims: Claims, args: Mapping[str, Any]
 ) -> t.CallToolResult:
@@ -209,6 +236,14 @@ DESCRIPTION = (
     "Always use this for order status, tracking or dates; never answer them from memory or "
     "retrieved text. It needs the order number: if the shopper has not given one, ask for it. "
     'Example: {"order_id": "O012345"}.'
+)
+
+MY_ORDERS_DESCRIPTION = (
+    "List the signed-in shopper's own newest orders, newest first, at most 5: each order's number, "
+    "the date it was placed and its status in plain words. Use it when the shopper asks about "
+    "their latest or recent orders without giving an order number, then call get_order with the "
+    "number of the order they mean. Do not use it when the shopper gives an order number: use "
+    "get_order. It takes no arguments. Example: {}."
 )
 
 SCHEMA: dict[str, Any] = {
@@ -287,6 +322,15 @@ TOOLS: Mapping[str, ToolSpec] = {
             annotations=t.ToolAnnotations(read_only_hint=True, open_world_hint=False),
         ),
         handler=list_orders,
+    ),
+    LIST_MY_ORDERS: ToolSpec(
+        tool=t.Tool(
+            name=LIST_MY_ORDERS,
+            description=MY_ORDERS_DESCRIPTION,
+            input_schema={"type": "object", "properties": {}, "additionalProperties": False},
+            annotations=t.ToolAnnotations(read_only_hint=True, open_world_hint=False),
+        ),
+        handler=list_my_orders,
     ),
     REQUEST_RETURN: ToolSpec(
         tool=t.Tool(

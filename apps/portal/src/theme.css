@@ -887,6 +887,13 @@ p {
   padding: 16px 20px;
 }
 
+/* Row #36 PR 2, item 11: each turn on screen is its own block, laid out as the messages were. */
+.chat-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .chat-asked {
   align-self: flex-end;
   max-width: 85%;
@@ -907,7 +914,8 @@ p {
   display: none;
 }
 
-.chat-answer [data-testid="answer"] {
+.chat-answer [data-testid="answer"],
+.chat-answer [data-testid="earlier-answer"] {
   margin: 0;
 }
 

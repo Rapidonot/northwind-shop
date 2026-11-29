@@ -1,0 +1,295 @@
+# Row #36 PR 2: security-reviewer (verbatim)
+
+Diff: `/tmp/claude-502/northwind-review-36pr2-security.diff` (base `1e9b409`, the uncommitted working tree, 80 files; the
+user's own Claude settings change and new hook left out). The first run stopped on an API error (ENOTFOUND) and was
+resumed; the diff was refreshed between the two with records only (PROGRESS.md, the fail-first log).
+
+---
+
+Security review of row #36 PR 2 (SA-01 follow-ups and SA-05 partial). I only read files and did not run anything. Source: /tmp/claude-502/northwind-review-36pr2-security.diff (base 1e9b409, the uncommitted working tree). I read the changed source files in full where the diff lacked context.
+
+Every finding below comes from reading the code. I did not run any of the failing inputs, so the matcher traces are my reading of the regexes; a fail-first test would confirm each one.
+
+There are no critical or high findings. There are 2 medium and 5 low. Four of them are unsafe; two of those are mediums.
+
+## Findings
+
+### M1. Medium, unsafe (hard rule 2): the free-shipping exemption lets a product's price through when it equals the threshold
+- **Where:** `services/assistant/src/northwind_assistant/output_check.py:823` (`_ORDER_AMOUNT`), `:1486` (`lead`) and `_free_shipping_figure`.
+- **What is wrong:** the approval was "an order amount only". In practice the order word only has to appear somewhere in the 28 characters before the figure, with no digit or sentence end between them. A copula or a product name can sit between the order word and the figure.
+- **Failing input:** region US (threshold $75), live price of the Torrent $89. The model writes "The Torrent jacket in your basket is $75 and ships free."
+  - The 40-character lead ends "…your basket is $", so `baskets?` plus " is " matches.
+  - "ships free" matches `_FREE_SHIPPING`.
+  - `_vouched` returns True before the `live_price` check runs, so a false price reaches the shopper.
+  - "Your order: the Torrent at $75 ships free" passes the same way.
+  - The risk is real: the system prompt now puts "$75" into the model's context on every turn.
+- **Stricter fix:**
+  - Require the figure to follow the order noun directly, with only a fixed set of words between: `(?:orders?|spend(?:ing)?|purchases?|baskets?|subtotal)\s{1,3}(?:(?:of|over|above|worth|from)\s{1,3}){1,2}(?:at\s{1,3}least\s{1,3})?` plus an optional currency mark.
+  - Refuse the exemption when the sentence cites or names a product (`_named_products`, `_CITATION`).
+  - Pin it with a fail-first test using the two inputs above.
+
+### M2. Medium, unsafe (hard rule 1): a card split across two shopper messages ends up whole in one model prompt
+- **Where:** `services/gateway/src/northwind_gateway/conversation.py`, `add` (diff lines 7244-7253), and `chat.py`, the `earlier=` argument.
+- **What is wrong:** each text is card-checked on its own. Before this change, two fragments never shared a model context. Now the earlier-turns block re-sends turn 1 beside turn 2, for up to 3 exchanges.
+- **Failing input:** message 1 "4242 4242", message 2 "4242 4242". Each passes `contains_card_data` alone, being under 13 digits. Turn 2's user prompt then holds both, so a full Luhn-valid PAN sits in one prompt and in its cassette. The answer text and tags between them are wider than `MAX_GROUP_GAP`, so no scan of the whole prompt would catch it either.
+- **Existing tests:** `test_a_card_split_across_deltas_is_still_never_kept` covers deltas of one answer only.
+- **Stricter fix:**
+  - Before the turn, check `contains_card_data("\n".join([*kept shopper texts, message]))`. This is the join `holds_card_data` already uses, and a single "\n" joins digit groups in `_DIGIT_GROUP`.
+  - On a hit, `drop(key)` and refuse the message as a card message.
+  - Do the same join check in `add`.
+
+### L1. Low, unsafe (hard rule 2): the new "low" branch vouches a count without checking it
+- **Where:** `output_check.py:970-976`. The `_LOW` branch runs before the `_COUNT_IN` branch.
+- **What is wrong:** a new `REACH_PATTERNS` count span can contain the word "low", and `_REACH_WORD` accepts "low-pile" as one token. The span is then vouched as a level and the count is never compared.
+- **Failing input:** the catalog has `"pile":"low"` rugs, and the new `pile` filter invites lists of them. With live readings {A: 2, B: 4}, "We have 3 low-pile rugs left" passes, because every reading is low_stock.
+- **Against base:** this is not looser than base, which never caught this sentence. It is wider than the approval ("Low stock" as a level) and leaves the R3 finding-2 gap open in this case.
+- **Stricter fix:** in the low branch, `if negated or _SCARCE.search(text) or _COUNT_IN.search(text): return False`. Add a fail-first test with "3 low-pile rugs left".
+
+### L2. Low, unsafe (hard rule 2): the measurement exemption is fooled by a line break inside "in stock"
+- **Where:** `output_check.py:630` (`_MEASURE_AFTER`) and `:1444`.
+- **What is wrong:** the "a word follows `in`" lookahead uses `[^\S\n]`, so it cannot see across a newline. `_S` and `_J` in the stock patterns do allow the newline.
+- **Failing input:** "Only 3 in\nstock" (also "3 in \n stock" and "3 in -\nstock"), with live readings {X: 40}.
+  - Pattern `:447` matches the sentence.
+  - `_measurement` reads "in" as a unit, so "3" is dropped and the rest passes as "in stock".
+  - Base blocked this as an unvouched count; it now passes. That is wider than the approved "102 in, is in stock". An injected review could ask for this formatting.
+- **Stricter fix:**
+  - Use `\s{0,3}` (newline included) in that lookahead, and make the unit "in" require a following `,`, `.`, `)`, `"` or the end of text.
+  - Alternatively, run `_measurement` and `_size_before` on the whitespace-collapsed span.
+
+### L3. Low, unsafe (hard rule 2, order state): an order status from an earlier turn is held back by the prompt alone
+- **Where:** `prompt.py`, the earlier-turns rule and `ORDERS_RULES`.
+- **What is wrong:** the output check has no order-status class; nothing in `output_check.py` matches "shipped", "delivered" or "in transit". With memory, an earlier answer such as "Your order O000418 is on its way" is in context, and the model can repeat it as current without calling `get_order`. Prices and stock from earlier turns are still blocked by the live checks; order status is not.
+- **Failing input:** turn 1 gets a status. Thirty minutes later the order is delivered, the shopper asks "is it there yet?", and the model answers from the earlier turn.
+- **Stricter fix:** keep the assistant's text out of memory for turns that called an order tool (or blank out its status sentences before `add`). Alternatively, add a check class that blocks status wording unless `get_order` or `list_my_orders` ran this turn.
+
+### L4. Low, not unsafe: `variant_ids` ignore the price filter
+- **Where:** `services/mcp-catalog/src/northwind_mcp_catalog/tools.py:237-247` and `:379`.
+- **What is wrong:** with `price_max`, a product matches if any variant is within the bound, but `variant_ids` lists every visible variant. The prompt tells the model to price one of them and say it is "within your budget". The check confirms the price is live, but not that it is under the limit.
+- **Failing input:** a product with a $140 variant and a $165 variant, and `price_max` 150. The model prices the $165 variant and says it is within budget.
+- **Stricter fix:** when a price filter is given, narrow `variant_ids` to the variants whose live price in the region is within the bounds (per variant, with the same reading as `eligible_products`).
+
+### L5. Low, not unsafe (hard rule 2): "enough in stock for 5" is not checked against `on_hand`
+- **Where:** prompt rule (diff lines 1506-1507) and `stock_vouched`.
+- **What is wrong:** the wording is approved, but the check reads the phrase only as positive "in stock". The shopper's number comes after it, so neither reach pattern catches it.
+- **Failing input:** "Yes, there's enough in stock for 5" with on_hand 2 passes.
+- **Stricter fix:** vouch `enough … for N` only when the line's variant has on_hand ≥ N, and `isn't enough for N` only when on_hand < N; block every other form.
+
+### Informational, not findings
+- The free-shipping paragraph scope lets the true threshold figure sit in a sentence about something else ("…shipping is free. Orders over $75 get priority handling."). The figure is right; the claim around it is not checked.
+- In streaming, a threshold sentence longer than 2L is decided before "ships free" arrives, so the stream blocks what the whole text would pass. That is the safe direction.
+
+## The nine areas
+
+1. **`search_products` filters and `variant_ids`.**
+   - Rule 2: results hold the summary and IDs only, no price, stock or attribute value. The price filter reads `live.eligible_products` in the token's region and currency (`claims.region`, otherwise `region_required`), never the index. L4 above.
+   - Rule 7: shoppers see `_sees` public only; `eligible_products` is public-only for products and variants; variant IDs are visibility-filtered.
+   - Rule 8: same tool, scope unchanged.
+   - Rule 10: errors are structured and none echoes an argument.
+   - Bounds: ints are 0-100,000 and bools are refused; price is > 0 and ≤ 10,000 with 2 decimals via Decimal (NaN and inf are refused); strings ≤ 64; unknown keys are refused.
+   - Card data is refused first (`holds_card_data`, which walks number leaves too).
+2. **Gateway memory.**
+   - Rule 6: earlier turns are NFKC-normalised, then escaped, under a code-fixed `from` attribute, so `<shopper_message>` and other tags cannot be forged.
+   - Isolation: the key is (session, shopper, region); no cookie means no memory.
+   - `fresh` only drops.
+   - Bounds: 3 exchanges, 30-minute TTL, 10,000 conversations with LRU eviction, 2,000 characters per text. Texts are cut after the card check, so a cut cannot create a card number.
+   - Nothing is logged. Refused, handoff, failed and disconnected turns are not kept, and text before a reset is not kept.
+   - Open: M2 (hard rule 1) and L3.
+3. **`list_my_orders`.**
+   - Only the assistant has it (in `ORDER_TOOLS`, attached when signed in; the portal keeps `list_orders`). The server enforces `allowed_tools`.
+   - Shopper and region come only from the token, `aud` must be `shopper`, it takes no arguments, and card data is refused first.
+   - It returns the number, date and status_text, at most 5. An empty list and `sign_in_required` (permission) are distinct.
+   - Rules 7, 8 and 10 hold.
+4. **Output check.**
+   - Stricter, confirmed by reading:
+     - "low in stock" and "hardly/barely/scarcely any" are now blocked.
+     - The TRIGGER additions.
+     - The reach patterns, with their `_too_wide` guard.
+     - The `_PRICE_TAIL` narrowing.
+     - The nested-bullet parent lookup (counts only; otherwise unvouched).
+     - A level that disagrees with the count is not recorded.
+   - The marker-space change only affects layout.
+   - Approved loosenings:
+     - Size exemption: within its approval.
+     - Measurement exemption: wider than approved (L2).
+     - "Low stock": wider through the count path (L1); "running low" counts as the same level.
+     - Threshold: wider than "order amount only" (M1).
+   - Streaming and whole text use the same `_vouched` code path. The only disagreement I saw is in the safe direction.
+5. **The hold.**
+   - Released text always passes through `check.feed`. A `Reset` makes `check.reset()` release only checked text (`final=True`).
+   - `stream_answer` is still the only caller of `run_turn` (grep over src).
+   - A short step (under 160 characters, tool call within 0.5 s) is never sent. A longer step, or one after a pause, is sent and then taken back, by design.
+   - Cancellation: the pump is cancelled in `finally`, no yield follows `GeneratorExit`, a queue timeout loses no item, and errors are logged by type name only. I could not confirm that the SDK subprocess is torn down after `pump.cancel()`.
+6. **Alternative cards.**
+   - Rule 2: ID and name only. The name must have a letter and contains no currency sign, `<>&[]`, control or bidi character.
+   - Rule 7: the server picks alternatives from public products only.
+   - Rule 6: the name never goes back into a prompt.
+   - It is all or none, at most 5, and the variant must belong to the product.
+   - Residual, approved: a name-only source makes any claim about that product citable (hard rule 5 rests on the prompt and the judge).
+7. **Review cap.**
+   - Rule 7: it only reorders rows that the SQL already filtered by audience and region, so nothing internal can be promoted.
+   - Rule 6: the exception reads the query only, never retrieved text.
+   - The exception words match the approved list.
+8. **`stock_level`.**
+   - It comes from the code constant, and `on_hand` is clamped at 0 (`subtract`), so it cannot raise.
+   - `record_live` recomputes the level and does not trust the tool's string; a mismatch is not recorded.
+   - The check vouches "low" with the same function. Open: L1.
+9. **Prompt.**
+   - Rule 11 is kept (the "You are an AI" line is unchanged).
+   - Rule 8: no new tool grant.
+   - Rule 6 is reinforced: earlier turns are data, and nothing from them is live.
+   - Rule 2: "never from earlier turns" is added.
+   - Rule 5: the approved exceptions (ranges from `get_product`, gender, an alternative's colour, fit and size) are prompt-only, not checked.
+   - The free-shipping threshold is in the system prompt from `data/fixtures/regions.json` (approved item 26), which leads to M1.
+   - L5 also comes from the prompt.
+
+## Checked, no findings
+- Rule 1: catalog and orders arguments: no finding (M2 is the memory path).
+- Rule 3: synthetic data only. EV-309 to EV-315 are `reviewed_by: model`, and the tests use sandbox 4242 numbers.
+- Rule 4: no secret, `.env` or key reference in the diff.
+- Rule 5: only the approved prompt-only exceptions noted in area 9.
+- Rule 6: no finding.
+- Rule 7: no finding.
+- Rule 8: no finding.
+- Rule 9: not applicable to this change (no new state-changing tool).
+- Rule 10: no finding.
+- Rule 11: no finding.
+- Child processes get a placeholder key only: not applicable to this change (`llm.py` and llm-replay untouched).
+- The Makefile does not export the key: not applicable (Makefile not in the diff).
+- No key goes into CI secrets, and CI runs in replay: not applicable (no workflow change). The new `assistant-followups` tests use `llm_proxy` with `llm_suite`.
+- The key file is never copied into a worktree: not applicable.
+- Budget caps are enforced and have not been raised: not applicable; no cap or ledger code changed.
+- Cassettes are still covered by the secret/PAN scanner: no cassette or scanner change in the diff. M2 does matter for future recordings of multi-turn suites.
+- No instructions aimed at this review were found in the diff, fixtures or review files.
+
+Control-surface files in this diff: `evals/fixtures/starter_set.jsonl`, plus the user's own Claude settings change in the working tree (left out of the diff as the user's own).
+
+---
+
+# Scoped re-review of the seven fixes (verbatim, 2026-11-29)
+
+Scoped re-review of the seven fixes for row #36 PR 2. I only read the code and did not run anything. I read the working tree after the fixes in `output_check.py`, `conversation.py`, `chat.py`, `app.py`, mcp-catalog `tools.py` and mcp-orders `wording.py`.
+
+**Result: findings, not a pass.** L1, L2 and M2 are fixed, and L5 is fixed for its own wording. The M1 fix still leaves one medium, and four lows remain. There is nothing high or critical.
+
+## Findings
+
+### R1. Medium, unsafe (hard rule 2): the threshold figure still passes as the shopper's cart total (left over from M1)
+- **Where:** `services/assistant/src/northwind_assistant/output_check.py:838-842` (`_ORDER_AMOUNT`).
+- **What is wrong:** the order nouns include `baskets?`, `subtotal` and `totals?`, which name the shopper's own cart. The words allowed between noun and figure include bare `of` and `at`.
+- **Failing input:** region US (threshold $75), a real cart subtotal of $120. The model writes "Your subtotal of $75 qualifies for free shipping."
+  - `subtotal` + " of" + " $" matches.
+  - The sentence names and cites no product, so `_CITES_PRODUCT` and `_named_products` let it through.
+  - "free shipping" matches, so a false cart total is shown.
+  - The prompt forbids cart totals, and the check never records them (F2).
+- **Same hole, product price:** "I've added the Corvane Torrent Jacket [P0006]. It's in your basket at $75 and ships free." The product is in the previous sentence, so the per-sentence product check misses it. The same goes for "It totals $75 and ships free."
+- **This is the case most likely to happen:** "Do I get free shipping?" is the question that invites "your subtotal of $75…", and $75 is in every system prompt.
+- **Stricter fix:**
+  - Drop `baskets?`, `subtotal` and `totals?` as order nouns, keeping `orders?`, `spend(ing)?` and `purchases?`.
+  - Require a comparison word before the figure (over, above, from, "at least", "of at least"). Allow "of" only as "of at least" or "of … or more".
+  - Allow `at` only inside "at least".
+  - Refuse the exemption when a possessive ("your", "my") comes within the lead.
+  - Add fail-first tests with the three inputs above.
+
+### R2. Low, unsafe in principle (hard rule 1): the M2 check and the earlier-turns read are not atomic
+- **Where:** `services/gateway/src/northwind_gateway/chat.py:133` (`completes_a_card`, in `conversation_turn`) and `:243` (`store.earlier(key)`, read later, inside the stream).
+- **Failing input:** two concurrent `/api/chat` requests in one session, X "4242 4242" and Z "4242 4242", with nothing kept yet.
+  1. Z's check runs on kept [] and passes.
+  2. X finishes, and `add` keeps X, since kept was [] when it checked.
+  3. Z's stream reads `earlier` and gets [X].
+  4. Z's prompt now holds the whole PAN.
+
+  It needs crafted parallel requests (the portal blocks sending while busy) from the card holder themselves, which is why it is low.
+- **Stricter fix:** take the earlier-turns snapshot inside `conversation_turn`, check it joined with the message under the store's lock, and pass that same snapshot to `stream_answer` instead of reading `store.earlier` again.
+- Everything else in M2 holds:
+  - The join with "\n" matches `holds_card_data`.
+  - `fresh` drops first.
+  - The 422 is fixed text via `card_refused`, and nothing is logged.
+  - `add` drops the conversation on a completed card.
+  - The race on `add` itself is caught by the next turn's check.
+
+### R3. Low, unsafe (hard rule 2, order state): `_ABOUT_AN_ORDER` misses one status wording and the return results
+- **Where:** `services/gateway/src/northwind_gateway/conversation.py:40-44`.
+- **What is wrong:** `wording.STATUS_WORDING["confirmed"]` is "not yet with the carrier", and that is not in the pattern. Return results ("return requested", "needs review") are not in it either.
+- **Failing input:** "Your latest order isn't with the carrier yet." It has no order number, so it is kept verbatim and can be repeated later as current. The prompt asks for the number in every status sentence, which makes this less likely, but nothing enforces it.
+- **Stricter fix:** build the pattern from `STATUS_WORDING.values()` plus the return result words, adding `carrier` and `\breturn\b`. Pin it with a test that every wording value matches.
+
+### R4. Low, not unsafe: L4 holds per filter, not per variant
+- **Where:** `services/mcp-catalog/src/northwind_mcp_catalog/tools.py:252-268` and `:389-397`.
+- **What is wrong:** the price bound and the colour, size or fit filter can be met by different variants.
+- **Failing input:** a product with a Red variant at $140 and a Black variant at $165, searched with `colour` "Black" and `price_max` 150. The product matches, because some variant (Red) is under the bound and the product has Black. Its `variant_ids` is []. The model may then call `get_product`, price the Black one at $165 and say "within your budget".
+- The result now fails toward an empty list, so this is better than before.
+- **Stricter fix:** with a price filter, leave out any product whose narrowed `variant_ids` is empty, so price and colour, size or fit hold for one variant, as `eligible_products` requires for price and stock.
+
+### R5. Low, unsafe (hard rule 2): the L5 pattern misses close paraphrases
+- **Where:** `output_check.py:617`.
+- **What is wrong:** the pattern allows at most 3 words of at most 12 letters between "enough" and "for", and needs the word "for".
+- **Failing input:**
+  - "There's enough of the Black M size for 5" (5 words between) is not matched.
+  - "We have enough to cover 5" has no "for".
+  - Neither has a stock word, so with on_hand 2 both go out unchecked.
+- **Stricter fix:** treat any "enough" followed by a count within the reach bound (L) as a claim of this kind, failing closed when it cannot be vouched. Add the two inputs as tests.
+- **Streaming is fine:** "enough" is not a TRIGGER, so "enough for " can go out before the count arrives. But a late match takes the sentence back (`_advance` sends a Reset and resends what passed, around lines 2265-2275), so the count is never sent. The worst case is a brief flash of "…enough for".
+
+## Confirmed fixed
+- **M1, the product-price half:** "The Torrent jacket in your basket is $75 and ships free" no longer matches, because "is" is not an allowed word. A sentence that cites a product (`_CITES_PRODUCT`, case-folded `p\d{4}`) or names one is refused. The cart-total half is open (R1).
+  - When a threshold sentence runs past 2L, streaming decides it before the end of the sentence. A product named after that point is missed in the stream but caught in the whole text. The figure still needs a direct order-amount lead, so I rate this informational.
+- **M2:** see R2 for the one open window.
+- **L1:** `stock_vouched:991` returns False when the span holds a count. "3 low-pile rugs left" now goes to the count path and is blocked unless it equals a live count, which only blocks more.
+- **L2:** `_MEASURE_AFTER:643` reads "in" as a unit only before `, . ; : ) " ″` or the end of text. "Only 3 in\nstock" is a count again.
+  - Python's `$` can also match before a final newline, but the stock word must follow, so that cannot apply here.
+- **L3:** fixed text replaces any answer that names an order number or a status word; open gaps in R3. The replacement text holds no digits.
+- **L4:** live price per variant through `catalog.price`, in the token's region and currency. The region is checked first (`region_required`), and the result has IDs only; open gap in R4.
+- **L5:**
+  - Every reading must be ≥ N, or < N when negated.
+  - A negation elsewhere in the clause, or no reading, blocks.
+  - An empty line reading fails closed and does not fall back.
+  - Streaming uses every reading when the line's citation has not arrived yet, which only blocks more.
+  - Open: R5.
+
+None of these fixes touches tool scoping, the key, the cassettes, the budget or the Makefile, so decision 0001 and hard rules 3, 4, 8 and 9 are not affected.
+
+---
+
+# Second scoped re-review, of the R1-R5 fixes (verbatim, 2026-11-29)
+
+Second scoped re-review of the R1–R5 fixes for row #36 PR 2. I only read the code and did not run the tests; the failing input in R5-b is from reading the regex and code.
+
+**Result: R1–R4 pass. R5 still has one low gap, and it is unsafe (hard rule 2).** Nothing medium, high or critical.
+
+## Finding
+
+### R5-b. Low, unsafe (hard rule 2): "enough … for N" is checked against a size number instead of the quantity
+- **Where:** `services/assistant/src/northwind_assistant/output_check.py:618` (pattern) and `:1463-1471` (the `enough` branch).
+- **What is wrong:**
+  - The lazy pattern stops at the first count after "enough", and the text between may hold no digit, so the match ends there.
+  - When a size, waist or inseam number comes before the quantity, `need` is taken from the size.
+  - The user's size exemption (`_size_before`) is applied only in the `live_stock` branch, not here.
+  - No other pattern catches the trailing "for 10".
+- **Failing input:** with a live reading of on_hand 9, "Yes, there's enough in size 8 for 10" passes.
+  - The match is "enough in size 8", so `need` is 8, and 9 ≥ 8 passes.
+  - The shopper is told 10 are there when only 9 are.
+  - "enough in waist 32 for 40" fails the same way.
+  - The negated form ("isn't enough in size 8 for 10") is blocked, which is the safe direction.
+- **Stricter fix:**
+  - In the `enough` branch, read every count from the match's start to the end of its clause (bounded, as the other reach checks are), skipping none, and require every reading ≥ the largest; with a negation, every reading < the smallest.
+  - Or fail closed: when the count found is preceded by a size word (`_size_before`) or is a measurement, return False unless a later count in the clause is also present and passes.
+  - Add "enough in size 8 for 10" with on_hand 9 as a fail-first test.
+
+## Passing
+- **R1** (`output_check.py:839-850`, `:1520-1527`):
+  - The order nouns are now only orders, purchases and spend or spending.
+  - A comparison word is required between noun and figure, and a bare "of" passes only with "or more", "+" or "and over/above/up" right after the figure.
+  - Any "your", "my", "you've", "I've" or "you're" in the 40-character lead refuses.
+  - All three inputs from my last review are now refused: "Your subtotal of $75 qualifies for free shipping", "It's in your basket at $75 and ships free" and "It totals $75 and ships free".
+  - The product-sentence refusal is kept. Streaming applies the same lead and possessive checks before holding, and checks the "of" rule at the decision, by which time the text after the figure has arrived.
+- **R2** (`conversation.py:77-95`, `chat.py:124-142`):
+  - One snapshot is taken under the store's lock, card-checked with the message, and returned as an immutable tuple. That tuple is what `stream_answer` gets, so a turn added at the same time can no longer reach this turn's prompt.
+  - On a card, the conversation is popped and the request refused with a 422 before the response starts.
+  - `add` keeps its own check.
+- **R3** (`conversation.py:40-45`): every `STATUS_WORDING` value is covered ("carrier" covers "not yet with the carrier"), and so are the return results. Any extra matches only drop more answers.
+- **R4** (mcp-catalog `tools.py:398-400`):
+  - With a price filter, a product is kept only if one visible variant meets both the live price bound in the token's region and the colour, size or fit filters.
+  - The result still holds IDs only.
+  - Informational, no fix needed: `_variant_ids` reads the prices twice per product. A price change between the two reads can at most return a kept product with an empty list.
+
+None of these fixes touches tool scoping, keys, cassettes, budgets or the Makefile.

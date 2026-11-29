@@ -248,7 +248,11 @@ def test_only_the_assistant_is_offered_get_order(live: tuple[OrdersServer, str])
         async with testing.connect(url, bearer) as client:
             return [tool.name for tool in (await client.list_tools()).tools]
 
-    assert asyncio.run(names("shopper-assistant")) == ["get_order", "request_return"]  # CHK-07
+    assert asyncio.run(names("shopper-assistant")) == [  # CHK-07; row #36 PR 2, item 12
+        "get_order",
+        "list_my_orders",
+        "request_return",
+    ]
     # SA-01 PR 2 (the user's stop 5 yes, 2026-11-27): the portal's agent is offered only its
     # order history list, never `get_order`.
     assert asyncio.run(names("shopper-portal")) == ["list_orders"]

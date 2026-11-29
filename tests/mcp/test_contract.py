@@ -49,6 +49,9 @@ READ_ONLY_TOOLS = frozenset(
         "get_price",
         "get_order",  # row #27 (CHK-06): PRD §7 "get_order (own orders)"
         "evaluate_return_eligibility",  # row #27 PR 2 (CHK-07): PRD §7
+        # Row #36 PR 2, item 12 (the user's stop 5 yes, plan 2026-11-28): the shopper's own newest
+        # orders, read-only, PRD §7's "own orders" as a list; the assistant's only.
+        "list_my_orders",
     }
 )
 # Row #16 (CHK-01): PRD §7's "cart tools". `get_cart` reads; the three writes change only the

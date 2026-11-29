@@ -30,7 +30,9 @@ def test_the_assistant_gets_exactly_retrieve_context_and_no_resource() -> None:
         ),
         # Row #27 (CHK-06): `get_order` (own orders), as PRD §7 lists it. Still exact.
         # PR 2 (CHK-07, decision 0024): `request_return`, outside PRD §7 (the user's D6).
-        "northwind-orders": frozenset({"get_order", "request_return"}),
+        "northwind-orders": frozenset(
+            {"get_order", "request_return", "list_my_orders"}
+        ),  # row #36 PR 2, item 12
         # Row #27 PR 2 (CHK-07): as PRD §7 lists it. Still exact.
         "northwind-policy": frozenset({"evaluate_return_eligibility"}),
     }
@@ -81,7 +83,9 @@ def test_get_order_is_the_assistants_alone() -> None:
     assert tool_scopes.AGENT_TOOLS["shopper-portal"]["northwind-orders"] == frozenset(
         {"list_orders"}
     )
-    assert tool_scopes.ORDER_TOOLS == frozenset({"get_order", "request_return"})
+    assert tool_scopes.ORDER_TOOLS == frozenset(
+        {"get_order", "request_return", "list_my_orders"}
+    )  # row #36 PR 2, item 12
     assert {
         agent
         for agent in tool_scopes.agents()
@@ -90,7 +94,7 @@ def test_get_order_is_the_assistants_alone() -> None:
     for agent in tool_scopes.agents():
         for server, tools in tool_scopes.AGENT_TOOLS[agent].items():
             if server != "northwind-orders":
-                assert not {"get_order", "request_return"} & tools
+                assert not {"get_order", "request_return", "list_my_orders"} & tools
 
 
 @pytest.mark.req("CHK-07")

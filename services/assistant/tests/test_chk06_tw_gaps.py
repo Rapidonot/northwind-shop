@@ -86,6 +86,7 @@ def test_a_signed_in_turn_adds_exactly_the_orders_server_and_get_order(tmp_path:
     # PR 2 (CHK-07): and `request_return`, exactly.
     assert [t for t in signed.allowed_tools if t not in anon.allowed_tools] == [
         ORDERS,
+        "mcp__northwind-orders__list_my_orders",  # row #36 PR 2, item 12
         "mcp__northwind-orders__request_return",
     ]
     assert signed.system_prompt == system_prompt("US", signed_in=True)
@@ -97,7 +98,11 @@ def test_get_order_is_the_assistants_alone_in_the_scopes() -> None:
         a for a, servers in AGENT_TOOLS.items() if "get_order" in servers.get(ORDERS_SERVER, ())
     ]
     assert holders == ["shopper-assistant"]
-    assert AGENT_TOOLS["shopper-assistant"][ORDERS_SERVER] == {"get_order", "request_return"}
+    assert AGENT_TOOLS["shopper-assistant"][ORDERS_SERVER] == {
+        "get_order",
+        "request_return",
+        "list_my_orders",  # row #36 PR 2, item 12
+    }
 
 
 # ---- the output check, streamed (the user's N1-R option B: no order exemption) ---------------

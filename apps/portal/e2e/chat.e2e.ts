@@ -62,6 +62,38 @@ test.describe("[SA-01] row 36: the chat's links, numbers, formatting and input b
   });
 });
 
+// Row #36 PR 2, item 11 (SA-05 partial): earlier turns stay on screen, and New conversation empties
+// it; the next message is sent `fresh`, so the gateway forgets the session's exchanges too. Scripted
+// model only: in replay, a second message of a conversation carries its earlier turns, which no
+// recording of the portal path holds (assistant-followups records them in pytest).
+test.describe("[SA-05] row 36 PR 2: earlier turns stay on screen", () => {
+  test.skip(!scripted, "the recorded multi-turn journey is pytest's (assistant-followups)");
+  test("two questions, both on screen; New conversation empties it and sends fresh", async ({ page }) => {
+    await page.goto("/");
+    const panel = page.getByRole("complementary", { name: "Ask Northwind" });
+    const ask = async (question: string) => {
+      const request = page.waitForRequest("**/api/chat");
+      const reply = page.waitForResponse("**/api/chat");
+      await panel.getByLabel("Your question").fill(question);
+      await panel.getByRole("button", { name: "Send" }).click();
+      const body = (await request).postDataJSON() as Record<string, unknown>;
+      expect(await (await reply).text()).toMatch(/^event: done$/m);
+      return body;
+    };
+    expect(await ask("Row 36 PR 2: the first question.")).toEqual({ message: "Row 36 PR 2: the first question.", fresh: true });
+    expect(await ask("Row 36 PR 2: the second question.")).toEqual({ message: "Row 36 PR 2: the second question." });
+    await expect(panel.getByLabel("Your earlier message")).toHaveText("Row 36 PR 2: the first question.");
+    await expect(panel.getByLabel("Your message")).toHaveText("Row 36 PR 2: the second question.");
+    await expect(panel.getByTestId("earlier-answer")).not.toBeEmpty();
+    await expect(panel.getByTestId("answer")).not.toBeEmpty();
+
+    await panel.getByRole("button", { name: "New conversation" }).click();
+    await expect(panel.getByLabel("Your earlier message")).toHaveCount(0);
+    await expect(panel.getByLabel("Your message")).toHaveCount(0);
+    expect(await ask("Row 36 PR 2: a new conversation.")).toEqual({ message: "Row 36 PR 2: a new conversation.", fresh: true });
+  });
+});
+
 // SA-01 PR 2 (the user's change to Amendment 3): a suggested question replays only as the first
 // message of a fresh conversation. After an answer, New conversation empties the chat and the next
 // suggestion still replays, with no miss.

@@ -341,13 +341,10 @@ def test_a_cut_stream_that_is_retried_drops_the_partial_text(tmp_path: Path) -> 
         llm.reply_cut_stream("partial ")
         llm.reply_stream("whole ", "answer")
         events = turn("hi", FakeRetriever(), runtime_for(llm, tmp_path))
-    assert events == [
-        TextDelta("partial "),
-        Reset(),
-        TextDelta("whole "),
-        TextDelta("answer"),
-        Citations(()),
-    ]
+    # Row #36 PR 2 (changed by design): the cut attempt's text is held, so it is either never sent
+    # or (when the retry comes after the hold's quiet time) sent and then reset; never left shown.
+    tail = [TextDelta("whole "), TextDelta("answer"), Citations(())]
+    assert events in (tail, [TextDelta("partial "), Reset(), *tail])
 
 
 def test_a_stream_cut_on_every_attempt_is_an_error_not_a_finished_answer(tmp_path: Path) -> None:
@@ -442,7 +439,9 @@ def test_failed_search_text_is_cleared_when_another_error_ends_the_turn(tmp_path
             body = blocks_sse("m", blocks, "tool_use", usage, f"msg_{n}")
             llm.reply_raw(200, body, "text/event-stream")
         events = turn("hi", EmptyThenBroken(), runtime_for(llm, tmp_path))
-    assert events[-2:] == [Reset(), TurnError("retrieval_failed")]  # an outage, not a thin answer
+    # Row #36 PR 2 (changed by design): the steps' text is never sent, so nothing needs resetting.
+    assert events[-1] == TurnError("retrieval_failed")  # an outage, not a thin answer
+    assert not any(isinstance(e, TextDelta) for e in events)
 
 
 @pytest.mark.parametrize("stop_reason", ["max_tokens", "refusal"])

@@ -589,3 +589,51 @@ unchanged from `60959b7`). Over the 448 recorded answer calls, 7 shown texts cha
       the shop's name. That is an over-block, not a leak.
     - A multi-word brand whose first word has fewer than 4 letters would not be matched. No catalog brand has that shape.
   - The 448-call comparison is unchanged.
+
+## Row #36 PR 2 note (2026-11-28): stock counts with words between, the nested bullet, "Low stock", the threshold
+
+Approved with the PR 2 revision of `docs/reviews/2026-11-28-36-plan.md` (the user, 2026-11-28). Tests:
+`services/assistant/tests/test_36_pr2_check.py`.
+
+- **The R3 re-review's finding 2 (stricter; the user's stop 7 decision and approved bounds):** a count with a stock word
+  ("left", "remaining", "available", "in stock", "on hand", and bare "stock") is a stock count, with up to 5 words of at
+  most 12 letters between them, one clause (no `.`, `;`, `!`, `?` or newline between; `:` is no stop), and no other count
+  among the words between. The reverse order is one too: a stock word, then `:`, `-`, `–` or `(`, then a count. Either
+  is vouched as any stock count is: it must equal a live count. These are `REACH_PATTERNS`, kept out of `PATTERNS` and
+  its static width pin, because 5 words of 12 letters are wider than L; a match longer than L (`STOCK_COUNT_REACH`) is
+  none, checked in code wherever matches are read. The stream holds them: a count, and now "remain", "left" and "hand",
+  are `TRIGGER`s. No parenthesis separates words, so a numbered list's "2)" is no count.
+- **The currency exemption (PR 1's item 24 rule), narrowed (advisor finding 1):** a number with a currency sign or code
+  right before it is a price only when nothing but whitespace or `,` lies between it and the stock word.
+- **The user's one stop 5 exemption (2026-11-28):** a number right after "size", "sizes", "waist" or "inseam" (or the
+  decimal of "size 10.5") is a size, not a count. In any stock-count match it is left out, and the stock word is checked
+  as polarity ("in stock": every checked variant above zero). "Only 2 in size 12 left" is still a count of 2.
+- **The R3 re-review's finding 4 (stricter):** a nested list line that names and cites no product takes its parent
+  bullet's product, for a count only. The two-product guard, brands included, covers the child and the parent together.
+  No parent, a parent past R7's bound (16L view, 64L raw), or a parent naming no product: the count is unvouched.
+  Polarity keeps D3's fallback, so nothing blocked before passes.
+- **Item 31 (stop 5, approved with the plan):** "low" ("low stock", "low in stock", "stock is running low") passes only
+  when every reading is `catalog_tool.stock_level(n) == "low_stock"` (1 to `LOW_STOCK_AT`, a code constant of 5), never
+  negated. "Hardly", "barely" and "scarcely" still never pass. "Low in stock" is a new pattern, so its "low" is read.
+- **Item 26 (approved with the plan):** in a money match, exactly the caller's region's free-shipping threshold (from
+  `data/fixtures/regions.json`, through `northwind_assistant.shipping`), in that region's currency, passes in a
+  sentence that says shipping is free. Any other figure, region or sentence is blocked as before. The figure waits for its
+  sentence's end (at most 2L view characters on), where "ship free" may still come. `OutputCheck` gains `region`.
+
+Known over-blocks, fail closed (no carve-out, the user's decision 3): "2 colours available", "Rated 4 stars and in stock"
+and "Each one is in stock" ("one" is a count) are blocked unless the number is a live count.
+
+**After the user's dev-scratch look (2026-11-28):**
+- **The user's second stop 5 exemption:** a number inside "N x M", or followed by cm, mm, inch or inches (or by "in"
+  with no word after it, so "9 in stock" and "Only 2 in size 12 left" stay counts), is a measurement, not a count: left
+  out, and the stock word checked as polarity. "Yes, the Larchpell Shoal Tablecloth in Charcoal, 60 x 102 in, is in
+  stock." passes when the variant is above zero (pinned).
+- **Item 26, any free-shipping wording (the user's request):** the threshold figure passes in a paragraph whose sentence
+  or an earlier sentence says shipping or delivery is free, in any word order ("orders over $75 ship free", "free
+  standard shipping on orders above $75", "Standard shipping is free. It applies to orders over $75."). It must be an
+  order amount: an order or spend word ("orders", "spend", "purchase", "basket", "subtotal", "total") within 28
+  characters before it, so "The Corvane Torrent is $75 and ships free" is still blocked. A wrong figure, another
+  region's, or another paragraph's sentence is blocked (pinned).
+- The 448-call comparison at `1e9b409`: 0 differ (the 2 dimension over-blocks are gone).
+- **A removed citation marker leaves one space (the advisor's re-look, 2026-11-28):** with a space on both sides, the
+  one before goes with it, or, if that one was sent already, the one after ("Sheet Set  in White" no longer).

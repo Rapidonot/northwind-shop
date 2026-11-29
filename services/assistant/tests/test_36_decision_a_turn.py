@@ -100,5 +100,7 @@ def test_the_check_holds_exactly_these_fields() -> None:
         "_after_drop", "_consumed", "_deltas", "_drop_from", "_dropping", "_exacts", "_fixed_at",
         "_fixed_to", "_folds", "_headings", "_lead", "_line_start", "_markers_to", "_matched_to",
         "_plain_since", "_raw", "_scan", "_shown", "_skip_space", "_undecided", "_visible", "_vlen",
-        "_word_start", "_words_to", "_ws_start", "counts", "live", "seen", "sources",
+        "_word_start", "_words_to", "_ws_start", "counts", "live", "region", "seen", "sources",
     ]  # fmt: skip
+    # Row #36 PR 2, item 26 (reviewed): `region` is the caller's region code, for its free-shipping
+    # threshold only; it holds no shopper text.

@@ -169,13 +169,14 @@ def test_a_retried_stream_tells_the_portal_to_drop_the_partial_text(stack: Stack
     stack.llm.reply_cut_stream("partial ")
     stack.llm.reply_stream("whole answer")
     response = stack.client.post("/api/chat", json={"message": "hi"})
-    assert [name for name, _ in events(response.text)] == [
-        "token",
-        "reset",
-        "token",
-        "citations",
-        "done",
-    ]
+    # Row #36 PR 2 (changed by design): the cut attempt's text is held, so it is either never sent
+    # or sent and then reset (when the retry comes after the hold's quiet time); never left shown.
+    names = [name for name, _ in events(response.text)]
+    assert names in (
+        ["token", "citations", "done"],
+        ["token", "reset", "token", "citations", "done"],
+    )
+    assert events(response.text)[-3] == ("token", {"text": "whole answer"})
 
 
 @pytest.mark.req("RAG-10")
@@ -257,6 +258,7 @@ def test_a_model_that_never_answers_gets_no_error_event_and_done_follows(stack: 
     names = [name for name, _ in parsed]
     assert "error" not in names
     assert names[-3:] == ["token", "citations", "done"]
-    assert names[-4] == "reset"  # the streamed "Let me check" is dropped first
+    # Row #36 PR 2 (changed by design): "Let me check" ends in a tool call, so it is never sent.
+    assert not any(name == "token" and "Let me check" in data["text"] for name, data in parsed)
     assert parsed[-3] == ("token", {"text": INSUFFICIENT_EVIDENCE})
     assert parsed[-2] == ("citations", {"source_ids": [], "sources": []})

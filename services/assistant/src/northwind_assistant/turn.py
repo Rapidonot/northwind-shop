@@ -1,19 +1,21 @@
 """One shopper message, streamed (SA-02).
 
-Each message stands alone: conversation memory is SA-05. The server searches on the shopper's
-message first, so the first model call can already answer (decision 0007). Every piece of text the
-model writes goes through the output check before it leaves (`output_check`, NFR-03, decision
-0015): `stream_answer` is the only caller of `run_turn`, which checks nothing (a test pins it).
-Citations are the `[ID]` markers in the text the shopper is left seeing that match a source
+Row #36 PR 2 (SA-05 partial): the gateway passes the conversation's earlier turns, which go into the
+prompt as data; the first search is still on the shopper's message alone. The server searches on the
+shopper's message first, so the first model call can already answer (decision 0007). Every piece of
+text the model writes goes through the output check before it leaves (`output_check`, NFR-03,
+decision 0015): `stream_answer` is the only caller of `run_turn`, which checks nothing (a test pins
+it). Citations are the `[ID]` markers in the text the shopper is left seeing that match a source
 returned this turn, so an invented ID never becomes a citation (hard rule 5). Failures surface only
 as fixed codes: no exception or upstream text goes further.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -24,7 +26,7 @@ from northwind_assistant.caller import Caller
 from northwind_assistant.catalog_client import CatalogEndpoint
 from northwind_assistant.orders_client import OrdersEndpoint, PolicyEndpoint
 from northwind_assistant.output_check import OutputCheck, citation_parts
-from northwind_assistant.prompt import system_prompt, user_prompt
+from northwind_assistant.prompt import Role, system_prompt, user_prompt
 from northwind_assistant.rag_client import McpRagSearcher, RagEndpoint
 from northwind_assistant.source_cards import SourceCard, source_cards
 from northwind_assistant.tools import (
@@ -63,6 +65,15 @@ MAX_TURNS = 6
 CALL_SEPARATOR = "\n\n"
 # Anything else, such as max_tokens or a refusal, is not a finished answer.
 FINISHED_STOPS = frozenset({"end_turn", "tool_use"})
+# Row #36 PR 2 (the advisor's re-look, 2026-11-28): a step that ends in a tool call is not the
+# answer, so its text never reaches the shopper ("Newest is O000418." before `get_order`). A step's
+# text is held until the step ends, or until it is this long: then it streams as before, and is
+# reset if its step still ends in a tool call.
+HOLD_CHARS = 160  # the user's approval after the re-look (2026-11-28): about 150-200
+# ... or until the stream has been quiet this long with text held (NFR-13: a first sentence still
+# shows before a pause). A narrating step's tool call follows its text within milliseconds, and the
+# start of a tool call block drops the held text at once.
+HOLD_SECONDS = 0.5
 
 # Reaching the turn limit is not an error: the shopper gets this instead (RAG-10). It makes no
 # product claim, so it needs no source (hard rule 5).
@@ -173,6 +184,16 @@ def assistant_options(
     )
 
 
+def _release(held: list[str], parts: list[str], separate: bool) -> list[TextDelta]:
+    """The held text, sent: after the call separator when it starts a new call (`parts` grows)."""
+    if not held:
+        return []
+    out = [CALL_SEPARATOR] if separate else []
+    out += held
+    parts.extend(out)
+    return [TextDelta(text) for text in out]
+
+
 def _text_delta(message: StreamEvent) -> str | None:
     event = message.event
     if event.get("type") != "content_block_delta":
@@ -232,6 +253,18 @@ def _result_error(result: ResultMessage) -> ErrorCode | None:
     return "model_unavailable"
 
 
+async def _pump(stream: AsyncIterator[Any], items: asyncio.Queue[tuple[str, Any]]) -> None:
+    """The SDK's stream, run to its end in this one task, into `items`: ("item", x) for each item,
+    then ("end", None), or ("error", e) for the exception that ended it."""
+    try:
+        async for item in stream:
+            await items.put(("item", item))
+    except Exception as error:  # noqa: BLE001 - passed on, and handled as before by `run_turn`
+        await items.put(("error", error))
+    else:
+        await items.put(("end", None))
+
+
 async def run_turn(
     prompt: str, options: Any, state: ToolState, usage: TurnUsage | None = None
 ) -> AsyncIterator[TurnEvent]:
@@ -245,50 +278,99 @@ async def run_turn(
     # `message_delta` is the only sign that an attempt reached its end.
     complete = True
     separate = False  # the next text starts a new call after text that did not end in whitespace
+    held: list[str] = []  # this step's text, not sent yet (`HOLD_CHARS`)
+    streaming = False  # this step's text has started to be sent
     ours: set[str] = set()  # tool_use ids of this turn's `retrieve_context` calls
     live: dict[str, str] = {}  # tool_use id -> name, for this turn's price and stock calls
     try:
-        # Runs to the end even after an error: leaving early strands the SDK's generator.
-        async for item in query(prompt=prompt, options=options):
-            if isinstance(item, StreamEvent):
-                kind = item.event.get("type")
-                if kind == "message_start":
-                    usage.call_started(item.event.get("message") or {})
-                    if not complete and parts:
-                        parts.clear()
-                        separate = False
-                        yield Reset()
-                    elif parts and not parts[-1][-1:].isspace():
-                        separate = True
-                    complete = False
-                elif kind == "message_delta":
-                    usage.call_updated(item.event.get("usage") or {})
-                    complete = item.event.get("delta", {}).get("stop_reason") in FINISHED_STOPS
-                text = _text_delta(item)
-                if text:
-                    if separate:
-                        separate = False
-                        parts.append(CALL_SEPARATOR)
-                        yield TextDelta(CALL_SEPARATOR)
-                    parts.append(text)
-                    yield TextDelta(text)
-            elif isinstance(item, AssistantMessage):
-                ours.update(
-                    block.id
-                    for block in item.content
-                    if isinstance(block, ToolUseBlock) and block.name == ALLOWED_TOOL
-                )
-                live.update(
-                    (block.id, block.name)
-                    for block in item.content
-                    if isinstance(block, ToolUseBlock) and block.name in _LIVE_TOOLS
-                )
-            elif isinstance(item, UserMessage):
-                _note_tool_results(item, ours, state, live)
-            elif isinstance(item, ResultMessage):
-                capped = item.subtype == "error_max_turns"
-                code = None if capped else _result_error(item)
-                finished = True
+        # Runs to the end even after an error: leaving early strands the SDK's generator. Row #36
+        # PR 2: it runs in one task of its own (`_pump`), so the hold can end on a timer.
+        items: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
+        pump = asyncio.create_task(_pump(query(prompt=prompt, options=options), items))
+        try:
+            while True:
+                quiet = HOLD_SECONDS if held and not streaming else None
+                try:
+                    kind_of, item = await asyncio.wait_for(items.get(), quiet)
+                except TimeoutError:
+                    # Quiet with text held: not a narrating step's preamble, so it streams.
+                    for piece in _release(held, parts, separate):
+                        yield piece
+                    separate = False
+                    held.clear()
+                    streaming = True
+                    continue
+                if kind_of == "end":
+                    break
+                if kind_of == "error":
+                    raise item
+                if isinstance(item, StreamEvent):
+                    kind = item.event.get("type")
+                    block = item.event.get("content_block") or {}
+                    if kind == "content_block_start" and block.get("type") == "tool_use":
+                        # A tool call starts: this step's text is not the answer (row #36 PR 2).
+                        held.clear()
+                        if streaming and parts:
+                            parts.clear()
+                            separate = False
+                            streaming = False
+                            yield Reset()
+                    if kind == "message_start":
+                        usage.call_started(item.event.get("message") or {})
+                        held.clear()
+                        streaming = False
+                        if not complete and parts:
+                            parts.clear()
+                            separate = False
+                            yield Reset()
+                        elif parts and not parts[-1][-1:].isspace():
+                            separate = True
+                        complete = False
+                    elif kind == "message_delta":
+                        usage.call_updated(item.event.get("usage") or {})
+                        stop = item.event.get("delta", {}).get("stop_reason")
+                        complete = stop in FINISHED_STOPS
+                        if stop == "tool_use":
+                            held.clear()  # never sent
+                            if streaming and parts:
+                                parts.clear()
+                                separate = False
+                                yield Reset()  # sent past the hold: taken back
+                        else:
+                            for piece in _release(held, parts, separate):
+                                yield piece
+                            separate = False
+                            held.clear()
+                        streaming = False
+                    text = _text_delta(item)
+                    if text:
+                        held.append(text)
+                        if streaming or sum(map(len, held)) >= HOLD_CHARS:
+                            for piece in _release(held, parts, separate):
+                                yield piece
+                            separate = False
+                            held.clear()
+                            streaming = True
+                elif isinstance(item, AssistantMessage):
+                    ours.update(
+                        block.id
+                        for block in item.content
+                        if isinstance(block, ToolUseBlock) and block.name == ALLOWED_TOOL
+                    )
+                    live.update(
+                        (block.id, block.name)
+                        for block in item.content
+                        if isinstance(block, ToolUseBlock) and block.name in _LIVE_TOOLS
+                    )
+                elif isinstance(item, UserMessage):
+                    _note_tool_results(item, ours, state, live)
+                elif isinstance(item, ResultMessage):
+                    capped = item.subtype == "error_max_turns"
+                    code = None if capped else _result_error(item)
+                    finished = True
+        finally:
+            if not pump.done():
+                pump.cancel()
     except ClaudeSDKError as error:
         # The SDK raises after an error result too, and that result names the cause.
         if not capped:  # the shopper still gets a reply, so this is not a failed turn
@@ -361,6 +443,7 @@ async def stream_answer(
     understand: Understander | None = None,
     orders: OrdersEndpoint | None = None,
     policy: PolicyEndpoint | None = None,
+    earlier: Sequence[tuple[Role, str]] = (),
 ) -> AsyncIterator[TurnEvent]:
     """`catalog` attaches mcp-catalog (row #12). The gateway and the eval answerer always pass one
     (pinned by tests); `None` is the one-server surface that tests written before #12 use.
@@ -371,7 +454,10 @@ async def stream_answer(
 
     `orders` (row #27, CHK-06) attaches mcp-orders, only for a signed-in caller: the gateway passes
     one; the eval answerer does not, and its caller is never signed in. `policy` (PR 2, CHK-07)
-    attaches mcp-policy beside it, on the same turns only."""
+    attaches mcp-policy beside it, on the same turns only.
+
+    `earlier` (row #36 PR 2, item 11): the conversation's earlier turns, oldest first, as the
+    shopper saw them; the gateway keeps them. The eval answerer passes none."""
     state = ToolState(region=caller.region)
     token, turn = rag.mint_turn(caller)
     understood: Understood | None = None
@@ -402,9 +488,9 @@ async def stream_answer(
     returns = None if policy is None or policy_token is None else (policy.url, policy_token)
     options = assistant_options(caller, rag.url, token, runtime, attached, signed_in, returns)
     usage = _turn_usage(understood, deferred=True)
-    check = OutputCheck(state.seen, state.sources, live=state.live)
+    check = OutputCheck(state.seen, state.sources, live=state.live, region=caller.region)
     try:
-        async for event in run_turn(user_prompt(message, found), options, state, usage):
+        async for event in run_turn(user_prompt(message, found, earlier), options, state, usage):
             if isinstance(event, TextDelta):
                 for out in _sent(check.feed(event.text)):
                     yield out

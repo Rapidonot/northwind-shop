@@ -378,3 +378,15 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+def test_a_steadily_streamed_long_answer_shows_its_start_before_it_finishes(tmp_path: Any) -> None:
+    """Row #36 PR 2 (the advisor's re-look, 2026-11-28): with the hold of a step's text, an answer
+    the model streams steadily (no pause long enough for the quiet release) still shows its first
+    characters well before its end, once the step holds `HOLD_CHARS` with no tool call."""
+    chunks = tuple(f"Sentence {n} of the long care answer, written slowly. " for n in range(40))
+    model = PacedModel(chunks=chunks, pace=0.05)  # 2 s of steady streaming, no pause
+    with gateway_before(model, tmp_path / "rt") as url:
+        timing = measure(url, "Tell me about the rug")
+    assert timing.first_token_ms is not None
+    assert timing.done_ms - timing.first_token_ms >= 1000  # the start shows a second before the end

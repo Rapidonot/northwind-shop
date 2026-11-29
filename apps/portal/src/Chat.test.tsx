@@ -64,7 +64,8 @@ describe("[SA-02] Chat", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/chat");
-    expect(JSON.parse(init.body as string)).toEqual({ message: "Is it warm?" });
+    // Row #36 PR 2, item 11 (by design, plan): a first message is sent `fresh`; nothing else rides along.
+    expect(JSON.parse(init.body as string)).toEqual({ message: "Is it warm?", fresh: true });
   });
 
   it("builds the answer from tokens and lists the source IDs", async () => {
