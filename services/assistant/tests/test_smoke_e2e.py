@@ -223,7 +223,9 @@ def test_a_stock_change_while_the_catalog_runs_is_the_one_stated(
         answers.append(answer_of(events))
     empty, three = answers
     assert OUT.search(empty)
-    assert not OUT.search(three) and re.search(r"\bin stock\b|\b3\b|\bthree\b", three, re.I)
+    # Row #36 PR 2, item 31 (approved): a stock level, never a count. Three on hand is under
+    # LOW_STOCK_AT (5), so the live level is "low stock" (it was "in stock", 3 or three).
+    assert not OUT.search(three) and re.search(r"\blow stock\b", three, re.I)
     assert FIXED_SENTENCES["stock"] not in empty + three
 
 

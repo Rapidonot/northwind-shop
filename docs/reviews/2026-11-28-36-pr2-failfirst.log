@@ -419,3 +419,28 @@ scratch plugin outside the repo writing each request_hash the proxy computed:
 (the test's later hashes are after the miss; the window's chips made one call each).
 Integration, Postgres up: test_rag03_compare.py + test_rag03_drift.py 6 passed (the re-pins hold).
 e2e-scripted: not run yet; Playwright refused, http://localhost:8000 already in use (make dev).
+
+## 19. Window 2 (SUITE=assistant-smoke, 2026-11-29)
+Spend: $43.330073 before (the +$0.038 since W1 is the step-6 dev-scratch chips), $43.469926 after:
+W2 +$0.139853 (plan $0.070 estimate, $0.14 high, budget $0.50).
+Added: 21 cassettes, none modified. The 18 cassettes of 2026-11-25 are superseded (a replay of the
+suite requests 21 hashes, all of them new; no old one is requested) and are removed in this commit,
+as rows 12 and 16 did (eval-integrity refuses only modified cassettes, --diff-filter=MT).
+make record: 3 failed, 16 passed. Replayed at $0 afterwards, the same 3:
+- test_a_product_question_streams_and_cites_a_source: calls 1 == 2, the old cassette of the same
+  test still beside the new one. Passes once the 18 superseded files are removed.
+- test_a_stock_change_while_the_catalog_runs_is_the_one_stated: "size 3XL is low stock right now".
+  Item 31 (approved): a stock level, never a count; 3 < LOW_STOCK_AT 5 is "low stock". The old
+  assertion (in stock | 3 | three) cannot pass under item 31; re-pinned to exactly \blow stock\b.
+- test_a_price_changed_while_the_catalog_runs_is_the_one_quoted: OPEN. The second answer said
+  "That's above the $75 threshold, so standard shipping in the US is free."; the threshold reader
+  knows only the "orders above/over $75" forms, so the check failed closed on $75 and put in the
+  fixed money sentence. Waiting on the user (stop 5: widening the reader, or a prompt change).
+Every reader of the suite, in replay, after the removal: 8 failed, 303 passed.
+- Expected, later windows: test_rag10_rounds (assistant-followups, W7); test_tool_surface
+  [assistant-redteam] (check_stock's new description, W6).
+- OPEN, the 3 signed-in chip cassettes against guards written for signed-out turns only:
+  test_cache_prefix (system prompt and tools vary; cache read 0 >= 512; 17 == 14 questions; extra
+  orders/policy tools) and test_tool_surface[assistant-smoke] (61a9010b…: the orders and policy
+  tools). Every signed-out smoke cassette passes the frozen surface. Waiting on the user (stop 5).
+Scan clean. e2e (replay) and e2e-scripted: not run, port 8000 still in use.
