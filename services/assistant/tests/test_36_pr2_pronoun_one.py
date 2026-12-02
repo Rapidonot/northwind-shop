@@ -177,3 +177,15 @@ def test_r2_the_stream_and_the_whole_text_agree_on_a_far_count(stream: bool) -> 
 )
 def test_f3_any_negation_word_after_a_left_out_number_is_read(text: str, stream: bool) -> None:
     assert STOCK in shown(text, live(5), stream=stream)
+
+
+# Scoped review 6, second round, N1 (low, unsafe): "without", "lack(s/ing)" and contractions with
+# no apostrophe are negations too, after a left-out number.
+@pytest.mark.req("RAG-09")
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize(
+    "text",
+    ["Size 9 is without stock.", "Size 9 lacks stock.", "Size 9 isnt on hand."],
+)
+def test_n1b_more_negation_words_after_a_left_out_number(text: str, stream: bool) -> None:
+    assert STOCK in shown(text, live(5), stream=stream)

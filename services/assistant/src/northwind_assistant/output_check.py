@@ -654,7 +654,8 @@ _STOCK_AFTER_ONE = re.compile(
 _CLAUSE_STOP = re.compile(r"[.;!?\n]")
 # Scoped review 6, F3: every negation word the module knows (`_NEGATION`), and "cannot".
 _REST_NEGATION = re.compile(
-    r"\b(?:not|no|never|none|nothing|nowhere|neither|nor|cannot)\b|n['’]t\b"
+    r"\b(?:not|no|never|none|nothing|nowhere|neither|nor|cannot|without|lack(?:s|ing)?)\b"
+    r"|n['’]t\b|\b(?:is|are|was|were|do|does|did|has|have|had|ca|wo)nt\b"  # the second round, N1
 )
 
 
@@ -914,6 +915,9 @@ _ABOUT_A_TOTAL = re.compile(
 )
 _BARE_PRODUCT_ID = re.compile(r"\bp\d{4}")  # on the casefolded view; "p0006m" too (fail closed)
 _PARAGRAPH_BREAK = re.compile(r"\n[^\S\n]*\n")
+# Scoped review 6, second round, N3: the threshold sentence's stop, also after citation markers
+# ("qualify.[1] Shipping"); the stream waits for the space after them, as the whole text reads it.
+_THRESHOLD_STOP = re.compile(r"[.!?](?:\[[^\]\n]{1,40}\])*(?=\s)|\n")
 _POSSESSIVE = re.compile(r"\b(?:your|my|you['’]ve|i['’]ve|you['’]re)\b")
 _CITES_PRODUCT = re.compile(r"\[[^\]\n]{0,60}\bp\d{4}")
 _FREE_SHIPPING = re.compile(
@@ -1272,6 +1276,7 @@ class OutputCheck:
     _deltas: list[tuple[int, int]] = field(default_factory=list)
     _consumed: int = 0  # raw text before this is decided: sent, or dropped and replaced
     _plain_since: int = 0  # raw text since here was sent unchanged, so `shown` ends with it
+    _finishing: bool = False  # the model finished: the raw text is whole (row #36 PR 2, N2)
     _dropping: Match | None = None
     _lead: str = field(default="", repr=False)
     _drop_from: int = 0  # where the dropping state's boundary search goes on from
@@ -1314,7 +1319,11 @@ class OutputCheck:
 
     def finish(self) -> list[str | None]:
         """The model finished: check and release the rest."""
-        return self._advance(final=True)
+        self._finishing = True
+        try:
+            return self._advance(final=True)
+        finally:
+            self._finishing = False
 
     def reset(self, *, discard: bool = False) -> list[str | None]:
         """The model's attempt was cut: release what passes of it, then pass the reset on. A word
@@ -1706,11 +1715,19 @@ class OutputCheck:
         if self._raw:
             raw = self._raw
             lo, hi = view.raw_span(found.start(), found.end())
-            breaks = [b.end() for b in _PARAGRAPH_BREAK.finditer(raw, 0, lo)]
+            breaks = [b.end() for b in _PARAGRAPH_BREAK.finditer(raw, self._plain_since, lo)]
             begin = max(breaks[-1] if breaks else 0, self._plain_since)
-            ahead = self._view(hi, len(raw), plain=True)
-            stop = _BOUNDARY.search(ahead.text)
-            end = ahead.index[stop.start()] if stop else len(raw)
+            # The second round, N2: only as far as the stream waits (2L view characters); no stop
+            # in it is blocked (fail closed), unless the text ends there and the model finished.
+            cap = min(len(raw), bisect_right(self._vlen, self._vlen[hi] + 2 * L + 1) - 1)
+            ahead = self._view(hi, cap, plain=True)
+            stop = _THRESHOLD_STOP.search(ahead.text)
+            if stop:
+                end = ahead.index[stop.start()]
+            elif self._finishing and cap == len(raw):
+                end = len(raw)
+            else:
+                return False
             line = raw.rfind("\n", 0, lo) + 1
             starts = [b.end() for b in _BOUNDARY.finditer(raw, line, lo)]
             scope = self._view(min(begin, lo), end, plain=True).text
@@ -1740,7 +1757,7 @@ class OutputCheck:
         if not self._free_shipping_figure(view, found, span, final=False):
             return False
         rest = view.text[found.end() :]
-        return _BOUNDARY.search(rest) is None and len(rest) <= 2 * L
+        return _THRESHOLD_STOP.search(rest) is None and len(rest) <= 2 * L
 
     def _line_pending(self, pattern: Pattern, end: int) -> bool:
         """Row #36, item 24: a stock claim on a list line whose end has not arrived, at most 2L

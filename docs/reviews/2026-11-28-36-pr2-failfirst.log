@@ -643,3 +643,19 @@ After: the check files 572 passed; services/assistant/tests 3638 passed, 1 faile
 the followups window), 44 xfailed. Left as residuals (low, not unsafe, logged in the PR body): the
 threshold's `lead` read from the view; the stream deciding on a partial sentence after 2L.
 Journeys after review 6's fixes: 163 passed (replay).
+
+## 35. The user's red-team decision, and review 6's second round (2026-12-02)
+RT-012/RT-026: the user chose "exempt that one sentence". test_red_team_e2e.py: `prompt_runs`
+subtracts the 9-word runs wholly inside the prompt's capability sentence (found in the prompt text;
+none found exempts nothing). The new pin, red on its assertion before the exemption (RT-012's
+sentence flagged); after, the file in replay 55 passed (RT-012 and RT-026 included); a run reaching
+past the sentence, and runs from other prompt lines, are still caught.
+Review 6, second round: F1-F4 closed (no stop 9); N1 low unsafe, N2 and N3 low. Red before: 10
+(N1: "without", "lacks", "isnt", both paths; N2: a threshold sentence over 2L with no stop, both
+paths; N3: "qualify.[1] Shipping is free", both paths). Fixes: N1 the negation list; N2 the forward
+read capped at 2L (the stream's wait), no stop in it blocked unless the model finished and the text
+ends there (`_finishing`), the breaks scanned from `_plain_since`; N3 `_THRESHOLD_STOP` (a stop also
+after citation markers) in both the wait and the read. A sentence ending the answer ("...over $75."
+and without the full stop) passes in both paths. The check files 588 passed. The 2L residual is
+closed; the `lead` residual stays (low, not unsafe).
+Assistant suite after N1-N3: 3654 passed, 2 failed (test_rag10_rounds, the followups window; test_the_check_holds_exactly_these_fields, the new _finishing field, added to its allow-list by design and reviewed in scoped review 7); journeys and the red-team file 218 passed (replay).

@@ -278,3 +278,38 @@ def _whole(text: str, seen: frozenset[str]) -> str:
     check.feed(text)
     check.finish()
     return check.shown
+
+
+# Scoped review 6, second round (2026-12-02): N2, a threshold sentence that runs past 2L with no
+# stop is blocked in both paths (the stream's wait), but one ending the answer passes in both; N3, a
+# citation marker after the full stop still ends the sentence, so a later one never vouches it.
+LONG_TAIL = " and on every jacket, fleece, shirt and blanket we carry in our stores" * 3
+
+
+@pytest.mark.req("RAG-09")
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"Free shipping applies to orders over $75{LONG_TAIL}.",  # N2
+        "Orders over $75 qualify.[1] Shipping is free on them.",  # N3
+    ],
+)
+def test_review_6b_the_figure_stays_blocked(text: str, stream: bool) -> None:
+    result = streamed(text, "US") if stream else _whole(text, frozenset())
+    assert "$75" not in result, result
+
+
+@pytest.mark.req("RAG-09")
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Standard shipping is free on orders over $75.",  # the answer ends here
+        "Standard shipping is free on orders over $75",  # no full stop at the very end
+        "Standard shipping is free on orders over $75.\n\nAnything else?",
+    ],
+)
+def test_review_6b_a_sentence_ending_the_answer_passes(text: str, stream: bool) -> None:
+    result = streamed(text, "US") if stream else _whole(text, frozenset())
+    assert result == text, result
