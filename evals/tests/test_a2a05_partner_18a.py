@@ -211,7 +211,8 @@ def test_each_partner_turn_gets_its_own_cart_session(
 
     sessions = []
     for args, kwargs in seen:
-        assert kwargs == {}  # no understander, no orders, no policy endpoint
+        # No understander, no orders, no policy endpoint; the partner surface (row #36 PR 2).
+        assert kwargs == {"surface": "partner"}
         message, caller, _rag, _runtime, catalog = args
         assert message == turn["message"]
         assert isinstance(catalog, CatalogEndpoint)

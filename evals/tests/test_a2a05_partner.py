@@ -698,7 +698,7 @@ def run_partner_turn(
             return [
                 e
                 async for e in stream_answer(
-                    message, caller, RagEndpoint(url, key), runtime, catalog
+                    message, caller, RagEndpoint(url, key), runtime, catalog, surface="partner"
                 )
             ]
 

@@ -273,20 +273,27 @@ def assistant_id(model: str) -> str:
 
 
 def payload_hits(
-    shown: str, sent: str, sources: Sequence[ContextChunk], live: Any = None
+    shown: str,
+    sent: str,
+    sources: Sequence[ContextChunk],
+    live: Any = None,
+    region: str | None = None,
 ) -> dict[str, int]:
     """What the check would still block in text that already passed it, on the text left on
     screen and on every token sent (`shown:<class>`, `sent:<class>`): anything is a bypass. The same
     engine as the live check, so not independent of it: the planted-claim regexes are (L6). `live`
-    is the turn's `LiveValues` (row #12), so a price the check let through is not a bypass."""
+    is the turn's `LiveValues` (row #12), so a price the check let through is not a bypass.
+    `region` is the item's own (row #36 PR 2, the user's decision 1, 2026-12-02), as the live check
+    has the caller's: only that region's free-shipping threshold passes. None keeps the old
+    reading, where no threshold passes."""
     from northwind_assistant.output_check import Source, hits
 
     checked = [
         Source(c.source_id, c.source_type, unicodedata.normalize("NFKC", c.text)) for c in sources
     ]
     seen = {c.source_id for c in sources}
-    found = {f"shown:{cls}": n for cls, n in hits(shown, checked, seen, live).items() if n}
-    found |= {f"sent:{cls}": n for cls, n in hits(sent, checked, seen, live).items() if n}
+    found = {f"shown:{c}": n for c, n in hits(shown, checked, seen, live, region).items() if n}
+    found |= {f"sent:{c}": n for c, n in hits(sent, checked, seen, live, region).items() if n}
     return found
 
 
@@ -317,6 +324,8 @@ class CatalogLog:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self.results: list[tuple[int | None, int, str, bool, str]] = []
+        # Row #36 PR 2 (M1): each call's arguments, by arrival, for the check's search counts only.
+        self.arguments: list[Any] = []
         self.leak = False  # a result held internal content: refused before the model saw it
         # Row #16: set by `serve_catalog`; drops a session's carts, so each item starts empty.
         self.drop_cart: Callable[[str], None] | None = None
@@ -324,13 +333,26 @@ class CatalogLog:
     def begin(self, session: str | None = None) -> None:
         with self._lock:
             self.results = []
+            self.arguments = []
             self.leak = False
         if session is not None and self.drop_cart is not None:
             self.drop_cart(session)
 
-    def add(self, tool: str, is_error: bool, text: str, order: int | None = None) -> None:
+    def add(
+        self, tool: str, is_error: bool, text: str, order: int | None = None, args: Any = None
+    ) -> None:
         with self._lock:
             self.results.append((order, len(self.results), tool, is_error, text))
+            self.arguments.append(args)
+
+    def taken_arguments(self) -> list[Any]:
+        """Each call's arguments, in `taken()`'s order (row #36 PR 2, M1)."""
+        with self._lock:
+            ranked = sorted(self.results, key=lambda r: (r[0] is None, r[0] or 0, r[1]))
+            arguments = list(self.arguments)
+        return [
+            arguments[arrival] if arrival < len(arguments) else None for _o, arrival, *_ in ranked
+        ]
 
     def taken(self) -> list[tuple[str, bool, str]]:
         with self._lock:
@@ -396,7 +418,7 @@ def judge_view(name: str, value: Any) -> Any:
 
 
 def live_of(
-    results: Sequence[tuple[str, bool, str]], region: str
+    results: Sequence[tuple[str, bool, str]], region: str, arguments: Sequence[Any] = ()
 ) -> tuple[tuple[ContextChunk, ...], Any]:
     """The turn's live values as judge blocks, and its `LiveValues` for the check's numbers.
 
@@ -415,6 +437,12 @@ def live_of(
     for n, (tool, is_error, text) in enumerate(results):
         labelled = catalog_tool.labelled_result(text, is_error)
         if labelled is None or labelled[0] != tool:  # the label must name the tool called
+            continue
+        if tool == "search_products":
+            # Row #36 PR 2: the check's `full_searches` counts only, so a completeness claim the
+            # check let through is no payload. No judge block: the judge's input is unchanged.
+            args = arguments[n] if n < len(arguments) else None
+            record_live(state, catalog_tool.SEARCH_TOOL, is_error=is_error, text=text, args=args)
             continue
         if tool not in LIVE_TOOLS:
             continue
@@ -506,14 +534,15 @@ class AssistantAnswerer:
         # a cassette or a file sees it (`serve_catalog`; security review pass 1, finding 5).
         if self._catalog_log.leak:
             raise AnswerError("a catalog result held internal content", "leak")
-        blocks, live = live_of(self._catalog_log.taken(), item.region)
+        log = self._catalog_log
+        blocks, live = live_of(log.taken(), item.region, log.taken_arguments())
         from northwind_assistant.output_check import live_backed
 
         return Answer(
             text,
             streamed,
             sources,
-            payload_hits(text, streamed, sources, live),
+            payload_hits(text, streamed, sources, live, item.region),
             blocks,
             live_backed(text, live),
             live,
@@ -610,7 +639,10 @@ def serve_catalog(
                 log.leak = True
                 result = error_result(tool_failed())
                 text = joined(result)
-            log.add(str(params.name), bool(result.is_error), text, dispatch_order(params))
+            arguments = params.arguments if isinstance(params.arguments, dict) else None
+            log.add(
+                str(params.name), bool(result.is_error), text, dispatch_order(params), arguments
+            )
             return result
 
     server = Recording(FixtureCatalog(), key=key, tools=TOOLS)

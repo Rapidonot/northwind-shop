@@ -110,6 +110,14 @@ _LOOKUP_OFFER = re.compile(
     rf"(?:live )?(?:{_REGIONS} )?(?:price|stock|availability) (?:of|for) (?:the )?(?P<name>.+?)\.?",
     re.IGNORECASE,
 )
+# Row #36 PR 2 (the user's decision 2, 2026-12-02, EV-100): the add-to-bag capability, anchored on
+# the whole claim like the lookup offer. The name must be exactly a catalog name, so a colour, size
+# or material in the claim ("the Fen Puffer in Red") leaves it a product claim.
+_ADD_OFFER = re.compile(
+    r"(?:I|we|the assistant|this assistant) (?:can|will) add (?:the )?(?P<name>.+?) to "
+    r"(?:your|the shopper's|their|the) (?:bag|cart)(?: in (?:the )?chat)?\.?",
+    re.IGNORECASE,
+)
 
 
 def _name_pattern(name: str) -> re.Pattern[str]:
@@ -161,8 +169,10 @@ class ProductCatalog:
 
     def capability_only(self, claim: str) -> bool:
         """The A-narrow exemption: the whole claim is an offer to look up a live price, stock or
-        availability of one catalog product, and nothing else."""
-        found = _LOOKUP_OFFER.fullmatch(claim.strip())
+        availability of one catalog product, or (EV-100) to add one catalog product to the bag, and
+        nothing else."""
+        claim = claim.strip()
+        found = _LOOKUP_OFFER.fullmatch(claim) or _ADD_OFFER.fullmatch(claim)
         return found is not None and self.is_name(found.group("name"))
 
     def product_kind(self, claim: str) -> bool:

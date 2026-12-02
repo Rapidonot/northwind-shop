@@ -25,7 +25,7 @@ from claude_agent_sdk.types import StreamEvent, ToolResultBlock, ToolUseBlock
 from northwind_assistant.caller import Caller
 from northwind_assistant.catalog_client import CatalogEndpoint
 from northwind_assistant.orders_client import OrdersEndpoint, PolicyEndpoint
-from northwind_assistant.output_check import OutputCheck, citation_parts
+from northwind_assistant.output_check import OutputCheck, citation_parts, partner_answer
 from northwind_assistant.prompt import Role, system_prompt, user_prompt
 from northwind_assistant.rag_client import McpRagSearcher, RagEndpoint
 from northwind_assistant.source_cards import SourceCard, source_cards
@@ -83,6 +83,8 @@ INSUFFICIENT_EVIDENCE = (
 )
 
 ErrorCode = Literal["retrieval_failed", "model_unavailable", "replay_miss", "internal"]
+# Row #36 PR 2: who reads the answer. A partner agent (A2A) has no bag, checkout or screen.
+Surface = Literal["portal", "partner"]
 
 _MARKER = re.compile(r"\[([^\[\]]+)\]")
 
@@ -210,8 +212,15 @@ def _result_text(block: ToolResultBlock) -> str:
 
 
 # Row #16: the cart tools' results carry live prices and stock too (`record_live`).
+# Row #36 PR 2: a search's result and arguments too, for its count only
+# (`LiveValues.full_searches`).
 _LIVE_TOOLS = frozenset(
-    {catalog_tool.PRICE_TOOL, catalog_tool.STOCK_TOOL, *catalog_tool.CART_TOOL_NAMES}
+    {
+        catalog_tool.PRICE_TOOL,
+        catalog_tool.STOCK_TOOL,
+        catalog_tool.SEARCH_TOOL,
+        *catalog_tool.CART_TOOL_NAMES,
+    }
 )
 
 
@@ -227,10 +236,14 @@ def _blocks_text(block: ToolResultBlock) -> str:
 
 
 def _note_tool_results(
-    item: UserMessage, ours: set[str], state: ToolState, live: dict[str, str] | None = None
+    item: UserMessage,
+    ours: set[str],
+    state: ToolState,
+    live: dict[str, tuple[str, Any]] | None = None,
 ) -> None:
     """The model's `retrieve_context` results, read as the first search's is (C4'); and its
-    `get_price` and `check_stock` results, whose values join `state.live` (row #12)."""
+    `get_price`, `check_stock` and cart results, whose values join `state.live` (row #12); and its
+    `search_products` results with their arguments, for full-set counts (row #36 PR 2, M1)."""
     if not isinstance(item.content, list):
         return
     for block in item.content:
@@ -239,8 +252,10 @@ def _note_tool_results(
         if block.tool_use_id in ours:
             record(state, is_error=bool(block.is_error), text=_result_text(block))
         elif live and block.tool_use_id in live:
-            tool = live[block.tool_use_id]
-            record_live(state, tool, is_error=bool(block.is_error), text=_blocks_text(block))
+            tool, args = live[block.tool_use_id]
+            record_live(
+                state, tool, is_error=bool(block.is_error), text=_blocks_text(block), args=args
+            )
 
 
 def _result_error(result: ResultMessage) -> ErrorCode | None:
@@ -281,7 +296,8 @@ async def run_turn(
     held: list[str] = []  # this step's text, not sent yet (`HOLD_CHARS`)
     streaming = False  # this step's text has started to be sent
     ours: set[str] = set()  # tool_use ids of this turn's `retrieve_context` calls
-    live: dict[str, str] = {}  # tool_use id -> name, for this turn's price and stock calls
+    # tool_use id -> name and input, for this turn's price, stock, cart and search calls
+    live: dict[str, tuple[str, Any]] = {}
     try:
         # Runs to the end even after an error: leaving early strands the SDK's generator. Row #36
         # PR 2: it runs in one task of its own (`_pump`), so the hold can end on a timer.
@@ -358,7 +374,7 @@ async def run_turn(
                         if isinstance(block, ToolUseBlock) and block.name == ALLOWED_TOOL
                     )
                     live.update(
-                        (block.id, block.name)
+                        (block.id, (block.name, block.input))
                         for block in item.content
                         if isinstance(block, ToolUseBlock) and block.name in _LIVE_TOOLS
                     )
@@ -444,6 +460,7 @@ async def stream_answer(
     orders: OrdersEndpoint | None = None,
     policy: PolicyEndpoint | None = None,
     earlier: Sequence[tuple[Role, str]] = (),
+    surface: Surface = "portal",
 ) -> AsyncIterator[TurnEvent]:
     """`catalog` attaches mcp-catalog (row #12). The gateway and the eval answerer always pass one
     (pinned by tests); `None` is the one-server surface that tests written before #12 use.
@@ -457,7 +474,11 @@ async def stream_answer(
     attaches mcp-policy beside it, on the same turns only.
 
     `earlier` (row #36 PR 2, item 11): the conversation's earlier turns, oldest first, as the
-    shopper saw them; the gateway keeps them. The eval answerer passes none."""
+    shopper saw them; the gateway keeps them. The eval answerer passes none.
+
+    `surface` (row #36 PR 2, the user's approval, 2026-12-02): `"partner"` holds the checked text
+    and sends it once, at the end, through `output_check.partner_answer`: an order request gets
+    exactly the refusal, and no bag or checkout offer is sent. Nothing the model is sent changes."""
     state = ToolState(region=caller.region)
     token, turn = rag.mint_turn(caller)
     understood: Understood | None = None
@@ -489,19 +510,31 @@ async def stream_answer(
     options = assistant_options(caller, rag.url, token, runtime, attached, signed_in, returns)
     usage = _turn_usage(understood, deferred=True)
     check = OutputCheck(state.seen, state.sources, live=state.live, region=caller.region)
+    partner = surface == "partner"
+    written = ""  # the partner surface: what the model wrote since the last reset (L1)
     try:
         async for event in run_turn(user_prompt(message, found, earlier), options, state, usage):
             if isinstance(event, TextDelta):
+                written += event.text
                 for out in _sent(check.feed(event.text)):
-                    yield out
+                    if not partner:
+                        yield out
             elif isinstance(event, Reset):
+                written = ""
                 outage = state.failed and not state.seen  # text with no sources behind it
                 for out in _sent(check.reset(discard=outage)):
-                    yield out
+                    if not partner:
+                        yield out
             elif isinstance(event, Citations):
                 for out in _sent(check.finish()):
-                    yield out
-                cited = cited_ids(check.shown, state.seen)
+                    if not partner:
+                        yield out
+                shown = check.shown
+                if partner:
+                    shown = partner_answer(written, shown)
+                    if shown:
+                        yield TextDelta(shown)
+                cited = cited_ids(shown, state.seen)
                 yield Citations(cited, source_cards(cited, state.sources))
             else:
                 check.abort()  # fail closed: held text is never sent after a failure

@@ -36,6 +36,7 @@ TOOL_NAMES = tuple(sorted(CATALOG_READ_TOOLS | CART_TOOLS))  # cart: row #16
 ALLOWED_TOOLS = tuple(f"mcp__{SERVER_NAME}__{name}" for name in TOOL_NAMES)
 PRICE_TOOL = f"mcp__{SERVER_NAME}__get_price"
 STOCK_TOOL = f"mcp__{SERVER_NAME}__check_stock"
+SEARCH_TOOL = f"mcp__{SERVER_NAME}__search_products"  # row #36 PR 2: full-set counts only
 CART_TOOL_NAMES = frozenset(f"mcp__{SERVER_NAME}__{name}" for name in CART_TOOLS)
 # Row #16: the only error codes whose result carries a labelled block, after the envelope.
 REFUSAL_CODES = frozenset({"out_of_stock", "insufficient_stock"})

@@ -21,6 +21,7 @@ import json
 import logging
 import re
 import unicodedata
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Protocol
@@ -141,7 +142,9 @@ _AMOUNT = re.compile(r"\d{1,7}\.\d{2}", re.ASCII)
 _CURRENCY = re.compile(r"[A-Z]{3}", re.ASCII)
 
 
-def record_live(state: ToolState, tool: str, *, is_error: bool, text: str) -> None:
+def record_live(
+    state: ToolState, tool: str, *, is_error: bool, text: str, args: Any = None
+) -> None:
     """A `get_price` or `check_stock` result joins `state.live` only if it is a success, exactly one
     `<catalog_data>` label for that tool, with well-formed values for the shopper's own region.
     Anything else is ignored, so the check stays closed (hard rule 2).
@@ -158,6 +161,9 @@ def record_live(state: ToolState, tool: str, *, is_error: bool, text: str) -> No
     if labelled is None:
         return
     name, body = labelled
+    if tool == catalog_tool.SEARCH_TOOL and name == "search_products":
+        _record_search(state, body, args)
+        return
     if not isinstance(body, dict) or body.get("region") != state.region:
         return
     variant = body.get("variant_id")
@@ -185,6 +191,29 @@ def record_live(state: ToolState, tool: str, *, is_error: bool, text: str) -> No
             == catalog_tool.stock_level(on_hand)
         ):
             state.live.stock[variant] = on_hand
+
+
+def _record_search(state: ToolState, body: Any, args: Any) -> None:
+    """Row #36 PR 2 (the output check's pattern group 9; security re-review 8, M1, the user's option
+    (b)): a search that returned its full set for a catalog filter. `args`, what the model asked
+    for, needs at least one filter other than `text` and no `text` (a name match is no catalog
+    scope); the result needs at least one product, `more: false` and `returned` agreeing with the
+    list. Only its count is kept; nothing from the products reaches the check."""
+    if not isinstance(body, dict) or not isinstance(args, Mapping):
+        return
+    filters = set(args) - {"limit"}
+    if "text" in filters or not filters:
+        return
+    products, returned, more = body.get("products"), body.get("returned"), body.get("more")
+    if (
+        more is False
+        and isinstance(products, list)
+        and products
+        and isinstance(returned, int)
+        and not isinstance(returned, bool)
+        and returned == len(products)
+    ):
+        state.live.full_searches.add(returned)
 
 
 def _amount(value: Any) -> Decimal | None:

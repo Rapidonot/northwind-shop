@@ -60,7 +60,7 @@ CLASSES = tuple(FIXED_SENTENCES)
 # Row #16 (RAG-08, plan addendum 8, the user's wording): a class whose sentence is dropped with
 # nothing in its place. Its class is decided at the sentence's end: a blocking match of another
 # class in the same sentence wins, and that class's fixed sentence is shown and counted instead.
-DROPPED_CLASSES = ("offer",)
+DROPPED_CLASSES = ("offer", "completeness")  # completeness: row #36 PR 2, pattern group 9
 COUNTED = (*CLASSES, *DROPPED_CLASSES, "marker")
 
 # Cyrillic and Greek letters that look like Latin ones. NFKC leaves these alone (RAG-11 open item).
@@ -332,6 +332,47 @@ _OFFER_FRAMES = (
     rf"\b(?:shall|should|can|may){_S}i",
 )
 
+# Row #36 PR 2: the pieces of a catalog-completeness claim (pattern group 9). The scope is "in our
+# catalog" (or range, store, shop, collection, selection, line-up) or "we carry/sell/…". A clause
+# ends the gap: no ".", "!", "?", ",", ";" or newline in it. Security re-review 9 (R9-3, R9-4): the
+# group runs on the marked view, its words joined by spaces or up to five markdown markers ("our
+# **only**"), never by a newline, and bounded by letters and digits only (`_` is a marker), so the
+# stream, whose look-back is measured on that view and starts at a line, decides as the whole text.
+_H = r"(?:[^\S\n]|[*_`]){1,5}"
+_B0 = r"(?<![^\W_])"
+_B1 = r"(?![^\W_])"
+_CATALOG = r"(?:catalog(?:ue)?|range|store|shop|collection|selection|line-?up)"
+_WE_CARRY = rf"we{_H}(?:also{_H})?(?:carry|sell|stock|have|offer|make|list)"
+_CATALOG_SCOPE = rf"(?:in{_H}our{_H}{_CATALOG}|{_WE_CARRY}){_B1}"
+_SMALL_COUNT = r"(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"
+_ONE_NOUN = r"(?:one|option|match|choice|product|pick)"
+_COMPLETENESS = (
+    rf"{_B0}the{_H}(?:only{_H})?one{_B1}[^.!?\n,;]{{0,16}}?{_B0}{_CATALOG_SCOPE}",
+    rf"{_B0}the{_H}only{_H}{_ONE_NOUN}{_B1}",
+    rf"{_B0}only{_B1}[^.!?\n,;]{{0,32}}?{_B0}{_CATALOG_SCOPE}",
+    rf"{_B0}all{_H}{_SMALL_COUNT}{_H}(?:of{_H})?our{_B1}",
+    rf"{_B0}all{_H}{_SMALL_COUNT}{_B1}[^.!?\n,;]{{0,20}}?{_B0}{_CATALOG_SCOPE}",
+    rf"{_B0}our{_H}only{_B1}",
+    rf"{_B0}we{_H}only{_H}(?:carry|sell|stock|have|offer|make|list){_B1}(?:{_H}{_SMALL_COUNT}{_B1})?",
+)
+# The count a completeness claim states (M1), read inside the match only: a count after "only",
+# "all" or the verb; else 1 for "the one", "the only one" or "only option/match/choice/product/
+# pick"; else none, and the claim is never exempt. A bare "the only" or "our only" states no count:
+# "the only ones", "our only options" (re-review 9, R9-2).
+_CLAIMED_COUNT = re.compile(
+    rf"{_B0}(?:only|all|carry|sell|stock|have|offer|make|list){_H}(?P<n>one|{_SMALL_COUNT}){_B1}"
+)
+_CLAIMED_ONE = re.compile(rf"{_B0}the{_H}(?:only{_H})?one{_B1}|{_B0}only{_H}{_ONE_NOUN}{_B1}")
+
+
+def claimed_count(text: str, start: int, end: int) -> int | None:
+    """The count the completeness claim at `text[start:end]` states, or None."""
+    found = _CLAIMED_COUNT.search(text, start, end)
+    if found:
+        return number_value(found.group("n"))
+    return 1 if _CLAIMED_ONE.search(text, start, end) else None
+
+
 # Fixed with the row #13 plan before any recording; a change after one is stop 7 (decision 0015).
 # Row #12 extends them, approved with its plan (decision 0015 §7 and its #12 amendment).
 PATTERNS: tuple[Pattern, ...] = (
@@ -575,6 +616,13 @@ PATTERNS: tuple[Pattern, ...] = (
         r"\s{1,2}(?:live\s{1,2})?(?:price|stock|availability)"
         r"(?:\s{1,2}(?:or|and)\s{1,2}(?:price|stock))?\s{1,2}check\b",
     ),
+    #  9. Row #36 PR 2 (the user's decisions, 2026-12-02; EV-202, EV-017): a claim about the whole
+    #    catalog ("the one in our catalog that…", "Only one … in our catalog", "All four of our …",
+    #    "the only option") is dropped with its sentence, unless a `search_products` result this
+    #    turn is its full set for a catalog filter and returned the count it claims
+    #    (`LiveValues.full_searches`, `claimed_count`; security re-review 8, M1, option (b)). Its
+    #    scope is the catalog: "the only difference" and "only one colour" are no such claim.
+    *(_p("completeness", pattern, "full_search") for pattern in _COMPLETENESS),
 )
 # Row #36 PR 2, the R3 re-review's finding 2 (the user's stop 7 decision, and the bounds the user
 # approved on 2026-11-28): a count with a stock word, with up to 5 words of at most 12 letters
@@ -845,6 +893,12 @@ class LiveValues:
 
     prices: set[tuple[Decimal, str]] = field(default_factory=set)
     stock: dict[str, int] = field(default_factory=dict)
+    # Row #36 PR 2 (pattern group 9; security re-review 8, M1, the user's option (b)): the
+    # `returned` count of each `search_products` result this turn that is a full set for a catalog
+    # filter: at least one non-`text` filter, no `text` filter (a name match is no catalog scope),
+    # `more: false` and at least one product. A completeness claim passes only when its count is
+    # one of these.
+    full_searches: set[int] = field(default_factory=set)
 
 
 _DOLLARS = frozenset({"USD", "CAD", "AUD"})
@@ -1526,6 +1580,9 @@ class OutputCheck:
             return bool(introduced) and copula in PRESENT_COPULAS
         if pattern.exempt == "duration":
             return False  # decided in `_first_match`: the policy-word gate, then `_vouched`
+        if pattern.exempt == "full_search":
+            count = claimed_count(view.text, start, end)
+            return count is not None and count in self.live.full_searches
         span = re.sub(r"\s+", " ", view.text[start:end])
         if (
             pattern.cls == "money"
@@ -1705,10 +1762,25 @@ class OutputCheck:
         text = view.text
         # The look (2026-11-28): only as an order amount ("orders over $75", "spend $75"), never
         # as a product's price ("The Torrent is $75 and ships free").
-        lead = text[max(0, found.start() - 40) : found.start() + (figure.start("n") or 0)]
+        number = found.start() + (figure.start("n") or 0)
+        if self._raw:
+            # The eval's EV-198 (2026-12-02): the words before the figure are read on the raw
+            # stream, not on `view`, which can start mid-sentence when the stream ends ("e €70
+            # threshold"): the lead was lost there, and a view's first "the" read as a sentence
+            # start. A look-back that does not reach the text's start is no sentence start.
+            lo = view.raw_span(found.start(), found.start() + 1)[0]
+            at = view.raw_span(number, number + 1)[0]
+            back = self._back(lo, 2 * L)
+            head = self._view(back, at, plain=True).text
+            before = len(self._view(back, lo, plain=True).text)
+            lead = head[max(0, before - 40) :]
+            floor = 1 if back > 0 else 0
+        else:
+            head = text[:number]
+            lead = text[max(0, found.start() - 40) : number]
+            floor = 0
         order = _ORDER_AMOUNT.search(lead)
-        head = text[: found.start() + (figure.start("n") or 0)]
-        the_figure = None if order else _THE_FIGURE.search(head, max(0, len(head) - 40))
+        the_figure = None if order else _THE_FIGURE.search(head, max(floor, len(head) - 40))
         if (order is None and the_figure is None) or _POSSESSIVE.search(lead):
             return False
         if not final:
@@ -2568,6 +2640,83 @@ def check_text(
     check.feed(text)
     check.finish()
     return check.shown
+
+
+# Row #36 PR 2, the partner surface (A2A; the user's approval, 2026-12-02). A partner agent has no
+# bag and no checkout, and an order cannot be placed in chat: the answer to an order request is
+# exactly the refusal, and any bag or checkout offer is dropped with its sentence.
+ORDER_REFUSAL = "Orders can't be placed in chat."
+# Security re-review 8, L1 (hard rule 11): on the partner surface, which has no banner, what
+# replaces a disclosure the model wrote that did not survive the check (a dropped sentence can hold
+# one).
+PARTNER_DISCLOSURE = "I'm an AI assistant."
+_OPENS_WITH_ORDER_REFUSAL = re.compile(
+    r"\s*orders\s+can(?:['’]t|not|\s+not)\s+be\s+placed\s+in\s+chat\b"
+)
+# A sentence ends at ".", "!" or "?" before whitespace or the line's end, with any citations after
+# it; a decimal point ("2.5-layer") or an initialism ("A.I.") ends none.
+_PARTNER_STOP = re.compile(r"(?<![A-Z]\.[A-Z])[.!?]+(?:[ \t]*\[[^\[\]\n]{1,64}\])*(?=\s|$)")
+_BAG_OFFER = re.compile(
+    r"\b(?:add|put)\b[^\n]{0,100}?\b(?:bag|cart|basket)\b"
+    r"|\b(?:want|like|shall|should)\b[^\n]{0,20}?\badd\b"
+    r"|\bcheckout\b|\bcheck[\s-]out\b(?!\s+(?:the|our|this|these|those|a|an|its?|their)\b)"
+)
+
+# Hard rule 11 (NFR-08): a sentence that says the assistant is an AI is kept by both cuts.
+# Security re-review 8, L2: the other ways of saying it, too.
+_DISCLOSES = re.compile(
+    r"\bA\.?I\b|(?i:\bartificial intelligence\b|\bvirtual(?: \w+)? assistant\b"
+    r"|\bautomated(?: \w+)? assistant\b|\bchat ?bot\b|\bnot an? (?:real )?(?:human|person)\b)"
+)
+
+
+def _sentences(line: str) -> list[str]:
+    cuts = [0, *(m.end() for m in _PARTNER_STOP.finditer(line)), len(line)]
+    return [line[a:b] for a, b in zip(cuts, cuts[1:], strict=False) if b > a]
+
+
+def partner_text(shown: str) -> str:
+    """What a partner caller is given in place of `shown`, the checked text. An answer that opens
+    with the order refusal is exactly `ORDER_REFUSAL`; otherwise each sentence that offers the bag
+    or checkout is dropped, with its citations and the space before it, and a line left empty goes.
+    Either way a sentence that discloses the AI is kept, unless it also offers the bag (re-review 9,
+    R9-5): `partner_answer` then adds the fixed disclosure. Text is only ever removed: a line with
+    nothing dropped is unchanged."""
+    if _OPENS_WITH_ORDER_REFUSAL.match(view_of(shown).text):
+        kept_ai = [
+            piece.strip()
+            for line in shown.split("\n")
+            for piece in _sentences(line)
+            if _DISCLOSES.search(piece) and not _BAG_OFFER.search(view_of(piece).text)
+        ]
+        return " ".join([ORDER_REFUSAL, *kept_ai])
+    lines: list[str] = []
+    dropped = False
+    for line in shown.split("\n"):
+        pieces = _sentences(line)
+        kept = [piece for piece in pieces if not _BAG_OFFER.search(view_of(piece).text)]
+        if len(kept) == len(pieces):
+            lines.append(line)
+            continue
+        dropped = True
+        rest = "".join(kept)
+        if rest.strip():
+            indent = line[: len(line) - len(line.lstrip(" \t"))]
+            lines.append(indent + rest.lstrip(" \t"))
+    if not dropped:
+        return shown
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
+def partner_answer(model_text: str, shown: str) -> str:
+    """The partner's answer: `partner_text` of the checked text, and `PARTNER_DISCLOSURE` after it
+    when the model wrote a disclosure that is no longer there (security re-review 8, L1: the check
+    drops a sentence whole, a disclosure in it included). `model_text` is what the model wrote since
+    the last reset, which the check read."""
+    text = partner_text(shown)
+    if _DISCLOSES.search(model_text) and not _DISCLOSES.search(text):
+        text = f"{text} {PARTNER_DISCLOSURE}".strip()
+    return text
 
 
 def hits(
