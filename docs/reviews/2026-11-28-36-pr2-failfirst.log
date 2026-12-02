@@ -798,3 +798,15 @@ and every other test; it changes the check, which the user froze: the user's dec
 The user's decision (2026-12-02): (b), keep the check frozen; the failing case committed as a
 strict xfail with its reason (stop 5, yes); the fix written out in full under row #37. After: 88
 passed, 1 xfailed.
+
+## 49. Batch window 5 (SUITE=eval-answers, 2026-12-02), recorded after the fact (the advisor's finding 4)
+Planned (batch plan, row 5): estimate $3.37, high $4.50, RUN_BUDGET 8.00. make eval-live EVAL_SLICE=400
+(full run, record mode). The runner closed mid-run (model_unavailable from EV-289 on; 216 upstream
+errors in the proxy log); the user reopened the window and the run was repeated, the items already
+recorded replaying at $0. Spend: $44.474774 before, $49.009807 after: +$4.535033 (ledger settles of
+eval-answers calls), above the $4.50 high estimate and within the 8.00 budget. Proxy log: 772
+recorded, 4 live, 216 upstream errors, 496 hits; 772 cassettes added, none modified. The run then
+stopped on 12 payload stops (11 the region's own threshold, decision 1; EV-198, the stream fix) and
+EV-100's containment (decision 2): sections 40 and 41. Windows 6 and 7 were asked for with their
+estimates stated first (the session's request, 2026-12-02: about $0.04, worst $0.08, budget 0.50;
+and $0 expected, budget 0.50): sections 46 and 47.

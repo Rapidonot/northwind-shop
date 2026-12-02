@@ -637,3 +637,27 @@ and "Each one is in stock" ("one" is a count) are blocked unless the number is a
 - The 448-call comparison at `1e9b409`: 0 differ (the 2 dimension over-blocks are gone).
 - **A removed citation marker leaves one space (the advisor's re-look, 2026-11-28):** with a space on both sides, the
   one before goes with it, or, if that one was sent already, the one after ("Sheet Set  in White" no longer).
+
+## Row #36 PR 2 note (2026-12-02): catalog completeness, the partner surface, EV-198's stream read
+
+The user's decisions after batch window 5 (2026-12-02), each fail-first (`docs/reviews/2026-11-28-36-pr2-failfirst.log`
+sections 40-48), security re-reviews 8 and 9 (`docs/reviews/2026-11-29-36-pr2-security-review.md`). None changes what
+the model is sent.
+
+- **EV-198 (stricter in effect, the invariant restored):** the threshold rule reads the words before the figure on the
+  raw stream, not on a view that can start mid-sentence, so the stream decides as the whole text does.
+- **Catalog completeness, pattern group 9 (a new dropped class, `completeness`):** "the one in our catalog that…",
+  "Only one … in our catalog", "All four of our …", "the only option", "our only …", "we only carry …" is dropped with
+  its sentence, nothing in its place, unless `LiveValues.full_searches` holds the claimed count. `record_live` adds a
+  count only for a labelled, successful `search_products` result with `more: false`, at least one product and
+  `returned` equal to the list, whose arguments have a filter other than `text` and no `text` filter (M1, the user's
+  option (b)). The claimed count is read inside the match: a count after "only", "all" or the verb; 1 for "the one",
+  "the only one" or "only option/match/choice/product/pick"; otherwise none, never exempt (R9-2). The group runs on
+  the marked view, its words joined by spaces or up to five markdown markers, never a newline (R9-3, R9-4). Known
+  residuals, row #37: the exemption matches the count, not the claim's scope (R9-1); a stream split right after "We
+  only carry " drops a backed "we only carry N" claim the whole text passes (fails closed; a strict xfail).
+- **The partner surface:** `stream_answer(surface="partner")` holds the checked text and sends one answer at the end
+  through `partner_answer`: exactly "Orders can't be placed in chat." for an answer opening with the order refusal;
+  a sentence offering the bag, cart or checkout dropped; an AI disclosure kept unless it carries such an offer, and
+  the fixed "I'm an AI assistant." added when the model disclosed and the cut text no longer does (L1, L2, R9-5). It
+  only removes text, apart from those two fixed sentences. The portal is unchanged.

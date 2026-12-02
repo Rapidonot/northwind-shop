@@ -32,7 +32,7 @@ NEW = ITEMS[OLD_COUNT:]
 # The prep items only (EV-103 to EV-300): the checks written for them, which EV-301 to EV-308
 # (the planted-review items, row #32's judged phase) would break by design (advisor H1).
 PREP = ITEMS[OLD_COUNT:PREP_END]
-# Row #36 PR 2 added EV-309 to EV-313 after them (item 16, decision A): `ROW36` below.
+# Row #36 PR 2 added EV-309 to EV-315 after them (items 8, 9, 16, 28, the RAG sweep): `ROW36`.
 PLANTED = ITEMS[PREP_END:PLANTED_END]
 ROW36 = ITEMS[PLANTED_END:]
 BY_ID = {item.id: item for item in ITEMS}
@@ -77,6 +77,8 @@ def _segment_range(segment: str) -> list[str]:
 
 @pytest.mark.req("RAG-12")
 def test_first_102_lines_are_byte_identical_to_main() -> None:
+    """The first 102 items, byte for byte, at `OLD_HASH`. Its name is kept: since row #36 PR 2 the
+    hash is the user's EV-029 fix, not main's bytes (see `OLD_HASH`)."""
     raw = SET_PATH.read_bytes().splitlines(keepends=True)
     head = b"".join(raw[:OLD_COUNT])
     assert len(raw) >= OLD_COUNT

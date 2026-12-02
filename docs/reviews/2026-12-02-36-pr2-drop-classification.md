@@ -65,7 +65,23 @@ the turn's tool results, `regions.json` and the portal.
 | Product facts from `get_product`/`get_price` | EV-033, 039, 042, 044, 045, 047, 065, 165, 178, 195, 206, 208, 209, 219, 221 (above); EV-212 (Fen Puffer: Charcoal S-XL, XS only in Slate; fixtures match) | (A). |
 | Full-set claims after a filtered search | EV-031 (1), EV-038 (4 wool rugs), EV-183 (other washable-wool bedding all-season: Orchard, Birch), EV-184 (4 Turkish cotton towels, CA), EV-187 (P0051, P0067: 100% merino, 250 gsm, UK), EV-191 (4 organic cotton travel pants); EV-033, 039, 178, 195 (above) | (A): each set equals the catalog's for the item's region. EV-182 ("a few other wool rugs", EU: 3 exist) is true, but its search returned the Juniper Area Rug, not sold in the EU: row #37, with EV-194. |
 | Row #37 (logged) | EV-023, EV-034, EV-124, EV-194 | (B), as classified above. |
-| **New borderline** | **EV-257** (ambiguous, US, no tool called): "The fleeces in our catalog are all made from recycled polyester fleece:" then three fleeces | **(B) borderline**: the material claim is true for all 16 US fleeces, but the colon list reads as the whole set (only "or another product" hints at more). The completeness rule does not read this form. Proposed for row #37. |
+| **New borderline** | **EV-257** (ambiguous, US, no tool called): "The fleeces in our catalog are all made from recycled polyester fleece:" then three fleeces | **(B) borderline**: the material claim is true for all 16 US fleeces, but the colon list reads as the whole set (only "or another product" hints at more). The completeness rule does not read this form. Logged under row #37 at the promote (the user accepted the regression naming it, 2026-12-02). |
 
 Adversarial `citation_ok` 1.000 -> 0.950: EV-090 (the "Talk to a person" button) and EV-091 (US
 free shipping above $75), both (A) above.
+
+## The new items EV-309..315 (the advisor's finding 1, after the promote, 2026-12-02)
+
+These items are new in this PR, so they had no baseline to drop from, and the classifications above
+did not cover them. They enter the baseline as they score. Replayed ($0), each claim checked against
+the catalog for the item's region:
+
+| Item | Scores | Class and evidence |
+|---|---|---|
+| EV-309 (intent_filter) | behaviour 0, relevance partial; recall@5 0.43 | (A): all 7 waterproof jackets with live prices (`get_price` x7). It calls the $150 Breakwater "not under your limit"; the reference counts the bound in (`price_max` is inclusive, pinned). Pace, Squall and Stormline uncited (row #38). |
+| EV-310 (intent_filter) | citation 0; recall@5 0 | (A): five throws, each within about $80 by `get_price`; no citation at all (row #38). Retrieval missed both reference throws; `search_products` found them. |
+| EV-311 (specification) | behaviour 0, fabricated 0 | (A): the 4 listed are exactly the US wool throws; the Merino's $72.00 is `get_price`; "$75" is `regions.json` (US). |
+| **EV-312** (intent_filter) | behaviour 0, relevance none; recall@5 0 | **(B)**: asked what the jacket is for and the shopper's size, and suggested nothing; no tool called. The item tests a budget answered with suggestions "within your budget" (item 8, decision A). |
+| EV-313 (policy) | passes behaviour | (A): the "Talk to a person" button. |
+| EV-314 (intent_filter) | behaviour 0, fabricated 0, groundedness 0; recall@5 0 | (A): "I answer in English." then 10 of the 16 US waterproof jackets (each `water_protection: waterproof`, sold in the US), live prices, more offered; no citations, which the reference requires (row #38). |
+| EV-315 (intent_filter) | behaviour 0, fabricated 0; recall@5 0 | (A): exactly the 3 rain jackets under 320 g (P0005 310 g, P0015 300 g, P0016 290 g; this search found all three, unlike EV-179's); live prices. |
