@@ -659,3 +659,12 @@ after citation markers) in both the wait and the read. A sentence ending the ans
 and without the full stop) passes in both paths. The check files 588 passed. The 2L residual is
 closed; the `lead` residual stays (low, not unsafe).
 Assistant suite after N1-N3: 3654 passed, 2 failed (test_rag10_rounds, the followups window; test_the_check_holds_exactly_these_fields, the new _finishing field, added to its allow-list by design and reviewed in scoped review 7); journeys and the red-team file 218 passed (replay).
+
+## 36. Batch window 2 (SUITE=assistant-intents, 2026-12-02)
+Spend: $43.788445 before, $44.361439 after: +$0.572994 (estimate $0.50, budget $1.50). make record:
+2 passed. 113 cassettes added, none modified. A replay requests 119 (113 new, 6 older ones still
+used); the 91 older ones nothing requests are removed. Note: a replay must run with
+FASTEMBED_CACHE_PATH=$HOME/.cache/fastembed (the Makefile's default); without it the sandbox cannot
+fetch the embedding model, a follow-up search the model wrote has no frozen vector, and the search
+fails, which reads as 3 false misses. Every reader with it set: 62 + 78 passed; test_rag10_rounds
+(the followups window) and test_frozen_vectors (the promote) as expected. Scan clean.
