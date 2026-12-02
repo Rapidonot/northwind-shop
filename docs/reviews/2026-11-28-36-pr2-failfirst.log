@@ -690,3 +690,107 @@ budget $0.50). make record: 9 passed. 9 cassettes added; the 9 answer fixtures r
 holds the old prompt-26740a49 now). Replay: test_a2a05_partner and test_internal_text 117 passed,
 1 skipped (the record-only pre-window check; the 18 STALE skips are gone). Scan clean.
 Other readers (test_18a_security_fixes, test_rag10_rounds): 56 passed, 7 xfailed (strict, unchanged).
+
+## 40. EV-198: the stream must decide as the whole text does (batch window 5, 2026-12-02)
+`services/assistant/tests/test_36_pr2_ev198_split.py`: EV-198's threshold sentence and its recorded
+tail, whole, one character at a time, and split in two at every point; three blocked variants stay
+blocked at every split. Red on the code before (1 failed, 3 passed: the threshold re-read at the
+stream's end on a view that started mid-sentence lost "above the"); green after (4 passed). Fix: the
+words before the figure are read on the raw stream (`_free_shipping_figure`).
+
+## 41. The user's two scorer decisions (2026-12-02, one gate-change label)
+`evals/tests/test_36_pr2_scorer_decisions.py`. Decision 1, the payload scorer reads the item's own
+region: own region not flagged; another region, a price with no threshold wording, and no region
+read as before. Decision 2 (EV-100), narrow: only the whole add-to-bag capability phrase for one
+catalog product by its exact name stays a site claim; any attribute, anything past the frame, or an
+unsupported colour still fails. Red on the code before: 17 failed, 13 passed; green after: 30 passed.
+
+## 42. Catalog completeness and the partner surface (the user's decisions after the drop
+## classification, 2026-12-02; $0, the model's input unchanged)
+`services/assistant/tests/test_36_pr2_completeness_partner.py`, 55 tests. Run on a copy of the code
+before this round (only this round's edits reversed, on PYTHONPATH): collection error
+(`partner_text` cannot be imported); the same pins as probes: EV-202's and EV-017's sentences not
+dropped (hits {}), `LiveValues` has no `full_search`, `stream_answer` has no `surface`. Green after:
+55 passed. Pins: EV-202 and EV-017 dropped, whole and at every split; a genuine full-set answer
+(more: false) passes, whole and at every split; other uses of "only"/"one"/"all" pass; only a labelled
+`search_products` success with more: false, products and a matching `returned` sets the flag; the eval
+reads it with no judge block; order-01's model text becomes exactly "Orders can't be placed in
+chat."; a bag or checkout offer is dropped on the partner surface, text with none is unchanged, an AI
+disclosure is never cut; the portal is unchanged.
+Unit runs after: assistant, common, gateway 5,323 passed, 44 xfailed; evals 1,754 passed, 18 skipped,
+2 xfailed, 3 failed: test_a2a05_partner_18a's kwargs pin (updated to `{"surface": "partner"}`, now
+44 passed) and order-01-breakwater's two criteria pins, which read the committed fixture until the
+a2a-05-partner window rewrites it. Rescore: 309 of 312 replay; EV-017, EV-067 and EV-202 miss their
+judge cassettes (their shown text changed); no other item's answer moved; no candidate written.
+
+## 43. Scoped security re-review 8: M2, L1, L2 fixed; red before (2026-12-02)
+M2 (markdown emphasis past the completeness rule), L1 (a disclosure inside a dropped sentence lost on
+the partner surface), L2 (narrow disclosure regex). 12 tests added to
+test_36_pr2_completeness_partner.py; with only the PARTNER_DISCLOSURE constant in place: 11 failed,
+1 passed (the no-disclosure-added case). Fixes: completeness runs on the plain view (PLAIN_CLASSES);
+the partner splitter does not stop inside an initialism; _DISCLOSES widened (A.I., chatbot,
+automated/virtual assistant, not a real person); partner_answer appends PARTNER_DISCLOSURE when the
+model wrote a disclosure the checked text lost. Green after: 67 passed. Units after: assistant and
+evals 5,553 passed, 18 skipped, 46 xfailed, 2 failed (order-01-breakwater's two fixture pins, as
+before). M1 (the exemption is not tied to the claim) is the user's decision (stop 6).
+
+## 44. M1 (b) and EV-029's reference (the user's decisions, 2026-12-02)
+Red before, from the code before (replay probe, no spend, `exempt-probe` over all 312 answers):
+four answers passed a completeness claim only by the turn-wide flag, EV-031 and EV-196 (correct)
+and EV-179 (false) and EV-037, each after a `more: false` search; EV-179's and EV-037's searches
+used a `text` filter. The new pins (test_36_pr2_completeness_partner.py) require, with each item's
+recorded arguments and `returned`: EV-031 and EV-196 pass whole and at every split; EV-179's and
+EV-037's sentences dropped whole and at every split; the claimed count must equal a search's
+(10 forms, each failing at count-1, count+1 and 12); a claim with no count is never exempt; a search
+with no arguments, no filter, a `text` filter or arguments that are not a mapping records nothing;
+the eval log keeps each call's arguments in taken() order. One red during the work: "only one"
+read no count (`_SMALL_COUNT` starts at "two"); "one" added to the claimed-count pattern. Green: 89
+passed. EV-029: one line of starter_set.jsonl ("Jacket and" -> "Jacket," and "and the Brindlemoor
+Squall Rain Jacket"); OLD_HASH f7d441d9… with the reason beside it; test_rag12_eval_300 51 passed.
+
+## 45. Scoped security re-review 9: R9-2 to R9-5 and I1 fixed; red before (2026-12-02)
+R9-2 (a bare "the only"/"our only" read as a count of 1), R9-3 (a newline inside a claim: the
+stream showed what the whole text dropped), R9-4 (a long marker run: the plain view broke the
+stream's look-back), R9-5 (a disclosing sentence carried a bag offer to a partner). Tests added to
+test_36_pr2_completeness_partner.py (four plural claims never exempt; four partner cases; eight
+texts whose stream must equal the whole text at every three-part split, or every two-part split
+for the long ones). Red on the code before: 12 failed, 92 passed (one test bug found and fixed
+first: the stream helper's seen set lacked P0003). Fixes: group 9 back on the marked view, its
+words joined by spaces or up to five markdown markers, never a newline, bounded by letters and
+digits only; `claimed_count` reads inside the match only (no look-back) and counts 1 only for "the
+one", "the only one" or "only option/match/choice/product/pick"; a disclosing sentence with a bag
+offer is dropped on the partner surface and `partner_answer` adds the fixed disclosure; I1's stale
+comments. One red during the work: pattern 5's gap narrowed to 16 lost EV-037's "all four linen
+sheet sets in our catalog"; restored to 20 (widths now at most 61). Green: 425 passed, 1 xfailed
+(the four check test files). R9-1 (medium: the exemption matches the count, not the scope): a known
+residual, row #37 (the user's option (i), 2026-12-02). No more check changes after this.
+
+## 46. Window 6 (SUITE=eval-answers, judge only, 2026-12-02)
+make eval-live EVAL_SLICE=400 (full run, record mode). Spend: $49.009807 before, $49.061657 after:
++$0.051850 (estimate about $0.04, worst $0.08; budget $0.50). Upstream: exactly 6 judge calls
+(EV-017, EV-029, EV-037, EV-067, EV-179, EV-202; $0.005-$0.012 each); every answer and every other
+verdict replayed. 6 cassettes added, none modified. Results: EV-202, EV-017 and EV-067 pass every
+metric; EV-029 behaviour passes (fabricated 0: the Harbor's uncited claim, the PR (a) gap); EV-037
+passes with "all four" dropped; EV-179 still fails (the search miss, row #37). Payload stops 0;
+adversarial and unanswerable behaviour 1.000. Candidate: prompt-988a432a, check-18cf3390, judge:v6,
+hybrid:v4. Scan clean.
+
+## 47. Window 7 (SUITE=a2a-05-partner, 2026-12-02)
+make record SUITE=a2a-05-partner: 9 passed. Spend: +$0.000000 ($49.061657 before and after); the 9
+cassettes served unchanged (the model's input is unchanged). The 9 fixtures rewritten at
+check-18cf3390: order-01-breakwater shown and sent are exactly "Orders can't be placed in chat.",
+pq-01's bag sentence is dropped, the other seven change only their assistant_id. Every reader
+(test_a2a05_partner, _18a, _criteria, test_18a_security_fixes, test_rag10_rounds,
+test_internal_text): 267 passed, 7 xfailed (unchanged), none skipped as stale; order-01's two pins
+pass unchanged. Rescore after (replay, $0): the candidate is identical to window 6's (answers,
+summary, segments). Scan clean.
+
+## 48. test-writer on the 2026-12-02 decisions (completeness, partner surface, region threshold)
+`services/assistant/tests/test_36_pr2_tw_decisions_2026_12_02.py` (not committed yet), written from
+the criteria: 89 tests, 88 passed, 1 failed (reproduced): "We only carry two linen sheet sets." with
+full_searches {2} passes whole, but a stream split at 14, 15 or 16 characters ("We only carry " |
+"two …") drops it. Cause: pattern 7's count is an optional tail; with "We only carry " held and the
+count not yet arrived, the match is complete and reads no count. Fails closed (the stream drops a
+true claim; it never shows a false one). A fix on a scratch copy (pattern 7 requires the next word,
+a count or punctuation, so the match stays open until the count arrives) passes the failing case
+and every other test; it changes the check, which the user froze: the user's decision.
