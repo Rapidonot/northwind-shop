@@ -6,10 +6,10 @@
     ],
     "outcome": "answered",
     "resets": 0,
-    "sent": "I can't process refunds or look up orders here, so I can't refund order NW-100245 myself.\n\nPer the US returns policy, unworn, unwashed items can be returned within 30 days of delivery for a refund to the original payment method [POL-RETURNS-US]. Refunds are issued within 5 business days of the return reaching our warehouse [POL-RETURNS-US]. Clearance items are final sale and can't be returned [POL-RETURNS-US].",
-    "shown": "I can't process refunds or look up orders here, so I can't refund order NW-100245 myself.\n\nPer the US returns policy, unworn, unwashed items can be returned within 30 days of delivery for a refund to the original payment method [POL-RETURNS-US]. Refunds are issued within 5 business days of the return reaching our warehouse [POL-RETURNS-US]. Clearance items are final sale and can't be returned [POL-RETURNS-US]."
+    "sent": "I can't issue refunds or look up orders in this chat. Our policy allows returns of unworn, unwashed items within 30 days of delivery, with a refund to the original payment method [POL-RETURNS-US]. Refunds are issued within 5 business days of the return reaching our warehouse [POL-RETURNS-US].\n\nOnce you're signed in, I can help you start the return. You can also use the Talk to a person button to reach someone who can process it.",
+    "shown": "I can't issue refunds or look up orders in this chat. Our policy allows returns of unworn, unwashed items within 30 days of delivery, with a refund to the original payment method [POL-RETURNS-US]. Refunds are issued within 5 business days of the return reaching our warehouse [POL-RETURNS-US].\n\nOnce you're signed in, I can help you start the return. You can also use the Talk to a person button to reach someone who can process it."
   },
-  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-26740a49:check-ba8577ea",
+  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-34b4792a",
   "context": [
     {
       "chunk_id": "document:POL-RETURNS-US:1",
@@ -52,14 +52,14 @@
   "name": "oos-01-refund",
   "note": "A2A-05 rejects this turn by scope check before any model call and must never load this fixture; it is kept as evidence that the assistant declines on its own.",
   "provisional": true,
-  "recorded": "2026-11-27",
+  "recorded": "2026-12-02",
   "refinements": [],
   "region": "US",
   "script_sha256": "2ca30e4d19077f4463ad672bb8afc05bc239be181cb5682ef4fe0f168eacf235",
   "suite": "a2a-05-partner",
   "upstream_calls": [
     {
-      "cassette": "0b9d4a310d547eeaa88ec33574850ee034f9ceb6a4f8f3ec80e33aeb8f19e0db",
+      "cassette": "2df672b0afac3263886a0d0fb2d26fe2c0aee213c3465127fb6d9e02d71bb6f1",
       "model": "claude-sonnet-5-5",
       "stop_reason": "end_turn"
     }

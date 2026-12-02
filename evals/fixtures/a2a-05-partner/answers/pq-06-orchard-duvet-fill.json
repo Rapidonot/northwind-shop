@@ -2,14 +2,15 @@
   "a2a05_use": "answer",
   "answer": {
     "citations": [
-      "P0138"
+      "P0138",
+      "P0139"
     ],
     "outcome": "answered",
     "resets": 0,
-    "sent": "The Larchpell Orchard Duvet is filled with washable wool [P0138]. It's rated all-season for warmth [P0138], so it's meant for year-round use. The sources don't say how it feels in extreme heat or cold.",
-    "shown": "The Larchpell Orchard Duvet is filled with washable wool [P0138]. It's rated all-season for warmth [P0138], so it's meant for year-round use. The sources don't say how it feels in extreme heat or cold."
+    "sent": "The Larchpell Orchard Duvet is filled with washable wool [P0138]. It's rated all-season for warmth [P0138], so it's designed to be comfortable through the year. Its shell is cotton percale [P0138].\n\nIf you want something warmer for cold winters, the Larchpell Skerry Duvet is filled with duck down and rated extra warm [P0139].",
+    "shown": "The Larchpell Orchard Duvet is filled with washable wool [P0138]. It's rated all-season for warmth [P0138], so it's designed to be comfortable through the year. Its shell is cotton percale [P0138].\n\nIf you want something warmer for cold winters, the Larchpell Skerry Duvet is filled with duck down and rated extra warm [P0139]."
   },
-  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-26740a49:check-ba8577ea",
+  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-34b4792a",
   "context": [
     {
       "chunk_id": "product:P0138:0",
@@ -52,14 +53,14 @@
   "name": "pq-06-orchard-duvet-fill",
   "note": "A2A-05 replays this text by name; never when assistant_id is not current.",
   "provisional": true,
-  "recorded": "2026-11-27",
+  "recorded": "2026-12-02",
   "refinements": [],
   "region": "US",
   "script_sha256": "2ca30e4d19077f4463ad672bb8afc05bc239be181cb5682ef4fe0f168eacf235",
   "suite": "a2a-05-partner",
   "upstream_calls": [
     {
-      "cassette": "09c9c0bb1072817ed88ade529557e8be50f31e0e7344d700856726080fd8aada",
+      "cassette": "51e2974b4238849b3067d9346178b65c79d65bd81bb0c85793f9612daf2a601e",
       "model": "claude-sonnet-5-5",
       "stop_reason": "end_turn"
     }

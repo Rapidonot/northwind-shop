@@ -682,3 +682,11 @@ After review 7's fixes: services/assistant/tests 3664 passed, 1 failed (test_rag
 Spend: $44.361439 before, $44.428879 after: +$0.067440 (estimate $0.06, budget $0.50). make record: 3
 passed. 9 cassettes (a new suite). Every reader in replay: 66 passed, test_rag10_rounds included
 (it waited for this suite). Scan clean.
+
+## 39. Batch window 4 (SUITE=a2a-05-partner, 2026-12-02)
+Pre-window check (record mode, the index is main's data version): passed; the 9 old cassettes
+removed first (9e00c18). Spend: $44.428879 before, $44.474774 after: +$0.045895 (estimate $0.07,
+budget $0.50). make record: 9 passed. 9 cassettes added; the 9 answer fixtures rewritten (none
+holds the old prompt-26740a49 now). Replay: test_a2a05_partner and test_internal_text 117 passed,
+1 skipped (the record-only pre-window check; the 18 STALE skips are gone). Scan clean.
+Other readers (test_18a_security_fixes, test_rag10_rounds): 56 passed, 7 xfailed (strict, unchanged).

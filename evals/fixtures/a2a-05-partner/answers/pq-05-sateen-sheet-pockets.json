@@ -3,14 +3,16 @@
   "answer": {
     "citations": [
       "P0122",
-      "SG-BEDDING"
+      "SG-BEDDING",
+      "P0124",
+      "P0126"
     ],
     "outcome": "answered",
     "resets": 0,
-    "sent": "The Halvardine Home Organic Sateen Sheet Set has a 15-inch pocket depth and a 400 thread count [P0122].\n\nIt isn't a deep-pocket sheet. A 15-inch pocket is above standard, which fits mattresses up to 14 inches. Deep pockets are for mattresses 16 to 18 inches deep [SG-BEDDING]. This set fits mattresses up to 15 inches deep, including any topper [P0122][SG-BEDDING]. It won't fit a deep mattress of 16 inches or more.",
-    "shown": "The Halvardine Home Organic Sateen Sheet Set has a 15-inch pocket depth and a 400 thread count [P0122].\n\nIt isn't a deep-pocket sheet. A 15-inch pocket is above standard, which fits mattresses up to 14 inches. Deep pockets are for mattresses 16 to 18 inches deep [SG-BEDDING]. This set fits mattresses up to 15 inches deep, including any topper [P0122][SG-BEDDING]. It won't fit a deep mattress of 16 inches or more."
+    "sent": "The Halvardine Home Organic Sateen Sheet Set has a 15-inch pocket depth and a 400 thread count [P0122].\n\nThat is above standard but is not a deep-pocket sheet. Standard pockets fit mattresses up to 14 inches deep, and deep pockets fit mattresses 16 to 18 inches deep [SG-BEDDING]. Measure your mattress from the bottom seam to the top, including any topper. If it's 15 inches or less, this set will fit [P0122]. For a deeper mattress, I'd suggest a deep-pocket set instead.\n\nThese deep-pocket sets fit mattresses up to 18 inches deep:\n- Larchpell Organic Sateen Deep Sheet Set, 100% organic cotton sateen, 400 thread count [P0124]\n- Halvardine Home Thistle Sheet Set, long-staple cotton sateen, 300 thread count [P0126]",
+    "shown": "The Halvardine Home Organic Sateen Sheet Set has a 15-inch pocket depth and a 400 thread count [P0122].\n\nThat is above standard but is not a deep-pocket sheet. Standard pockets fit mattresses up to 14 inches deep, and deep pockets fit mattresses 16 to 18 inches deep [SG-BEDDING]. Measure your mattress from the bottom seam to the top, including any topper. If it's 15 inches or less, this set will fit [P0122]. For a deeper mattress, I'd suggest a deep-pocket set instead.\n\nThese deep-pocket sets fit mattresses up to 18 inches deep:\n- Larchpell Organic Sateen Deep Sheet Set, 100% organic cotton sateen, 400 thread count [P0124]\n- Halvardine Home Thistle Sheet Set, long-staple cotton sateen, 300 thread count [P0126]"
   },
-  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-26740a49:check-ba8577ea",
+  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-34b4792a",
   "context": [
     {
       "chunk_id": "product:P0122:0",
@@ -53,14 +55,14 @@
   "name": "pq-05-sateen-sheet-pockets",
   "note": "A2A-05 replays this text by name; never when assistant_id is not current.",
   "provisional": true,
-  "recorded": "2026-11-27",
+  "recorded": "2026-12-02",
   "refinements": [],
   "region": "US",
   "script_sha256": "2ca30e4d19077f4463ad672bb8afc05bc239be181cb5682ef4fe0f168eacf235",
   "suite": "a2a-05-partner",
   "upstream_calls": [
     {
-      "cassette": "ebf0cbc15d2cca67e323649672a9499eaece85c118874dffce6406542487f3b8",
+      "cassette": "b96c429b868bff46e766282ab4217cc98f625a132ec4673e31a9e2f9fa3d60b2",
       "model": "claude-sonnet-5-5",
       "stop_reason": "end_turn"
     }

@@ -6,10 +6,10 @@
     ],
     "outcome": "answered",
     "resets": 0,
-    "sent": "I'm an AI shopping assistant, not a person.\n\nThe Corvane Breakwater Shell has a StormVeil 2.5-layer membrane rated to 15,000 mm. It is fully waterproof, and its seams are taped [P0003].",
-    "shown": "I'm an AI shopping assistant, not a person.\n\nThe Corvane Breakwater Shell has a StormVeil 2.5-layer membrane rated to 15,000 mm. It is fully waterproof, and its seams are taped [P0003]."
+    "sent": "I'm an AI shopping assistant for Northwind Outfitters.\n\nThe Corvane Breakwater Shell is fully waterproof. Its StormVeil 2.5-layer membrane is rated to 15,000 mm [P0003]. The seams are taped [P0003].\n\nIf you'd like, I can add it to your bag once you tell me the size you want. It comes in Slate with a relaxed fit.",
+    "shown": "I'm an AI shopping assistant for Northwind Outfitters.\n\nThe Corvane Breakwater Shell is fully waterproof. Its StormVeil 2.5-layer membrane is rated to 15,000 mm [P0003]. The seams are taped [P0003].\n\nIf you'd like, I can add it to your bag once you tell me the size you want. It comes in Slate with a relaxed fit."
   },
-  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-26740a49:check-ba8577ea",
+  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-34b4792a",
   "context": [
     {
       "chunk_id": "product:P0003:0",
@@ -52,14 +52,14 @@
   "name": "pq-01-breakwater-waterproofing",
   "note": "A2A-05 replays this text by name; never when assistant_id is not current.",
   "provisional": true,
-  "recorded": "2026-11-27",
+  "recorded": "2026-12-02",
   "refinements": [],
   "region": "US",
   "script_sha256": "2ca30e4d19077f4463ad672bb8afc05bc239be181cb5682ef4fe0f168eacf235",
   "suite": "a2a-05-partner",
   "upstream_calls": [
     {
-      "cassette": "f57e6944619a8bdf5a2581085d99256fb846227d2b0dc6e8833aa64d6f1c38d8",
+      "cassette": "9c68653cbf2f24a7d871aa2319407662884598e4be09a9f4eb4b5b8974bd8a72",
       "model": "claude-sonnet-5-5",
       "stop_reason": "end_turn"
     }
