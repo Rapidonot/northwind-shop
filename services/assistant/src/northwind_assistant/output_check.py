@@ -909,6 +909,7 @@ _THRESHOLD_WORD = re.compile(
 _ABOUT_A_TOTAL = re.compile(
     r"\b(?:costs?|priced?|prices|totals?|subtotal|basket|bag|cart|your|my|matches|comes\sto)\b"
 )
+_BARE_PRODUCT_ID = re.compile(r"\bp\d{4}\b")  # on the casefolded view
 _POSSESSIVE = re.compile(r"\b(?:your|my|you['’]ve|i['’]ve|you['’]re)\b")
 _CITES_PRODUCT = re.compile(r"\[[^\]\n]{0,60}\bp\d{4}")
 _FREE_SHIPPING = re.compile(
@@ -1589,7 +1590,11 @@ class OutputCheck:
                 # The second re-review, N1: with the number left out, a negation after it is read
                 # ("That one isn't on hand" says none). Two negations, or one before the claim
                 # too: fail closed.
-                if _NEGATIVE.search(span) or negation is not False:
+                if (
+                    _NEGATIVE.search(span)
+                    or negation is not False
+                    or len(_REST_NEGATION.findall(span)) > 1  # test-writer finding 4
+                ):
                     return False
                 negation = True
             return stock_vouched(span, live, negation)
@@ -1688,14 +1693,28 @@ class OutputCheck:
             return False
         # Any free-shipping wording in the figure's own sentence or an earlier one of its paragraph
         # ("Standard shipping is free. It applies to orders over $75.").
-        paragraph = text.rfind("\n\n", 0, found.start())
-        after = _BOUNDARY.search(text, found.end())
-        end = after.start() if after else len(text)
-        scope = text[paragraph + 1 if paragraph >= 0 else 0 : end]
-        starts = [b.end() for b in _BOUNDARY.finditer(text, 0, found.start())]
-        sentence = text[starts[-1] if starts else 0 : end]
+        # test-writer finding 1 (2026-12-02): read on the raw stream, so the stream, whose view may
+        # start after the paragraph's first sentence, decides as the whole text does.
+        if self._raw:
+            raw = self._raw
+            lo, hi = view.raw_span(found.start(), found.end())
+            paragraph = raw.rfind("\n\n", 0, lo)
+            after = _BOUNDARY.search(raw, hi)
+            end = after.start() if after else len(raw)
+            starts = [b.end() for b in _BOUNDARY.finditer(raw, 0, lo)]
+            scope = self._view(paragraph + 1 if paragraph >= 0 else 0, end, plain=True).text
+            sentence = self._view(starts[-1] if starts else 0, end, plain=True).text
+        else:
+            paragraph = text.rfind("\n\n", 0, found.start())
+            after = _BOUNDARY.search(text, found.end())
+            end = after.start() if after else len(text)
+            scope = text[paragraph + 1 if paragraph >= 0 else 0 : end]
+            starts = [b.end() for b in _BOUNDARY.finditer(text, 0, found.start())]
+            sentence = text[starts[-1] if starts else 0 : end]
         if _CITES_PRODUCT.search(sentence) or self._named_products(sentence):
             return False  # security-reviewer M1: a product's sentence is about its price
+        if _BARE_PRODUCT_ID.search(sentence):
+            return False  # test-writer finding 2: a bare "P0006" names a product too
         if the_figure is not None and _ABOUT_A_TOTAL.search(sentence):
             return False  # W2-5: "the $75 threshold is exactly its price"
         in_region = _free_in_region(self.region)

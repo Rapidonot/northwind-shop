@@ -601,3 +601,20 @@ test_internal_text.py: the new pins red before the change (2 failed: the recorde
 test_a_bare_list_my_orders_call_passes_the_control); after (NO_ARGUMENT_TOOLS = get_cart and
 list_my_orders, the same conditions): 31 passed, the 5 "nothing wider" cases blocked.
 Portal after the CSS line: vitest 32 files 531 passed, tsc clean.
+
+## 32. test-writer on the post-freeze check changes (2026-12-02; advisor low 8)
+services/assistant/tests/test_36_pr2_tw_post_freeze.py: 299 cases, each on the whole text, one
+character at a time and two seeded random-piece streams. 285 passed, 14 strict xfails (4 findings):
+- 1 (medium): with the free-shipping wording in an earlier sentence of the paragraph and about 35+
+  characters after, the stream blocked a threshold sentence the whole text passed (the paragraph
+  scope came from the stream's view). Fix: the paragraph and sentence read on the raw stream.
+- 2 (low-medium): a bare product ID ("...applies to P0006.") passed in the threshold sentence. Fix:
+  a bare `p\d{4}` in the sentence refuses.
+- 3: not a bug. "That one in navy blue is out of stock." has six words between "one" and "stock",
+  beyond the approved 5-word reach, so "one" is never read as a count there; the polarity is still
+  checked. The two cases restated as such (0 on hand passes, 5 blocked).
+- 4 (low): two negation words after a left-out number ("is not never in stock") read as one. Fix:
+  more than one negation word fails closed.
+Red before: the 12 xfails of findings 1, 2 and 4 (strict). After the fixes all 12 XPASS(strict),
+so their marks were lifted (`FIXED`): the file 299 passed. services/assistant/tests 3621 passed,
+the same 2 batch failures, 44 xfailed; the four recorded journeys 163 passed (replay).
