@@ -249,3 +249,32 @@ def test_w2_5_the_sentence_after_threshold_is_read(text: str, seen: frozenset[st
     for live in (LiveValues(), priced("89.00")):
         assert money(text, "US", live, seen) > 0
         assert streamed(text, "US", live, seen) != text
+
+
+# Scoped review 6 (2026-12-02), of test-writer's fix 1: F1, the threshold sentence ends where the
+# stream's hold ends (a full stop before a markdown marker), so a LATER sentence never vouches it;
+# F2, a sentence the check already dropped vouches nothing; infos: a bare product ID with a letter
+# after it, and a whitespace-only blank line as a paragraph break.
+@pytest.mark.req("RAG-09")
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize(
+    ("text", "seen"),
+    [
+        ("**Orders over $75 qualify.** Shipping is free on them.", frozenset()),  # F1
+        ("Free shipping on the Torrent, now $89. Orders over $75 qualify.", frozenset()),  # F2
+        ("Shipping is free. Orders over $75 qualify for P0006M.", frozenset({"P0006"})),
+        ("Shipping is free.\n \nOrders over $75 qualify.", frozenset()),
+    ],
+)
+def test_review_6_the_threshold_figure_stays_blocked(
+    text: str, seen: frozenset[str], stream: bool
+) -> None:
+    result = streamed(text, "US", seen=seen) if stream else _whole(text, seen)
+    assert "$75" not in result, result
+
+
+def _whole(text: str, seen: frozenset[str]) -> str:
+    check = OutputCheck(set(seen), [], live=LiveValues(), region="US")
+    check.feed(text)
+    check.finish()
+    return check.shown

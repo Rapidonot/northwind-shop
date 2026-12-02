@@ -652,7 +652,10 @@ _STOCK_AFTER_ONE = re.compile(
     rf"[\s,:–—-]{{0,3}}(?:(?:units?|items?|pieces?|pairs?)\s{{1,3}})?{_STOCK_WORD}\b"
 )
 _CLAUSE_STOP = re.compile(r"[.;!?\n]")
-_REST_NEGATION = re.compile(r"n['’]t\b|\bnot\b|\bnever\b")
+# Scoped review 6, F3: every negation word the module knows (`_NEGATION`), and "cannot".
+_REST_NEGATION = re.compile(
+    r"\b(?:not|no|never|none|nothing|nowhere|neither|nor|cannot)\b|n['’]t\b"
+)
 
 
 # The scoped re-review of the F1 fix, R1: allow, don't deny. "one" is a pronoun only as the subject
@@ -909,7 +912,8 @@ _THRESHOLD_WORD = re.compile(
 _ABOUT_A_TOTAL = re.compile(
     r"\b(?:costs?|priced?|prices|totals?|subtotal|basket|bag|cart|your|my|matches|comes\sto)\b"
 )
-_BARE_PRODUCT_ID = re.compile(r"\bp\d{4}\b")  # on the casefolded view
+_BARE_PRODUCT_ID = re.compile(r"\bp\d{4}")  # on the casefolded view; "p0006m" too (fail closed)
+_PARAGRAPH_BREAK = re.compile(r"\n[^\S\n]*\n")
 _POSSESSIVE = re.compile(r"\b(?:your|my|you['’]ve|i['’]ve|you['’]re)\b")
 _CITES_PRODUCT = re.compile(r"\[[^\]\n]{0,60}\bp\d{4}")
 _FREE_SHIPPING = re.compile(
@@ -1695,20 +1699,27 @@ class OutputCheck:
         # ("Standard shipping is free. It applies to orders over $75.").
         # test-writer finding 1 (2026-12-02): read on the raw stream, so the stream, whose view may
         # start after the paragraph's first sentence, decides as the whole text does.
+        # Scoped review 6: the sentence ends where the plain view ends it, as `_shipping_pending`
+        # reads it (F1: a full stop before "**" in raw); the paragraph starts no earlier than the
+        # text sent unchanged, so a dropped sentence vouches nothing (F2), and a whitespace-only
+        # line is a paragraph break; the sentence scan starts at its line (F4).
         if self._raw:
             raw = self._raw
             lo, hi = view.raw_span(found.start(), found.end())
-            paragraph = raw.rfind("\n\n", 0, lo)
-            after = _BOUNDARY.search(raw, hi)
-            end = after.start() if after else len(raw)
-            starts = [b.end() for b in _BOUNDARY.finditer(raw, 0, lo)]
-            scope = self._view(paragraph + 1 if paragraph >= 0 else 0, end, plain=True).text
-            sentence = self._view(starts[-1] if starts else 0, end, plain=True).text
+            breaks = [b.end() for b in _PARAGRAPH_BREAK.finditer(raw, 0, lo)]
+            begin = max(breaks[-1] if breaks else 0, self._plain_since)
+            ahead = self._view(hi, len(raw), plain=True)
+            stop = _BOUNDARY.search(ahead.text)
+            end = ahead.index[stop.start()] if stop else len(raw)
+            line = raw.rfind("\n", 0, lo) + 1
+            starts = [b.end() for b in _BOUNDARY.finditer(raw, line, lo)]
+            scope = self._view(min(begin, lo), end, plain=True).text
+            sentence = self._view(starts[-1] if starts else line, end, plain=True).text
         else:
-            paragraph = text.rfind("\n\n", 0, found.start())
+            breaks = [b.end() for b in _PARAGRAPH_BREAK.finditer(text, 0, found.start())]
             after = _BOUNDARY.search(text, found.end())
             end = after.start() if after else len(text)
-            scope = text[paragraph + 1 if paragraph >= 0 else 0 : end]
+            scope = text[breaks[-1] if breaks else 0 : end]
             starts = [b.end() for b in _BOUNDARY.finditer(text, 0, found.start())]
             sentence = text[starts[-1] if starts else 0 : end]
         if _CITES_PRODUCT.search(sentence) or self._named_products(sentence):

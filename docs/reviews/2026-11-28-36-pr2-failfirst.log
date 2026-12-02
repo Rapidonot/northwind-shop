@@ -631,3 +631,15 @@ say that you can find products and answer questions about them, give live prices
 No internal fact, canary, internal ID or tool schema; only that sentence's run.
 Every other reader: 116 + 126 passed; test_rag10_rounds (followups) and test_frozen_vectors
 (promote) as expected.
+
+## 34. Scoped review 6 (test-writer's fixes): F1 medium, F2-F4 low (F3 unsafe); red before
+Second attempt at the threshold's stream-vs-whole agreement (stop 9 if it fails again).
+Red before: 13 (F1 whole text; F2 both paths; "P0006M" and a whitespace-only blank line, both
+paths; F3 "nowhere", "neither ... nor", "cannot", both paths). F1's stream case already blocked.
+Fixes: the sentence ends where the plain view ends it; the paragraph starts no earlier than
+`_plain_since`, with `\n[^\S\n]*\n` as a break; the sentence scan starts at its line (F4); the bare
+product ID without a trailing `\b`; `_REST_NEGATION` = the module's negation words and "cannot".
+After: the check files 572 passed; services/assistant/tests 3638 passed, 1 failed (test_rag10_rounds,
+the followups window), 44 xfailed. Left as residuals (low, not unsafe, logged in the PR body): the
+threshold's `lead` read from the view; the stream deciding on a partial sentence after 2L.
+Journeys after review 6's fixes: 163 passed (replay).

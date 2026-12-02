@@ -160,3 +160,20 @@ def test_r2_the_stream_and_the_whole_text_agree_on_a_far_count(stream: bool) -> 
         + "\n- Next line."
     )
     assert STOCK in shown(text, live(5), stream=stream)
+
+
+# Scoped review 6, F3 (low, unsafe): after a left-out number, every negation word the module knows
+# is read ("nowhere", "neither ... nor", "cannot"), not only n't, not and never.
+@pytest.mark.req("RAG-09")
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Size 9 is nowhere on hand.",
+        "Size 9 is neither on hand nor on order.",
+        "Size 9 cannot be on hand.",
+        "That one is no longer on hand.",
+    ],
+)
+def test_f3_any_negation_word_after_a_left_out_number_is_read(text: str, stream: bool) -> None:
+    assert STOCK in shown(text, live(5), stream=stream)
