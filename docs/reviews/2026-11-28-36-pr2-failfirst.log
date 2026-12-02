@@ -478,3 +478,12 @@ test_tool_surface[assistant-redteam] (W6); test_frozen_vectors retriever id vs t
 promote). (A first run at this head was cut off by a 25-minute timeout at 84%, no failure before it.)
 Browser checks: not run in the sandbox (no Playwright browser on this machine; the sandbox cannot
 install one). Asked of the user's terminal: make e2e-scripted and make e2e.
+
+## 23. On the user's new Mac (2026-12-02), at 5936f70
+State checked: same branch and commits, clean tree, index 2355 chunks, ledger $43.469926, ports free.
+Full Python unit suite (replay): 3 failed, 13525 passed, 9 skipped, 472 deselected, 73 xfailed in
+2368.38s; the same 3 expected (W7, W6, W9 promote); slowest test 20.25s (no hang).
+Portal: eslint clean, tsc clean, vitest 32 files 531 passed.
+Browser checks: not runnable in the sandbox here either. Chromium 1248 is installed but its launch
+is refused (bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer: Permission denied
+(1100)). Asked of the user's terminal: make e2e-scripted and make e2e.
