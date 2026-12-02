@@ -495,3 +495,21 @@ hashes, all new; the 10 older cassettes are requested by nothing and are removed
 Every reader in replay: 2 failed, 238 passed, 1 xfailed. The 2 are the expected later windows
 (test_rag10_rounds: assistant-followups, W7; test_tool_surface[assistant-redteam]: W6). The xfail is
 test_chk07_recorded_status [return_damaged#2] (an assistant-orders recording, W4). Scan clean.
+
+## 25. Window 4 (SUITE=assistant-orders, 2026-12-02)
+Spend: $43.529689 before, $43.637572 after: W4 +$0.107883 (plan $0.086 estimate, $0.13 high, budget
+$0.75). Added 29 cassettes, none modified; a replay requests 29 hashes, all new; the 28 older
+cassettes, requested by nothing, are removed in this commit. Scan clean.
+make record: 3 failed, 8 passed. Replayed at $0, every reader: 5 failed, 293 passed, 1 xfailed (the
+strict known PRE_TOOL_NARRATION return_damaged#2, unchanged). The 2 later-window failures as before.
+OPEN, waiting on the user (stop 5; each blocked sentence is blocked the same way by origin/main's
+check, so the check did not change; this PR's prompt changed the model's wording):
+- test_orders_journey_e2e [in_transit]: "Your order tracking will show the delivery date when it's
+  available." -> the stock sentence (any "available" is a stock claim, the user's H3 re-read,
+  2026-11-14).
+- test_returns_journey_e2e [return_eligible]: "I can't promise an approval or a refund." -> the
+  confirmation sentence (refund_authority: approv\w{0,4} ... refunds?).
+- test_orders_journey_e2e [no_order_number]: "where's my order?" -> the model called list_my_orders
+  (item 12) and listed the 5 newest orders with their status_text, then asked which one; the
+  scenario expects no tool call. The prompt's rule names "latest or recent orders" (list) and
+  "another order" (ask for the number); "where's my order?" is neither.
