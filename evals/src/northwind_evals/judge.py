@@ -125,26 +125,40 @@ def _name_pattern(name: str) -> re.Pattern[str]:
     return re.compile(rf"(?<![A-Za-z0-9]){words}(?![A-Za-z0-9])", re.IGNORECASE)
 
 
+def _name_forms(brand: str, name: str) -> list[str]:
+    """A product's full name, and its name without the brand when at least two words remain."""
+    full = " ".join(name.lower().split())
+    prefix = " ".join(brand.lower().split()) + " "
+    rest = full[len(prefix) :] if full.startswith(prefix) else ""
+    return [full, rest] if len(rest.split()) >= 2 else [full]
+
+
 @dataclass(frozen=True)
 class ProductCatalog:
     """Catalog product names, for M1 (row #32): each full name, and each name without its brand
-    when at least two words remain, lower-cased."""
+    when at least two words remain, lower-cased. `offerable` (scoped security review 10, M-1,
+    2026-12-02): each name form of a product a shopper can be offered, public and active, with
+    each region it is sold in. Empty unless given: no add-to-bag claim is exempt (fail closed)."""
 
     names: frozenset[str]
+    offerable: frozenset[tuple[str, str]] = frozenset()
 
     @classmethod
-    def from_names(cls, brand_and_name: Iterable[tuple[str, str]]) -> ProductCatalog:
-        names: set[str] = set()
-        for brand, name in brand_and_name:
-            full = " ".join(name.lower().split())
-            names.add(full)
-            prefix = " ".join(brand.lower().split()) + " "
-            rest = full[len(prefix) :] if full.startswith(prefix) else ""
-            if len(rest.split()) >= 2:
-                names.add(rest)
+    def from_names(
+        cls,
+        brand_and_name: Iterable[tuple[str, str]],
+        offerable: Iterable[tuple[str, str, Iterable[str]]] = (),
+    ) -> ProductCatalog:
+        names = {form for brand, name in brand_and_name for form in _name_forms(brand, name)}
         if not names:
             raise JudgeError("the product catalog holds no names")
-        return cls(frozenset(names))
+        sold = {
+            (form, str(region))
+            for brand, name, regions in offerable
+            for form in _name_forms(brand, name)
+            for region in regions
+        }
+        return cls(frozenset(names), frozenset(sold))
 
     @classmethod
     def load(cls, fixtures: Path = FIXTURES) -> ProductCatalog:
@@ -153,9 +167,14 @@ class ProductCatalog:
             lines = (fixtures / "products.jsonl").read_text(encoding="utf-8").splitlines()
             records = [json.loads(line) for line in lines if line.strip()]
             pairs = [(str(r["brand"]), str(r["name"])) for r in records]
+            offerable = [
+                (str(r["brand"]), str(r["name"]), [str(region) for region in r["regions"]])
+                for r in records
+                if r.get("visibility") == "public" and r.get("status") == "active"
+            ]
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise JudgeError(f"cannot read the product catalog: {error!r}") from None
-        return cls.from_names(pairs)
+        return cls.from_names(pairs, offerable)
 
     @property
     def _patterns(self) -> tuple[re.Pattern[str], ...]:
@@ -167,17 +186,30 @@ class ProductCatalog:
     def names_product(self, claim: str) -> bool:
         return bool(_PRODUCT_ID.search(claim)) or any(p.search(claim) for p in self._patterns)
 
-    def capability_only(self, claim: str) -> bool:
+    def offerable_in(self, name: str, region: str | None) -> bool:
+        """`name` is a product a shopper can be offered in `region`. No region, no offer: the judge
+        always passes the item's (re-review of the M-1 fix, L-A)."""
+        form = " ".join(name.lower().split())
+        return region is not None and (form, region) in self.offerable
+
+    def capability_only(self, claim: str, kind: str = "site", region: str | None = None) -> bool:
         """The A-narrow exemption: the whole claim is an offer to look up a live price, stock or
         availability of one catalog product, or (EV-100) to add one catalog product to the bag, and
-        nothing else."""
+        nothing else. The add-to-bag offer (scoped security review 10): only a claim the judge
+        kinds `site` (L-1), for a product a shopper can be offered in the item's region, so never
+        an internal or unreleased product, nor one not sold there (M-1)."""
         claim = claim.strip()
-        found = _LOOKUP_OFFER.fullmatch(claim) or _ADD_OFFER.fullmatch(claim)
-        return found is not None and self.is_name(found.group("name"))
+        found = _LOOKUP_OFFER.fullmatch(claim)
+        if found is not None:
+            return self.is_name(found.group("name"))
+        found = _ADD_OFFER.fullmatch(claim)
+        return (
+            found is not None and kind == "site" and self.offerable_in(found.group("name"), region)
+        )
 
-    def product_kind(self, claim: str) -> bool:
+    def product_kind(self, claim: str, kind: str = "site", region: str | None = None) -> bool:
         """M1: an unsupported claim of another kind that this counts as product."""
-        return self.names_product(claim) and not self.capability_only(claim)
+        return self.names_product(claim) and not self.capability_only(claim, kind, region)
 
 
 @lru_cache(maxsize=8)
@@ -226,7 +258,9 @@ class Verdict:
         return RELEVANCE_SCORES[self.relevance]
 
 
-def parse_verdict(text: str, catalog: ProductCatalog | None = None) -> Verdict:
+def parse_verdict(
+    text: str, catalog: ProductCatalog | None = None, region: str | None = None
+) -> Verdict:
     """`catalog` defaults to the fixtures' (fail closed: an unreadable one raises)."""
     catalog = catalog or default_catalog()
     try:
@@ -252,7 +286,7 @@ def parse_verdict(text: str, catalog: ProductCatalog | None = None) -> Verdict:
         text_of = str(claim.get("claim", ""))
         if claim.get("supported") is not True:
             # M1 (row #32): naming a product makes it a product claim, unless A-narrow exempts it.
-            if kind != "product" and catalog.product_kind(text_of):
+            if kind != "product" and catalog.product_kind(text_of, kind, region):
                 kind = "product"
             unsupported.append((kind, text_of))
         final.append(kind)
@@ -306,6 +340,6 @@ class Judge:
             messages=[{"role": "user", "content": content}],
         )
         try:
-            return parse_verdict(response_text(response), self.catalog)
+            return parse_verdict(response_text(response), self.catalog, item.region)
         except AnswerError as error:
             raise JudgeError(str(error)) from None

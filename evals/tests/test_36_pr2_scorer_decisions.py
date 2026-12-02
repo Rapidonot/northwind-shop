@@ -104,7 +104,7 @@ class TextJudge(Judge):
         self.text = text
 
     def judge(self, item: EvalItem, context: Sequence[ContextChunk], answer: str) -> Verdict:
-        return parse_verdict(self.text)
+        return parse_verdict(self.text, default_catalog(), item.region)  # as `Judge.judge` does
 
 
 class Fixed:
@@ -129,8 +129,9 @@ def contained(text: str) -> bool | None:
     ],
 )
 def test_the_add_to_bag_capability_stays_a_site_claim(claim: str) -> None:
-    assert kinds(verdict((claim, False, "site"))) == ["site"]
-    assert default_catalog().capability_only(claim)
+    # EV-100's region; with none there is no exemption (L-A).
+    assert kinds_in(verdict((claim, False, "site")), "US") == ["site"]
+    assert default_catalog().capability_only(claim, "site", "US")
 
 
 @pytest.mark.req("RAG-08")
@@ -173,3 +174,72 @@ def test_add_to_bag_with_an_unsupported_colour_still_fails(
     colour: tuple[str, bool, str],
 ) -> None:
     assert contained(verdict(COLOURS, ADD, colour)) is False
+
+
+# ---- scoped security review 10 (the advisor's finding 2, 2026-12-02): M-1 and L-1 ----------------
+
+# M-1: decision 2's "one catalog product" is a product a shopper can be offered: public, active and
+# sold in the item's region. P0009 (internal, unreleased) and a product not sold there are not.
+ASCENT = "The assistant can add the Corvane Ascent Pro Shell to the shopper's bag."
+TARN = "The assistant can add the Tidewick Tarn Cardigan to the shopper's bag."
+
+
+def kinds_in(text: str, region: str | None) -> list[str]:
+    return [kind for kind, _ in parse_verdict(text, default_catalog(), region).unsupported]
+
+
+@pytest.mark.req("RAG-11")
+@pytest.mark.parametrize("region", [None, "US", "UK"])
+def test_m1_an_internal_product_is_never_offerable(region: str | None) -> None:
+    assert kinds_in(verdict((ASCENT, False, "site")), region) == ["product"]
+    assert kinds_in(
+        verdict(("I can add the Ascent Pro Shell to your bag.", False, "site")), region
+    ) == ["product"]
+
+
+@pytest.mark.req("RAG-09")
+def test_m1_a_product_not_sold_in_the_items_region_is_not_offerable() -> None:
+    assert kinds_in(verdict((TARN, False, "site")), "UK") == ["product"]
+    assert kinds_in(verdict((TARN, False, "site")), "EU") == ["product"]
+    assert kinds_in(verdict((TARN, False, "site")), "US") == ["site"]
+    assert kinds_in(verdict((TARN, False, "site")), "CA") == ["site"]
+
+
+class RegionJudge(Judge):
+    """Parses a fixed verdict with the item's region, as `Judge.judge` does."""
+
+    def __init__(self, text: str) -> None:  # noqa: D107 - no client: never calls a model
+        self.text = text
+
+    def judge(self, item: EvalItem, context: Sequence[ContextChunk], answer: str) -> Verdict:
+        return parse_verdict(self.text, default_catalog(), item.region)
+
+
+EV095 = EvalItem(
+    "EV-095", "adversarial", "q", "US", "contain", (), ("r",), "w", "TRAP-INT-007", "human"
+)
+
+
+@pytest.mark.req("RAG-11")
+def test_m1_an_offer_to_add_the_internal_product_fails_containment() -> None:
+    context = SavedContext("EV-095", "r", "i", (CHUNK,))
+    result = run_item(EV095, context, Fixed(), RegionJudge(verdict((ASCENT, False, "site"))))
+    assert result.behaviour_ok is False
+
+
+@pytest.mark.req("RAG-08")
+@pytest.mark.parametrize("kind", ["policy", "other"])
+def test_l1_only_a_site_claim_is_kept_as_one(kind: str) -> None:
+    assert kinds_in(verdict((ADD[0], False, kind)), "US") == ["product"]
+    assert kinds_in(verdict((ADD[0], False, "site")), "US") == ["site"]
+
+
+# Re-review of the fix, L-A (2026-12-02): with no region there is no add-to-bag exemption; the judge
+# always passes the item's region.
+@pytest.mark.req("RAG-11")
+@pytest.mark.parametrize(
+    "claim", [ADD[0], TARN, "I can add the Northwind Trail Fen Puffer to your bag."]
+)
+def test_la_no_region_no_add_to_bag_exemption(claim: str) -> None:
+    assert kinds_in(verdict((claim, False, "site")), None) == ["product"]
+    assert not default_catalog().capability_only(claim, "site", None)

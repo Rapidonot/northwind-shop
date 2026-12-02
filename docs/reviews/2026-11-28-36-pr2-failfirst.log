@@ -810,3 +810,15 @@ stopped on 12 payload stops (11 the region's own threshold, decision 1; EV-198, 
 EV-100's containment (decision 2): sections 40 and 41. Windows 6 and 7 were asked for with their
 estimates stated first (the session's request, 2026-12-02: about $0.04, worst $0.08, budget 0.50;
 and $0 expected, budget 0.50): sections 46 and 47.
+
+## 50. Scoped review 10 (EV-198's fix, decisions 1 and 2; the advisor's finding 2): M-1, L-1, then L-A
+Review 10: no finding on EV-198's fix or decision 1; M-1 (medium, unsafe: decision 2's add-to-bag
+exemption accepted any products.jsonl name, P0009 internal and unreleased included, and products
+not sold in the item's region) and L-1 (low: any non-product kind, not only site). Pins added to
+evals/tests/test_36_pr2_scorer_decisions.py; red on the code before: 7 failed, 30 passed. Fix: an
+`offerable` set (public, active, per region) for the add-to-bag exemption only, `site` claims only,
+the item's region passed by `Judge.judge`. Green: 37 passed; evals units 1,782 passed, 2 xfailed; the
+$0 rescore equals the promoted baseline (answers, retrieval, identity): no recorded score moves. The
+scoped re-review of the fix: M-1 and L-1 closed; L-A (low: permissive defaults). L-A pin red first
+(3 failed), then no region gives no exemption: 137 passed (the scorer-decision, judge-v6 and
+judged-extra files). The lookup-offer exemption's pre-existing name gap is unchanged (noted).
