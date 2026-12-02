@@ -786,7 +786,7 @@ pass unchanged. Rescore after (replay, $0): the candidate is identical to window
 summary, segments). Scan clean.
 
 ## 48. test-writer on the 2026-12-02 decisions (completeness, partner surface, region threshold)
-`services/assistant/tests/test_36_pr2_tw_decisions_2026_12_02.py` (not committed yet), written from
+`services/assistant/tests/test_36_pr2_tw_decisions_2026_12_02.py`, written from
 the criteria: 89 tests, 88 passed, 1 failed (reproduced): "We only carry two linen sheet sets." with
 full_searches {2} passes whole, but a stream split at 14, 15 or 16 characters ("We only carry " |
 "two …") drops it. Cause: pattern 7's count is an optional tail; with "We only carry " held and the
@@ -794,3 +794,7 @@ count not yet arrived, the match is complete and reads no count. Fails closed (t
 true claim; it never shows a false one). A fix on a scratch copy (pattern 7 requires the next word,
 a count or punctuation, so the match stays open until the count arrives) passes the failing case
 and every other test; it changes the check, which the user froze: the user's decision.
+
+The user's decision (2026-12-02): (b), keep the check frozen; the failing case committed as a
+strict xfail with its reason (stop 5, yes); the fix written out in full under row #37. After: 88
+passed, 1 xfailed.
