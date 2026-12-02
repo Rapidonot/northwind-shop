@@ -30,7 +30,14 @@ from northwind_assistant.output_check import (
 )
 from northwind_assistant.rag_client import RagEndpoint
 from northwind_assistant.tools import ToolState, record_live
-from northwind_assistant.turn import Citations, Reset, TextDelta, TurnEvent, stream_answer
+from northwind_assistant.turn import (
+    Citations,
+    Reset,
+    Surface,
+    TextDelta,
+    TurnEvent,
+    stream_answer,
+)
 from northwind_common import catalog_tool
 from northwind_common.llm import agent_runtime
 from northwind_llm_replay.scripted import ScriptedLLM
@@ -421,17 +428,17 @@ class One:
         return [RetrievedChunk("c1", "product", "P0003", "product", "A waterproof shell.")]
 
 
-def run(llm: ScriptedLLM, root: Path, surface: str | None) -> list[TurnEvent]:
+def run(llm: ScriptedLLM, root: Path, surface: Surface | None) -> list[TurnEvent]:
     runtime = agent_runtime(base_url=llm.url, root=root)
     with serve_retriever(One(), Caller) as (url, _):
 
         async def go() -> list[TurnEvent]:
-            extra = {} if surface is None else {"surface": surface}
+            rag = RagEndpoint(url, KEY)
+            caller = Caller(region="US")
+            if surface is None:  # the default, as every caller before row #36 PR 2
+                return [e async for e in stream_answer("Order it", caller, rag, runtime)]
             return [
-                e
-                async for e in stream_answer(
-                    "Order it", Caller(region="US"), RagEndpoint(url, KEY), runtime, **extra
-                )
+                e async for e in stream_answer("Order it", caller, rag, runtime, surface=surface)
             ]
 
         return asyncio.run(go())
@@ -454,7 +461,7 @@ def test_the_partner_gets_one_cut_answer_and_never_the_offer(tmp_path: Path) -> 
 
 @pytest.mark.req("SA-01")
 @pytest.mark.parametrize("surface", [None, "portal"])
-def test_the_portal_is_unchanged(tmp_path: Path, surface: str | None) -> None:
+def test_the_portal_is_unchanged(tmp_path: Path, surface: Surface | None) -> None:
     with ScriptedLLM() as llm:
         llm.reply_stream(*[ORDER_01[i : i + 7] for i in range(0, len(ORDER_01), 7)])
         events = run(llm, tmp_path, surface)
