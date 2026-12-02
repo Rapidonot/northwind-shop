@@ -625,6 +625,25 @@ ALL_PATTERNS: tuple[Pattern, ...] = (*PATTERNS, *REACH_PATTERNS)
 _SIZE_BEFORE = re.compile(rf"\b{_SIZE_WORD}[^\S\n]{{1,3}}(?:\d{{1,3}}\.)?$")
 
 
+# Row #36 PR 2 (the user's make e2e-scripted run, 2026-12-02): "one" right after one of these is a
+# pronoun ("That one is out of stock"), not the count 1. Only "one": any other number stays a count.
+_PRONOUN_ONE_BEFORE = re.compile(r"\b(?:that|this|the|which|each|another)[^\S\n]{1,3}$")
+
+
+# Row #36 PR 2, window 4 (the user's decision, 2026-12-02, "narrow exemption"): "the delivery date
+# ... when it's available." is no stock claim, only in exactly this form. "when"/"once", "it's"/"it
+# is", "available" ending its sentence (so the whole sentence is known when the stream decides), in
+# a sentence that says "delivery date" or "tracking" and names, cites and counts nothing.
+_WHEN_ITS = re.compile(r"\b(?:when|once)[^\S\n]{1,3}it(?:['’]s|[^\S\n]{1,3}is)[^\S\n]{1,3}$")
+_SENTENCE_END = re.compile(r"[*_~`]{0,4}[.!?](?=\s|$)")
+_DATE_SUBJECT = re.compile(r"\bdelivery[^\S\n]{1,3}date\b|\btracking\b")
+_ANY_COUNT = re.compile(rf"(?<![\w.,$£€¥]){_COUNT}(?![\w])")
+
+
+def _pronoun_one(text: str, start: int, number: str) -> bool:
+    return number == "one" and bool(_PRONOUN_ONE_BEFORE.search(text[max(0, start - 16) : start]))
+
+
 def _size_before(text: str, start: int) -> bool:
     """The user's stop 5 exemption (2026-11-28): the number starting at `start` comes right after
     "size", "sizes", "waist" or "inseam" (or is the decimal of "size 10.5"), so it is a size."""
@@ -1519,12 +1538,15 @@ class OutputCheck:
             need = number_value(wanted.group())
             return all(n < need for n in readings) if negated else all(n >= need for n in readings)
         if pattern.exempt == "live_stock":
+            if self._date_available(view, found, span):
+                return True
             if self._states_no_stock(view, found, span):
                 return True
             leading = _COUNT_IN.match(span)
             if leading and (
                 _size_before(view.text, start)
                 or _measurement(view.text, start, start + leading.end())
+                or _pronoun_one(view.text, start, leading.group())
             ):
                 # Row #36 PR 2, the user's stop 5 exemptions: "size 9 is in stock" names a size, and
                 # "60 x 102 in, is in stock" a measurement (the look, 2026-11-28), not a count. The
@@ -1544,6 +1566,19 @@ class OutputCheck:
             return stock_vouched(span, live, self._stock_negation(view, found))
 
         raise ValueError(f"unknown exemption: {pattern.exempt}")  # fail closed on a new kind
+
+    def _date_available(self, view: View, found: re.Match[str], span: str) -> bool:
+        """Row #36 PR 2, window 4: "... the delivery date when it's available." (`_WHEN_ITS`)."""
+        text, start, end = view.text, found.start(), found.end()
+        if span.strip() != "available" or not _WHEN_ITS.search(text, max(0, start - 16), start):
+            return False
+        if not _SENTENCE_END.match(text, end):
+            return False
+        starts = [b.end() for b in _BOUNDARY.finditer(text, 0, start)]
+        sentence = text[starts[-1] if starts else 0 : end]
+        if not _DATE_SUBJECT.search(sentence) or _ANY_COUNT.search(sentence):
+            return False
+        return not (_CITES_PRODUCT.search(sentence) or self._named_products(sentence))
 
     def _free_shipping_figure(
         self, view: View, found: re.Match[str], span: str, *, final: bool

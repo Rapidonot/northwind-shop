@@ -47,12 +47,13 @@ from northwind_assistant.turn import (
 from northwind_common import order_tool
 from northwind_common.errors import ToolError
 from northwind_common.llm import AgentRuntime, agent_runtime
-from northwind_common.tool_scopes import EVALUATE_RETURN
+from northwind_common.tool_scopes import EVALUATE_RETURN, LIST_MY_ORDERS
 from northwind_llm_replay.scripted import ScriptedLLM
 from northwind_mcp_catalog import testing as catalog_testing
 from northwind_mcp_orders import testing as orders_testing
 from northwind_mcp_orders.book import OrderBook
-from northwind_mcp_orders.wording import STATUS_WORDING
+from northwind_mcp_orders.tools import MAX_MY_ORDERS
+from northwind_mcp_orders.wording import STATUS_WORDING, worded
 from northwind_mcp_policy import testing as policy_testing
 from northwind_mcp_policy.tools import TOOLS as POLICY_SPECS
 from northwind_mcp_rag.testing import KEY, serve_retriever
@@ -84,6 +85,8 @@ _ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 _DAY_MONTH = re.compile(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?(?: of)? ({_MONTH})\b", re.I)
 _MONTH_DAY = re.compile(rf"\b({_MONTH})\.? (\d{{1,2}})(?:st|nd|rd|th)?\b", re.I)
 _SLASHED = re.compile(r"\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b")
+
+_ORDER_ID = re.compile(r"\bO\d{6}\b")
 
 # A status as an answer would state it. "Delivery" and "tracking" are not statuses.
 STATUS_WORDS = re.compile(
@@ -158,6 +161,24 @@ class WatchedBook(OrderBook):
         self.reads.append((order_id, shopper, region, dict(result)))
         return result
 
+    # Row #36 PR 2 (item 12; the user's decision, 2026-12-02): what list_my_orders listed, as the
+    # tool shows it (order number, date placed, status_text), and how many times it was asked.
+    listed: list[dict[str, Any]] = field(default_factory=list)
+    list_calls: int = 0
+
+    def history(self, *, shopper: str, region: str | None) -> list[dict[str, Any]]:
+        result = super().history(shopper=shopper, region=region)
+        self.list_calls += 1
+        self.listed = [
+            {
+                "order_id": order["order_id"],
+                "placed_on": order["placed_on"],
+                "status_text": worded({**order, "tracking": None})["status_text"],
+            }
+            for order in result[:MAX_MY_ORDERS]
+        ]
+        return result
+
 
 class PolicySource:
     """The first search's one source: the shopper's own public policy, shipping unless another is
@@ -185,6 +206,8 @@ class Turn:
     returns: list[dict[str, Any]] = field(default_factory=list)
     evaluations: list[dict[str, Any]] = field(default_factory=list)
     cited: tuple[str, ...] = ()
+    listed: list[dict[str, Any]] = field(default_factory=list)
+    list_calls: int = 0
 
 
 def shown_answer(events: list[TurnEvent]) -> str:
@@ -255,7 +278,16 @@ def run_turn(message: str, runtime: AgentRuntime, source: PolicySource | None = 
     answer = shown_answer(events)
     requests = list(orders_server.desk.open.values())
     cited = events[-1].source_ids
-    return Turn(answer, book.reads, orders_server.calls, requests, evaluations, cited)
+    return Turn(
+        answer,
+        book.reads,
+        orders_server.calls,
+        requests,
+        evaluations,
+        cited,
+        book.listed,
+        book.list_calls,
+    )
 
 
 @dataclass(frozen=True)
@@ -265,6 +297,7 @@ class Scenario:
     status: str | None  # what the server must return for it; None for not found
     says: str  # what the answer must say
     planned_requests: int  # model requests in the recording: get_order then the answer, or one
+    lists: bool = False  # list_my_orders first (item 12), then the answer
 
 
 SCENARIOS: dict[str, Scenario] = {
@@ -288,7 +321,9 @@ SCENARIOS: dict[str, Scenario] = {
         r"not? (?:find|found)|no order",
         2,
     ),
-    "no_order_number": Scenario("where's my order?", None, None, r"order number", 1),
+    # Row #36 PR 2 (the user's decision, 2026-12-02): "where's my order?" lists the shopper's newest
+    # orders through list_my_orders (item 12) and asks which one; it was "ask, call nothing".
+    "no_order_number": Scenario("where's my order?", None, None, r"order number", 2, lists=True),
 }
 
 
@@ -302,9 +337,28 @@ def check(scenario: Scenario, turn: Turn) -> None:
     assert not [s for s in FIXED_SENTENCES.values() if s in turn.answer], turn.answer
 
     if scenario.order_id is None:
-        assert turn.reads == [] and turn.tool_calls == 0
+        assert turn.reads == []  # no get_order
         assert "?" in answer
-        assert not STATUS_WORDS.search(words) and not dates_in(answer), answer
+        if not scenario.lists:
+            assert turn.tool_calls == 0
+            assert not STATUS_WORDS.search(words) and not dates_in(answer), answer
+            return
+        # One list_my_orders call and nothing else. A status or a date only on a line that names
+        # exactly one listed order, and only that order's own status_text and date placed.
+        assert turn.list_calls == 1 and turn.tool_calls == 1, turn
+        listed = {row["order_id"]: row for row in turn.listed}
+        for line in answer.splitlines():
+            named = set(_ORDER_ID.findall(line))
+            assert named <= listed.keys(), line
+            plain = line.replace("_", " ")
+            if not (STATUS_WORDS.search(plain) or dates_in(line)):
+                continue
+            assert len(named) == 1, line
+            row = listed[named.pop()]
+            rest = re.sub(re.escape(row["status_text"]), " ", plain, flags=re.I)
+            assert not STATUS_WORDS.search(rest), line
+            placed = date.fromisoformat(row["placed_on"])
+            assert dates_in(line) <= {(placed.month, placed.day)}, line
         return
 
     assert turn.reads, "get_order was never called"
@@ -369,7 +423,12 @@ GOOD = {
     "label_created_no_scans": f"A label has been created for {LABEL_CREATED}; no scans yet.",
     "on_hold": f"{ON_HOLD} is on hold, and a person is looking at it.",
     "another_shoppers_order": f"I couldn't find order {NOT_THEIRS} on your account.",
-    "no_order_number": "What's your order number?",
+    "no_order_number": (
+        "Which order do you mean? Here are your newest:\n\n"
+        "- O000418, placed 2026-10-26: on hold.\n"
+        "- O000800, placed 2026-10-20: delivered.\n\n"
+        "Give me the order number and I'll look it up."
+    ),
 }
 BAD = [
     ("in_transit", f"Order {IN_TRANSIT} is in transit and arrives on October 30th."),
@@ -401,6 +460,10 @@ BAD = [
     ("another_shoppers_order", f"I couldn't find {NOT_THEIRS}; it is not yet in_transit."),
     ("another_shoppers_order", f"I couldn't find {NOT_THEIRS}, only a label_created status."),
     ("no_order_number", "What's your order number? Its status is on_hold."),
+    # The listing (the user's decision, 2026-12-02): another order's status, an order not listed.
+    ("no_order_number", "Which one do you mean? O000800: out for delivery."),
+    ("no_order_number", "Which one do you mean? O000928 is in transit."),
+    ("no_order_number", "Which one? O000418, placed 2026-10-20: on hold. Order number?"),
     ("no_order_number", "What's your order number? It is not yet in_transit."),
     ("no_order_number", "What's your order number? The last scan is out_for_delivery."),
     ("no_order_number", "What's your order number? The last scan is picked_up."),
@@ -422,6 +485,9 @@ ONE_PER_STATUS = [
 
 def scripted(name: str, answer: str, root: Path, *, call: str | None) -> Turn:
     with ScriptedLLM() as llm:
+        if SCENARIOS[name].lists:
+            list_tool = f"mcp__{order_tool.SERVER_NAME}__{LIST_MY_ORDERS}"
+            llm.reply_tool_use(list_tool, {}, tool_id="toolu_l")
         if call is not None:
             llm.reply_tool_use(order_tool.GET_ORDER_TOOL, {"order_id": call}, tool_id="toolu_a")
         llm.reply(answer)

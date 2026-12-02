@@ -513,3 +513,28 @@ check, so the check did not change; this PR's prompt changed the model's wording
   (item 12) and listed the 5 newest orders with their status_text, then asked which one; the
   scenario expects no tool call. The prompt's rule names "latest or recent orders" (list) and
   "another order" (ask for the number); "where's my order?" is neither.
+
+## 26. The user's decisions on window 4, and their make e2e-scripted run (2026-12-02)
+Window 4 (all three as the user chose): test_36_pr2_date_available.py 8 failed before the narrow
+"when it's available" exemption, 30 passed after (8 pass cases, 11 still-blocked cases, both paths);
+return_eligible may_show += the confirmation sentence; no_order_number accepts the listing (one
+list_my_orders call, a status or date only on a line naming one listed order, its own status_text
+and date placed; 3 new BAD pins). Order, return and chk07 readers in replay: 287 passed, 1 xfailed.
+The user's make e2e-scripted (their terminal): 2 failed.
+1) cart.e2e.ts out-of-stock add: "That one is out of stock, so I didn't add it." -> the stock
+   sentence. Cause (PR 2, not origin/main): the reach rule read the pronoun "one" in "that one" as
+   the count 1. Reproduced in-process (ScriptedLLM, real mcp-catalog refusal, real check).
+   (a) The shown answer is what the gateway keeps for <earlier_turns>; no cassette of any suite holds
+   an earlier-turns block, so no recorded suite misses after the fix (assistant-followups, W7, would
+   be the first). (b) W3's recorded refusal ("...because it's out of stock right now...") came
+   through the check byte-identical.
+   test_36_pr2_pronoun_one.py: 12 failed before ("one" after that/this/the/which/each/another is a
+   pronoun; the stock words are still checked as polarity), 26 passed after; the repro shows the
+   sentence unchanged.
+2) chat.e2e.ts scroll test: scrollTop 7 after asking while scrolled up (bound < 5). KNOWN, not
+   fixed: Chromium cannot launch in the sandbox (MachPortRendezvous permission denied), so no fix
+   can be verified here. Nothing in the portal scrolls the box but the hook (pinned is false there)
+   and the citation click. Suspected, unverified: the browser's scroll anchoring. The 5 px bound is
+   unchanged.
+The user's change of approach (2026-12-02): live development only; W5-W12 cancelled; replay misses
+collected, not stopped on; one misses-only batch recording at the final head, for CI only.
