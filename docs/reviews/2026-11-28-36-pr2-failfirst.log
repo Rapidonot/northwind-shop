@@ -592,3 +592,12 @@ Diff: make review-diff REVIEW_DIFF=$TMPDIR/northwind-review-36.diff (base 1e9b40
   in the batch plan's reader runs.
 - Unconfirmed (a)/(b) before the cart fix: the answers were given to the user in the session's
   messages before the fix was written (the fix and the W4 decisions share commit e786dd1).
+
+## 31. The user's answers on the batch plan (2026-12-02)
+Gate-change PR (a): skipped here, its own row later. The list_my_orders exception: yes. The scroll
+test: option (a), `overflow-anchor: none`; the user runs make e2e-scripted (Chromium cannot start
+in the sandbox). test_index: nothing to decide. Windows 10-12: not answered, so not recorded.
+test_internal_text.py: the new pins red before the change (2 failed: the recorded W4 cassette and
+test_a_bare_list_my_orders_call_passes_the_control); after (NO_ARGUMENT_TOOLS = get_cart and
+list_my_orders, the same conditions): 31 passed, the 5 "nothing wider" cases blocked.
+Portal after the CSS line: vitest 32 files 531 passed, tsc clean.

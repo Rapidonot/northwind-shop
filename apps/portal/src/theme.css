@@ -881,6 +881,9 @@ p {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* Row #36 PR 2 (the user's option (a), 2026-12-02): the chat keeps its own place (useStickToLatest);
+     the browser's scroll anchoring moved a shopper who had scrolled up (7 px in the e2e run). */
+  overflow-anchor: none;
   display: flex;
   flex-direction: column;
   gap: 12px;
