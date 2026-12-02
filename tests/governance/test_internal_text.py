@@ -245,7 +245,7 @@ def test_a_text_bearing_response_with_its_text_removed_still_fails() -> None:
     ],
 )
 def test_any_other_response_without_text_still_fails(body: str) -> None:
-    """Failing-first (2): only a bare get_cart or list_my_orders call is excepted from the control."""
+    """Failing-first (2): only a bare get_cart or list_my_orders call is excepted."""
     assert not streamed_text(body)
     assert not _passes(body)
 
