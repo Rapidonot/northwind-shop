@@ -655,7 +655,18 @@ _CLAUSE_STOP = re.compile(r"[.;!?\n]")
 # Scoped review 6, F3: every negation word the module knows (`_NEGATION`), and "cannot".
 _REST_NEGATION = re.compile(
     r"\b(?:not|no|never|none|nothing|nowhere|neither|nor|cannot|without|lack(?:s|ing)?)\b"
-    r"|n['’]t\b|\b(?:is|are|was|were|do|does|did|has|have|had|ca|wo)nt\b"  # the second round, N1
+    r"|n['’]t\b"
+    # The second round, N1, and review 7: contractions written with no apostrophe.
+    r"|\b(?:is|are|was|were|do|does|did|has|have|had|ca|wo|could|would|should|must|need)nt\b"
+    r"|\baint\b"
+)
+# Scoped review 7, S7-1: a negation reverses the claim only when it governs the stock word, right
+# before it with at most one word between ("isn't on hand", "cannot be on hand", "without stock").
+# Its own name: `_GOVERNING_NEGATION` below is another rule's.
+_LEFT_OUT_GOVERNS = re.compile(
+    r"(?:\b(?:not|never|nowhere|without|lack(?:s|ing)?|cannot|aint)\b|n['’]t\b"
+    r"|\b(?:is|are|was|were|do|does|did|has|have|had|ca|wo|could|would|should|must|need)nt\b)"
+    rf"(?:{_S}[^\W\d_]{{1,12}})?{_S}{_STOCK_WORD}\b[*_~`]*$"
 )
 
 
@@ -917,7 +928,7 @@ _BARE_PRODUCT_ID = re.compile(r"\bp\d{4}")  # on the casefolded view; "p0006m" t
 _PARAGRAPH_BREAK = re.compile(r"\n[^\S\n]*\n")
 # Scoped review 6, second round, N3: the threshold sentence's stop, also after citation markers
 # ("qualify.[1] Shipping"); the stream waits for the space after them, as the whole text reads it.
-_THRESHOLD_STOP = re.compile(r"[.!?](?:\[[^\]\n]{1,40}\])*(?=\s)|\n")
+_THRESHOLD_STOP = re.compile(r"[.!?](?:\[[^\[\]\n]{1,64}\])*(?=\s)|\n")  # review 7: 64
 _POSSESSIVE = re.compile(r"\b(?:your|my|you['’]ve|i['’]ve|you['’]re)\b")
 _CITES_PRODUCT = re.compile(r"\[[^\]\n]{0,60}\bp\d{4}")
 _FREE_SHIPPING = re.compile(
@@ -1276,7 +1287,8 @@ class OutputCheck:
     _deltas: list[tuple[int, int]] = field(default_factory=list)
     _consumed: int = 0  # raw text before this is decided: sent, or dropped and replaced
     _plain_since: int = 0  # raw text since here was sent unchanged, so `shown` ends with it
-    _finishing: bool = False  # the model finished: the raw text is whole (row #36 PR 2, N2)
+    # The model finished: the raw text is whole (row #36 PR 2, N2); no caller sets it (review 7).
+    _finishing: bool = field(default=False, init=False)
     _dropping: Match | None = None
     _lead: str = field(default="", repr=False)
     _drop_from: int = 0  # where the dropping state's boundary search goes on from
@@ -1607,6 +1619,7 @@ class OutputCheck:
                     _NEGATIVE.search(span)
                     or negation is not False
                     or len(_REST_NEGATION.findall(span)) > 1  # test-writer finding 4
+                    or not _LEFT_OUT_GOVERNS.search(span)  # review 7, S7-1
                 ):
                     return False
                 negation = True

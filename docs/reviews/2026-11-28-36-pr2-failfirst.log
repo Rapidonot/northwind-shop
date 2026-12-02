@@ -668,3 +668,12 @@ FASTEMBED_CACHE_PATH=$HOME/.cache/fastembed (the Makefile's default); without it
 fetch the embedding model, a follow-up search the model wrote has no frozen vector, and the search
 fails, which reads as 3 false misses. Every reader with it set: 62 + 78 passed; test_rag10_rounds
 (the followups window) and test_frozen_vectors (the promote) as expected. Scan clean.
+
+## 37. Scoped review 7: S7-1 low unsafe (an N1 regression), S7-2/S7-3 low; red before
+Red before: 9 (S7-1's three inputs at 0 and "couldnt" at 5, both paths; the exact-sentence pin).
+The first fix named its regex `_GOVERNING_NEGATION`, which an older rule of the same name later in
+the module overrode: 20 pins went red (true negated claims blocked). Renamed `_LEFT_OUT_GOVERNS`;
+no module-level name is defined twice now. After: the check, red-team and decision-A files 628
+passed. Fixes: S7-1 the governing negation; the contractions; S7-2/S7-3 the exemption bounded to
+the sentence from "find", pinned exactly; the 64-character marker; `_finishing` init=False.
+After review 7's fixes: services/assistant/tests 3664 passed, 1 failed (test_rag10_rounds, the followups window), 44 xfailed; the recorded journeys, red team and intents 224 passed (replay, FASTEMBED_CACHE_PATH set). A low, so no further re-review; the post-batch scoped security pass covers it.

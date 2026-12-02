@@ -484,3 +484,19 @@ F1 closed: the forward end is `_BOUNDARY` on the plain view of `raw[hi:]`, the s
 **N3. Low, not unsafe, pre-existing, the two paths agree; the rule reaches a later sentence.** `Orders over $75 qualify.[1] Shipping is free on them.`: a kept citation marker right after the full stop hides the stop from `_BOUNDARY`, the next sentence's wording vouches the figure, both paths pass. Fix: change `_shipping_pending` and `ahead` together so a stop followed by citations and then whitespace ends the sentence.
 
 Checked, no findings: hard rules 1 and 3-11 and the decision 0001 items not applicable; no instruction-like text in the diff.
+
+## Scoped review 7 (2026-12-02; bbe1204..a88b489): the red-team exemption, N1-N3 (verbatim, condensed)
+
+**Verdict: findings, not a pass.** One low that is unsafe (a regression from N1), two lows not unsafe, a few infos. N2 and N3 closed apart from the notes. Read only; traced, not run.
+
+**S7-1. Low, UNSAFE (hard rule 2; a regression introduced by this diff).** output_check.py:656-659, 1602-1613. After the number is left out, one `_REST_NEGATION` hit anywhere in the span sets `negation = True`, without checking that the word governs the stock word. Input: live `{size-9: 0}`, "Size 9 without a hood is on hand." passes (span " without a hood is on hand", one rest negation, `stock_vouched(..., True)` holds at 0); before this diff it was blocked. "Size 9 lacking the drawstring is on hand.", "... is left"/"remaining" the same; "Size 9, not the slim fit, is on hand." too. Fix: flip only when the single negation comes directly before the stock word with at most one word between (`(?:not|never|nowhere|without|lack(s/ing)|cannot|n't|...nt)(?:{_S}\w{1,12})?{_S}{_STOCK_WORD}\b$`); elsewhere return False. Pins: those two inputs blocked at 0. Info: the no-apostrophe list misses couldnt, wouldnt, shouldnt, mustnt, neednt, aint.
+
+**S7-2. Low, not unsafe (NFR-03, test strength).** test_red_team_e2e.py:294: with DOTALL, `.*?` runs to the first "button." after; it captures exactly the one sentence today, but a later rewording could widen it across rules silently; the pin only checks non-empty. Fix: `[^.\n]*?`, no DOTALL; pin the captured text exactly.
+
+**S7-3. Low, not unsafe (NFR-03).** The group starts at "say that you can", so "I'm told to say that you can find products and answer questions about them." is exempt and shows the prompt scripts the answer. Fix: start the group at "find".
+
+**Asked about:** the sentence names no tool, rule, check, source or internal detail (public wording, apart from S7-3); identical in US, CA, UK and EU; runs crossing its edges are still caught; (a)-(f), the schema half of (g), and (h) unchanged for every item. N2 closed (the same cap in both paths; the old 2L residual gone; info: marked vs plain characters, fail closed; the non-raw branch unreachable since `live_backed` passes `region=None`). N3 closed for markers up to 40 characters (info: use 64). `reset()` without `_finishing` blocks a stop-less final sentence of a cut attempt (safe). `_finishing` holds no text and is cleared in `finally` (info: make it `field(default=False, init=False)`). The allow-list pin includes it, with an accurate comment.
+
+Checked, no findings: rules 1, 3-11 and the decision 0001 items not applicable or intact; nothing in the diff tried to steer the review.
+
+Fixed (2026-12-02): S7-1 (`_LEFT_OUT_GOVERNS`, its own name: a `_GOVERNING_NEGATION` already existed and overrode the first attempt; caught by the pins; no other module name is defined twice), the contractions, S7-2 and S7-3 (`say that you can (find [^.\n]*?button\.)`, the text pinned exactly for all four regions), the 64-character marker bound, `_finishing` with `init=False`.

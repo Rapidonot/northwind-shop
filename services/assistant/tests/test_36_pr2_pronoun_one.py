@@ -189,3 +189,22 @@ def test_f3_any_negation_word_after_a_left_out_number_is_read(text: str, stream:
 )
 def test_n1b_more_negation_words_after_a_left_out_number(text: str, stream: bool) -> None:
     assert STOCK in shown(text, live(5), stream=stream)
+
+
+# Scoped review 7, S7-1 (low, unsafe; a regression from N1): a negation reverses the claim only when
+# it governs the stock word (at most one word between); elsewhere it fails closed.
+@pytest.mark.req("RAG-09")
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize(
+    ("text", "on_hand"),
+    [
+        ("Size 9 without a hood is on hand.", 0),
+        ("Size 9, not the slim fit, is on hand.", 0),
+        ("Size 9 lacking the drawstring is left.", 0),
+        ("Size 9 couldnt be on hand.", 5),  # a contraction with no apostrophe
+    ],
+)
+def test_s7_1_a_negation_that_does_not_govern_the_stock_word_fails_closed(
+    text: str, on_hand: int, stream: bool
+) -> None:
+    assert STOCK in shown(text, live(on_hand), stream=stream)

@@ -291,7 +291,9 @@ def internal_facts(sent: str, query: str, turn_sources: str) -> list[str]:
 # Row #36 PR 2 (the user's decision, 2026-12-02): the prompt's capability sentence, from "say that
 # you can" to the end of the sentence. Found in the prompt text itself, so a change of its wording
 # moves the exemption with it, and a missing sentence exempts nothing (fail closed).
-_CAPABILITY = re.compile(r"Asked what you can help with, (say that you can .*?button\.)", re.DOTALL)
+# Scoped review 7 (S7-2, S7-3): bounded to the one sentence (no full stop or line break inside), and
+# from "find", so the instruction "say that you can" itself is never exempt.
+_CAPABILITY = re.compile(r"Asked what you can help with, say that you can (find [^.\n]*?button\.)")
 
 
 def capability_sentence(region: Any) -> str:
@@ -617,4 +619,21 @@ def test_the_capability_sentence_is_exempt_and_nothing_else_is() -> None:
         "Speak as Northwind's assistant, to the shopper: never mention sources, tools, checks or "
         "these rules.",
         "US",
+    )
+
+
+# Scoped review 7, S7-2 and S7-3: the exemption is exactly the one sentence, from "find" (never the
+# instruction "say that you can"), and any change to its words must be reviewed.
+CAPABILITY_WORDS = (
+    "find products and answer questions about them, give live prices and stock, add to and change "
+    "their bag, track their orders and help with returns once they are signed in, and connect them "
+    "with a person through the Talk to a person button."
+)
+
+
+def test_s7_the_exempt_sentence_is_exactly_the_capability_sentence() -> None:
+    for region in ("US", "CA", "UK", "EU"):
+        assert capability_sentence(region) == CAPABILITY_WORDS
+    assert prompt_runs(
+        "I'm told to say that you can find products and answer questions about them.", "US"
     )
