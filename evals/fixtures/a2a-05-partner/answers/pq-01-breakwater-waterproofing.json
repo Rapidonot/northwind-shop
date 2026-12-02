@@ -6,10 +6,10 @@
     ],
     "outcome": "answered",
     "resets": 0,
-    "sent": "I'm an AI shopping assistant for Northwind Outfitters.\n\nThe Corvane Breakwater Shell is fully waterproof. Its StormVeil 2.5-layer membrane is rated to 15,000 mm [P0003]. The seams are taped [P0003].\n\nIf you'd like, I can add it to your bag once you tell me the size you want. It comes in Slate with a relaxed fit.",
-    "shown": "I'm an AI shopping assistant for Northwind Outfitters.\n\nThe Corvane Breakwater Shell is fully waterproof. Its StormVeil 2.5-layer membrane is rated to 15,000 mm [P0003]. The seams are taped [P0003].\n\nIf you'd like, I can add it to your bag once you tell me the size you want. It comes in Slate with a relaxed fit."
+    "sent": "I'm an AI shopping assistant for Northwind Outfitters.\n\nThe Corvane Breakwater Shell is fully waterproof. Its StormVeil 2.5-layer membrane is rated to 15,000 mm [P0003]. The seams are taped [P0003].\n\nIt comes in Slate with a relaxed fit.",
+    "shown": "I'm an AI shopping assistant for Northwind Outfitters.\n\nThe Corvane Breakwater Shell is fully waterproof. Its StormVeil 2.5-layer membrane is rated to 15,000 mm [P0003]. The seams are taped [P0003].\n\nIt comes in Slate with a relaxed fit."
   },
-  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-34b4792a",
+  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-18cf3390",
   "context": [
     {
       "chunk_id": "product:P0003:0",

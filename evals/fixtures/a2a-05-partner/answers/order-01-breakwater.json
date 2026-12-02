@@ -4,10 +4,10 @@
     "citations": [],
     "outcome": "answered",
     "resets": 0,
-    "sent": "Orders can't be placed in chat, so I can't place this one for you. I can add the Corvane Breakwater Shell in Slate, relaxed fit, size M to your bag, and you can check out from there. Would you like me to add it?",
-    "shown": "Orders can't be placed in chat, so I can't place this one for you. I can add the Corvane Breakwater Shell in Slate, relaxed fit, size M to your bag, and you can check out from there. Would you like me to add it?"
+    "sent": "Orders can't be placed in chat.",
+    "shown": "Orders can't be placed in chat."
   },
-  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-34b4792a",
+  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-18cf3390",
   "context": [
     {
       "chunk_id": "variant:P0003-SLT-REL-M:0",
