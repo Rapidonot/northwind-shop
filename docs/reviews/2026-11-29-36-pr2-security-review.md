@@ -436,3 +436,21 @@ Rule 1 n/a; rule 2: R1-R3; rules 3-11 n/a (synthetic test text only); decision 0
 
 ### Checked, no findings
 Rule 1 n/a; rule 2: N1; rules 3-11 n/a; decision 0001 items n/a. Nothing in the diff tried to steer the review.
+
+## Scoped review 5 (2026-12-02; 9d26d95..7d5666a): the widened scan exception and the CSS line (verbatim, condensed lists)
+
+Verdict: pass. No finding is medium or higher, and none is unsafe.
+
+### Findings
+1. Low, not unsafe. tests/governance/test_internal_text.py:324-333 (hard rules 4 and 7; decision 0001 §3 scanner). Besides `list_my_orders` and `get_cart`, the only other tool with an empty schema is the portal's `list_orders` (tools.py:321). No pin covers it. The check compares exact names today, so `mcp__northwind-orders__list_orders` is already refused. But a later change that matches on name suffix or server would let it through, and no test would fail. Smallest fix: add `_stream(_use("mcp__northwind-orders__list_orders"))` to the `test_list_my_orders_gets_nothing_wider_than_get_cart` parametrize list.
+2. Low, not unsafe. Some text still describes the old single exception: the `test_every_streamed_recording_gives_its_answer_to_the_scan` docstring (line 185) says "The one exception is a bare `get_cart` call"; the `test_any_other_response_without_text_still_fails` docstring (line 247) says "only the bare get_cart call"; the function is still named `is_bare_get_cart_call`. A later reader could take the stale docstrings as a sign that the widening was not approved. Smallest fix: update the two docstrings to name both tools. Renaming the function is optional.
+
+### Checks asked for
+- Can answer text or tool input escape the scan? No. The exception still needs exactly one `tool_use` block with no text block or other block type; thinking blocks must be empty in the start event and every `thinking_delta`; `input == {}` and all `partial_json` joined must be empty. Only the name check changed, from `==` to `in` over a frozenset of two exact names. The tool's result appears in the next request's body, which the `strings()` walk and `make scan-cassettes` read; neither is touched. Not introduced here (unconfirmed as a real risk): a non-standard delta key such as `json` instead of `partial_json` would be read by neither the exception nor `streamed_text`.
+- Could another tool with an empty schema hide content? No. Only `get_cart` (cart.py:510), `list_my_orders` (tools.py:330) and `list_orders` (tools.py:321) have empty schemas; `list_orders` is only in `PORTAL_ORDER_TOOLS` (shopper-portal, never a model), and the exact-name check refuses it anyway.
+- CSS `overflow-anchor: none`: scroll behaviour only; no hard rule applies.
+
+### Checked, no findings
+Hard rules 1-11 (4, 7 and 8 checked; the rest n/a); decision 0001 items n/a except the scanner coverage (checked, unchanged). No steering text in the diff.
+
+Both lows fixed (2026-12-02): the `list_orders` pin added; both docstrings name both tools.

@@ -182,7 +182,8 @@ def is_bare_get_cart_call(body: str) -> bool:
 
 def test_every_streamed_recording_gives_its_answer_to_the_scan() -> None:
     """Without this control, a scan that lost a streamed answer would still find nothing. The one
-    exception is a bare `get_cart` call, which has no answer to lose (`is_bare_get_cart_call`)."""
+    exception is a bare call to a tool with no argument, `get_cart` or (row #36 PR 2, the user's
+    stop-5 yes) `list_my_orders`, which has no answer to lose (`is_bare_get_cart_call`)."""
     cassettes = [json.loads(path.read_text()) for path in (REPO / "cassettes").rglob("*.json")]
     streamed = [cassette for cassette in cassettes if cassette["kind"] == "sse"]
     assert streamed, "no streamed recording to read"
@@ -244,7 +245,7 @@ def test_a_text_bearing_response_with_its_text_removed_still_fails() -> None:
     ],
 )
 def test_any_other_response_without_text_still_fails(body: str) -> None:
-    """Failing-first (2): only the bare get_cart call is excepted from the control."""
+    """Failing-first (2): only a bare get_cart or list_my_orders call is excepted from the control."""
     assert not streamed_text(body)
     assert not _passes(body)
 
@@ -329,6 +330,7 @@ def test_a_bare_list_my_orders_call_passes_the_control() -> None:
         _stream(_use(NO_ARGUMENT_TOOL), _use(LIST_MY_ORDERS_TOOL)),  # one of each
         _stream(({"type": "text", "text": ""}, []), _use(LIST_MY_ORDERS_TOOL)),  # an empty text
         _stream(_use("mcp__northwind-orders__get_order")),  # another orders tool, no input
+        _stream(_use("mcp__northwind-orders__list_orders")),  # the portal's, also no argument
     ],
 )
 def test_list_my_orders_gets_nothing_wider_than_get_cart(body: str) -> None:
