@@ -19,7 +19,12 @@ FIXTURES = REPO / "data/fixtures"
 ITEMS = load_items(SET_PATH)
 
 OLD_COUNT = 102
-OLD_HASH = "e3d6d6f9119ca5281c9e8846661d683380bbd5325987310080617713e57fd404"
+# Row #36 PR 2 (the user's decision, 2026-12-02): EV-029's first reference fact adds the Brindlemoor
+# Squall Rain Jacket (P0008: waterproof, relaxed fit, within budget), which also meets the query
+# and which the answer lists; the reference left it out (`docs/reviews/2026-12-02-36-pr2-drop-
+# classification.md`). That one line is the only change to the first 102; `relevant_sources` is
+# unchanged. Before: e3d6d6f9119ca5281c9e8846661d683380bbd5325987310080617713e57fd404.
+OLD_HASH = "f7d441d9236989a3786b728fa90476b7f0c07a3b9b5980372e7ac8fd5eb389a9"
 PREP_END = 300
 PLANTED_END = 308
 # Every item #32 added (EV-103 to EV-308): the hard-rule checks (2 and 7) cover all of them.
