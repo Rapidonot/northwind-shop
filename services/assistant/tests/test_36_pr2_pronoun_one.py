@@ -107,3 +107,39 @@ def test_f1_a_unit_one_or_an_earlier_count_is_still_checked(text: str, stream: b
 )
 def test_r1_r2_only_one_as_the_subject_of_is_was_is_a_pronoun(text: str, stream: bool) -> None:
     assert STOCK in shown(text, live(5), stream=stream)
+
+
+# The second re-review, N1 (low, unsafe; 2026-12-02): after a number is left out (a size, a
+# measurement or a pronoun "one"), a negation in the rest is read ("That one isn't on hand": none).
+@pytest.mark.req("RAG-09")
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize(
+    ("text", "on_hand", "passes"),
+    [
+        ("That one isn't on hand.", 5, False),
+        ("That one isn't on hand.", 0, True),
+        ("That one is not left.", 5, False),
+        ("That one is not left.", 0, True),
+        ("Size 9 isn't on hand.", 5, False),
+        ("Size 9 isn't on hand.", 0, True),
+        ("That one isn't out of stock.", 5, False),  # a double negation: fail closed
+    ],
+)
+def test_n1_a_negation_after_the_left_out_number_is_read(
+    text: str, on_hand: int, passes: bool, stream: bool
+) -> None:
+    result = shown(text, live(on_hand), stream=stream)
+    assert (result == text) is passes, result
+
+
+# The second re-review's R2 pin, sharper: the count 50 to 64 characters before "one", on a list line
+# held in the stream for more than 2L characters.
+@pytest.mark.req("RAG-09")
+@pytest.mark.parametrize("stream", [False, True])
+def test_r2_a_count_far_back_on_a_long_list_line_is_read(stream: bool) -> None:
+    text = (
+        "- We have 2 of the Torrent rain jackets in deep navy blue, and that one is in stock, "
+        + "with a hood that packs into its collar and taped seams on every panel " * 3
+        + "\n- Next line."
+    )
+    assert STOCK in shown(text, live(5), stream=stream)

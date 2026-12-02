@@ -411,3 +411,28 @@ Smallest fix: read the clause from the raw stream, as F3 now does (`view.raw_spa
 
 ### Checked, no findings
 Rule 1 n/a; rule 2: R1-R3; rules 3-11 n/a (synthetic test text only); decision 0001 items n/a. Nothing in the diff tried to steer the review.
+
+## Second scoped re-review, the R1-R3 fixes (2026-12-02; aee43c3..a812b9b), verbatim
+
+**Verdict: F1, R1, R2 and R3 are closed.** One low remains (N1). It is on the same path, but it is not a count and not a regression against origin/main. I traced everything by hand through the code; I have no Bash, so none of it was run.
+
+### Closure, exactly
+- **F1(a): closed.** A stock word directly after "one" ("the one left", "that one in stock") is refused by `_STOCK_AFTER_ONE`. Under the `_ONE_IS` allow-list, "one" is a pronoun only as the subject of is/was, optionally with "in <one word>" between. Anything else keeps "one" as the count 1.
+- **R1: closed.** "the one still in stock", "the one we have left", "one that's left" and "a few of the one in Charcoal in stock" all fail `_ONE_IS` and are read as the count 1. "one" + "is" cannot hide a count after it: a count later in the span is vouched by `stock_vouched`'s `_COUNT_IN`; a second "one" is read on its own, as count 1.
+- **F1(b): closed.** `_ANY_COUNT` is read over the clause before "one", back to the last `[.;!?\n]` within L. With no stop and the window not reaching raw 0, it fails closed.
+- **R2: closed.** The clause is now `self._view(self._back(raw_lo, L), raw_lo)` on `self._raw`, the same in the stream and the whole text; `live_backed` (no raw) reads its whole-text view; slicing cannot fake a count boundary.
+- **R3: closed.** `_SIZE_WORD_ANY` on the casefolded plain sentence catches "xl", "medium" and "large"; it cannot match inside "i'm", "it's" or "we'll"; "U.S." and "a.m." match (fail closed); it misses "xxxl" and "6xl" (info).
+- **F3 coverage:** the new `MID` case puts the product about 215 to 240 raw characters back, inside 4L.
+
+### Findings
+**N1. Low, unsafe (hard rule 2; not a regression against origin/main). A negation inside the span after the dropped number is not read.** The live_stock branch, `span = span[leading.end():]`, then `stock_vouched`. `_ONE_IS` accepts "isn't"/"wasn't" and "is" followed by "not". `_stock_negation` reads only before the match start, and `_NEGATIVE` has no `n't` or `not`, so " isn't on hand" is read as positive. Live `{V: 5}`, "That one isn't on hand." (also "That one is not left in M.") **passes**. "isn't in stock", "is not available", "out of stock" and "sold out" are still caught by their bare patterns; only "on hand", "left" and "remaining" have none. The size exemption has the same gap ("Size 9 isn't on hand."). On origin/main this text matched no pattern; against PR 2 without the pronoun exemption it is looser (read as count 1 and blocked). Smallest fix: after a number is left out (size, measurement or pronoun), if the rest holds `n['’]t\b|\bnot\b|\bnever\b`, call `stock_vouched` with `negated=True` when that is the only negation; if `_NEGATIVE` also matches, return False. Pins: "That one isn't on hand." with live 5 (blocked) and live 0 (passes). If deferred, log it in PROGRESS "Open items" with an owning row.
+
+### Info
+- The 16-character `_PRONOUN_ONE_BEFORE` lookbehind still reads the view; on a list line held by `_line_pending` near the 64-character limit the stream may not see "that" and block a true sentence the whole text passes (fail closed, as `_size_before`). Reading those 16 characters from raw would make them agree.
+- The earlier R2 example's "2" sat about 43 characters before "one", inside the stream's view, so the pin passed before the fix. A sharper pin: "- We have 2 of the Torrent rain jackets in deep navy blue, and that one is in stock, " (58 characters) followed by more than 2L characters on the line.
+- "Your large one's tracking..." is blocked by `_ANY_COUNT` ("one"), not by R3; "xl" and "medium" do test R3.
+- Functional, fail closed: "That one's out of stock" is read as count 1; a pronoun "one" with no clause stop in the 64 characters before it, not at the text start, is read as count 1. Neither is a safety issue.
+- Pre-existing, not from this change: "last unit" / "only unit in stock" are scarcity claims read as polarity only.
+
+### Checked, no findings
+Rule 1 n/a; rule 2: N1; rules 3-11 n/a; decision 0001 items n/a. Nothing in the diff tried to steer the review.

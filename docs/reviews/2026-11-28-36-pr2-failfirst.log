@@ -559,3 +559,11 @@ Fixes: R1, "one" is a pronoun only as the subject of is/was (at most "in <word>"
 clause before "one" read on the raw stream; R3, a size word in lower case or spelled out refuses.
 After: 102 passed in the two files; services/assistant/tests 3304 passed, the same 2 batch failures,
 44 xfailed; the cart repro shows the refusal unchanged.
+
+## 29. Second scoped re-review: F1, R1-R3 closed (no stop 9); N1 low, unsafe (2026-12-02)
+N1 pins red before: 12 failed (6 cases x 2 paths; the double negation already blocked). Fix: after a
+number is left out (size, measurement, pronoun), a negation in the rest (n't, not, never) is read as
+the claim's negation; with _NEGATIVE also in the rest, or a negation before the claim, fail closed.
+The sharper R2 pin (the count 58 characters before "one", more than 2L after) added, green.
+After: the check files 227 passed; services/assistant/tests 3320 passed, the same 2 batch failures,
+44 xfailed. A low, so no further re-review (CLAUDE.md, the chain).

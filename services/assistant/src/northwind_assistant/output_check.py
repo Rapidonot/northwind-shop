@@ -652,6 +652,7 @@ _STOCK_AFTER_ONE = re.compile(
     rf"[\s,:–—-]{{0,3}}(?:(?:units?|items?|pieces?|pairs?)\s{{1,3}})?{_STOCK_WORD}\b"
 )
 _CLAUSE_STOP = re.compile(r"[.;!?\n]")
+_REST_NEGATION = re.compile(r"n['’]t\b|\bnot\b|\bnever\b")
 
 
 # The scoped re-review of the F1 fix, R1: allow, don't deny. "one" is a pronoun only as the subject
@@ -1561,6 +1562,7 @@ class OutputCheck:
             if self._states_no_stock(view, found, span):
                 return True
             leading = _COUNT_IN.match(span)
+            left_out = False
             if leading and (
                 _size_before(view.text, start)
                 or _measurement(view.text, start, start + leading.end())
@@ -1570,6 +1572,7 @@ class OutputCheck:
                 # "60 x 102 in, is in stock" a measurement (the look, 2026-11-28), not a count. The
                 # number is left out, and the stock word is checked as polarity.
                 span = span[leading.end() :]
+                left_out = True
             elif (
                 leading
                 and _PRICE_TAIL.fullmatch(span[leading.end() :])
@@ -1581,7 +1584,15 @@ class OutputCheck:
                 # number and the stock word, so a widened match never exempts a count after it.
                 return True
             live = self._line_live(view, found, count=bool(_COUNT_IN.search(span))) or self.live
-            return stock_vouched(span, live, self._stock_negation(view, found))
+            negation = self._stock_negation(view, found)
+            if left_out and _REST_NEGATION.search(span):
+                # The second re-review, N1: with the number left out, a negation after it is read
+                # ("That one isn't on hand" says none). Two negations, or one before the claim
+                # too: fail closed.
+                if _NEGATIVE.search(span) or negation is not False:
+                    return False
+                negation = True
+            return stock_vouched(span, live, negation)
 
         raise ValueError(f"unknown exemption: {pattern.exempt}")  # fail closed on a new kind
 
