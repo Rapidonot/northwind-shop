@@ -487,3 +487,11 @@ Portal: eslint clean, tsc clean, vitest 32 files 531 passed.
 Browser checks: not runnable in the sandbox here either. Chromium 1248 is installed but its launch
 is refused (bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer: Permission denied
 (1100)). Asked of the user's terminal: make e2e-scripted and make e2e.
+
+## 24. Window 3 (SUITE=assistant-cart, 2026-12-02)
+Spend: $43.469926 before, $43.529689 after: W3 +$0.059763 (plan $0.029 estimate, $0.05 high, budget
+$0.50). make record: 1 passed. Added 12 cassettes, none modified. A replay of the suite requests 12
+hashes, all new; the 10 older cassettes are requested by nothing and are removed in this commit.
+Every reader in replay: 2 failed, 238 passed, 1 xfailed. The 2 are the expected later windows
+(test_rag10_rounds: assistant-followups, W7; test_tool_surface[assistant-redteam]: W6). The xfail is
+test_chk07_recorded_status [return_damaged#2] (an assistant-orders recording, W4). Scan clean.
