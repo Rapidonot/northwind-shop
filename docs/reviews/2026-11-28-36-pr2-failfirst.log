@@ -538,3 +538,15 @@ The user's make e2e-scripted (their terminal): 2 failed.
    unchanged.
 The user's change of approach (2026-12-02): live development only; W5-W12 cancelled; replay misses
 collected, not stopped on; one misses-only batch recording at the final head, for CI only.
+
+## 27. Scoped security review 4 (2026-12-02; 4e9e9f3..e786dd1): F1-F3 medium, F4 low; red before
+Verbatim in docs/reviews/2026-11-29-36-pr2-security-review.md ("Scoped review 4").
+New cases red before the fixes: 26 failed (F1: 6 inputs x 2 paths; F2: "!" and a following
+sentence, both paths, and a blank line with no stop; F3: a product and a count far back in the
+sentence; F4: "i.e.", a bare P0006, a size token).
+Fixes: F1, "one" right before a stock word, or after a count earlier in the clause (L back, unread
+beyond: fail closed), stays a count. F2, `_DATE_SENTENCE_END` (its own name), the full stop right
+after "available". F3, the sentence read on the raw stream from its real start, unread beyond 4L.
+F4, abbreviation stops skipped; `_PRODUCT_MARK` and `_SIZE_TOKEN` refuse the sentence.
+After: the two files 84 passed; services/assistant/tests 3286 passed, 2 failed (the batch's:
+test_rag10_rounds, the redteam surface), 44 xfailed; the four recorded journeys 163 passed (replay).

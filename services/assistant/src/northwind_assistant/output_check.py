@@ -635,13 +635,32 @@ _PRONOUN_ONE_BEFORE = re.compile(r"\b(?:that|this|the|which|each|another)[^\S\n]
 # is", "available" ending its sentence (so the whole sentence is known when the stream decides), in
 # a sentence that says "delivery date" or "tracking" and names, cites and counts nothing.
 _WHEN_ITS = re.compile(r"\b(?:when|once)[^\S\n]{1,3}it(?:['’]s|[^\S\n]{1,3}is)[^\S\n]{1,3}$")
-_SENTENCE_END = re.compile(r"[*_~`]{0,4}[.!?](?=\s|$)")
+# Security review 4, F2: this rule's own name (another `_SENTENCE_END` is defined below). The full
+# stop right after "available" only, so the stream, which decides there, reads as the whole text.
+_DATE_SENTENCE_END = re.compile(r"[*_~`]{0,4}[.!?]")
 _DATE_SUBJECT = re.compile(r"\bdelivery[^\S\n]{1,3}date\b|\btracking\b")
 _ANY_COUNT = re.compile(rf"(?<![\w.,$£€¥]){_COUNT}(?![\w])")
 
 
-def _pronoun_one(text: str, start: int, number: str) -> bool:
-    return number == "one" and bool(_PRONOUN_ONE_BEFORE.search(text[max(0, start - 16) : start]))
+# Security review 4, F1: "one" right before a stock word is still 1 unit ("just the one left", "that
+# one in stock"), and a count earlier in the clause ("2 of that one in stock") keeps "one" a count.
+_STOCK_AFTER_ONE = re.compile(
+    rf"[\s,:–—-]{{0,3}}(?:(?:units?|items?|pieces?|pairs?)\s{{1,3}})?{_STOCK_WORD}\b"
+)
+_CLAUSE_STOP = re.compile(r"[.;!?\n]")
+
+
+def _pronoun_one(text: str, start: int, number: str, rest: str) -> bool:
+    if number != "one" or not _PRONOUN_ONE_BEFORE.search(text[max(0, start - 16) : start]):
+        return False
+    if _STOCK_AFTER_ONE.match(rest):
+        return False
+    lo = max(0, start - L)
+    stops = list(_CLAUSE_STOP.finditer(text, lo, start))
+    if not stops and lo > 0:
+        return False  # the clause starts further back: unread (fail closed)
+    clause = text[stops[-1].end() if stops else lo : start]
+    return not _ANY_COUNT.search(clause)
 
 
 def _size_before(text: str, start: int) -> bool:
@@ -1546,7 +1565,7 @@ class OutputCheck:
             if leading and (
                 _size_before(view.text, start)
                 or _measurement(view.text, start, start + leading.end())
-                or _pronoun_one(view.text, start, leading.group())
+                or _pronoun_one(view.text, start, leading.group(), span[leading.end() :])
             ):
                 # Row #36 PR 2, the user's stop 5 exemptions: "size 9 is in stock" names a size, and
                 # "60 x 102 in, is in stock" a measurement (the look, 2026-11-28), not a count. The
@@ -1572,10 +1591,31 @@ class OutputCheck:
         text, start, end = view.text, found.start(), found.end()
         if span.strip() != "available" or not _WHEN_ITS.search(text, max(0, start - 16), start):
             return False
-        if not _SENTENCE_END.match(text, end):
+        if not self._raw:
+            return False  # read on the raw stream only (fail closed)
+        lo, hi = view.raw_span(start, end)
+        if not _DATE_SENTENCE_END.match(self._raw, hi):
             return False
-        starts = [b.end() for b in _BOUNDARY.finditer(text, 0, start)]
-        sentence = text[starts[-1] if starts else 0 : end]
+        # Security review 4, F3 and F4: the whole sentence, from the raw stream, so the stream and
+        # the whole text read the same characters. An abbreviation's full stop ends no sentence; a
+        # sentence that starts more than 4L back is unread (fail closed).
+        line = self._raw.rfind("\n", 0, lo) + 1
+        floor = max(line, lo - 4 * L)
+        stops = [
+            b.end()
+            for b in _BOUNDARY.finditer(self._raw, floor, lo)
+            if not _SENTENCE_ABBREVIATION.search(self._raw[max(0, b.end() - 8) : b.end()])
+        ]
+        if stops:
+            begin = stops[-1]
+        elif line >= lo - 4 * L:
+            begin = line
+        else:
+            return False
+        raw_sentence = self._raw[begin:hi]
+        if _PRODUCT_MARK.search(raw_sentence) or _SIZE_TOKEN.search(raw_sentence):
+            return False
+        sentence = self._view(begin, hi, plain=True).text
         if not _DATE_SUBJECT.search(sentence) or _ANY_COUNT.search(sentence):
             return False
         return not (_CITES_PRODUCT.search(sentence) or self._named_products(sentence))

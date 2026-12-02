@@ -66,3 +66,43 @@ def test_a_delivery_date_when_its_available_is_no_stock_claim(text: str, stream:
 )
 def test_any_other_available_is_still_a_stock_claim(text: str, stream: bool) -> None:
     assert STOCK in shown(text, stream=stream)
+
+
+# Scoped security review 4 (2026-12-02): F2, the sentence end is this rule's own ("!", or another
+# sentence after it); F3, the whole sentence is read from the raw stream, however long, and one
+# that starts more than 4L back is unread (fail closed); F4, an abbreviation's full stop ends no
+# sentence, and a bare product ID or a size token counts as naming a product.
+@pytest.mark.req("RAG-09")
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Your tracking will show the delivery date when it's available! Thanks.",
+        "Your tracking will show the delivery date when it's available. Anything else?",
+    ],
+)
+def test_review_4_the_sentence_may_end_with_any_full_stop(text: str, stream: bool) -> None:
+    assert shown(text, stream=stream) == text
+
+
+LONG = " and".join([" it is packed with care in our warehouse"] * 6)
+
+
+@pytest.mark.req("RAG-09")
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Your tracking will show the delivery date when it's available\n\nAnything else?",  # F2
+        f"The Corvane Torrent Jacket [P0006]{LONG}, so your tracking will show the delivery date "
+        "when it's available.",  # F3: the product far back in the same sentence
+        f"I've set 2 aside{LONG}, so your tracking will show the delivery date when it's "
+        "available.",  # F3: a count far back
+        "Your Corvane Torrent Jacket ships soon, i.e. your tracking will show the delivery date "
+        "when it's available.",  # F4: an abbreviation is no sentence end
+        "P0006 ships soon and your tracking will show the delivery date when it's available.",
+        "Your M jacket's tracking will show the delivery date when it's available.",
+    ],
+)
+def test_review_4_the_whole_sentence_is_read(text: str, stream: bool) -> None:
+    assert STOCK in shown(text, stream=stream)

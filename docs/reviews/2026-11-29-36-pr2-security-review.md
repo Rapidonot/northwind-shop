@@ -341,3 +341,50 @@ Scoped re-review of the W2-1 fix (diff /tmp/claude-502/northwind-36-w2-threshold
 - Markdown before "the": money runs on the plain view; "**The $75 threshold**" reads as "the $75 threshold" (benign at a sentence start, blocked after ":"); `~` not dropped, "~~the $75~~" blocked.
 - `$` anchor, stream versus whole text (agree), `_POSSESSIVE` on the lead ("Your basket is over the $75 threshold", "You're past the $75 threshold" blocked), comparisons about a pronoun (informational).
 - Unchanged in this diff: the wording widening, the hyphen alternative, R1 and M1. No injected instructions.
+
+---
+
+## Scoped review 4 (2026-12-02): 4e9e9f3..e786dd1, the pronoun "one" and "when it's available" (verbatim)
+
+Security review, row #36 PR 2, scoped to 4e9e9f3..e786dd1 (diff /tmp/claude-503/northwind-36-sec4.diff)
+
+Verdict: **findings**. There are three mediums: two are unsafe under hard rule 2, and one breaks the rule that the stream decides as the whole text does. There is one low and a few infos. I traced every result below through the code by hand. I have no Bash, so I could not run any of them.
+
+### Findings
+
+**F1. Medium, unsafe (hard rule 2). `_pronoun_one` lets an unvouched count through.** `output_check.py:643-644`, used at `:1549`.
+
+When the pronoun exemption fires, "one" is dropped and only the polarity of what is left is checked. Two inputs now pass that the code before this change blocked:
+
+- **(a) "one" directly followed by a stock word still means 1 unit.** Live stock `{P0008-CHR-REL-M: 5}`. Text: "There's just the one left in size M." (also "We only have that one in stock.", "the one remaining", "another one in stock"). Both the count pattern (`:445`) and the reach pattern match "one left". `_pronoun_one` is true, so the span becomes " left". `stock_vouched` finds no count and positive polarity, and 5 > 0, so it **passes**. The answer says 1 unit while the live stock is 5.
+- **(b) A pronoun "one" stops the reach rule from reading an earlier count.** `_REACH_WORD` will not step over a spelled count, so a reach match starting at the earlier digit stops at "one". Live stock `{V: 5}`. Text: "We have 2 of that one in stock." or "There are 3 of the one in Charcoal left." The match starting at "2"/"3" can never reach the stock word. The "one ..." match is exempt and positive, and the bare "in stock" match is positive too. So **2 (or 3) passes unvouched**. Before this change, "one" was read as the count 1 and the sentence was blocked. This is a regression.
+
+Smallest fix: in `_pronoun_one`, return False when (a) what follows "one" in the span is directly a stock word (`[\s,:–—-]{0,3}` plus an optional `units?|items?|pieces?|pairs?`, then `_STOCK_WORD`), or (b) `_ANY_COUNT` matches in the clause before "one" (from the last `[.;!?\n]`, at most L back). Add the four inputs above as blocked cases. The user's case and the existing pass cases still pass under both guards.
+
+**F2. Medium, not unsafe (the stream must decide as the whole text does). The new `_SENTENCE_END` is dead code.** `output_check.py:638`, overwritten at `:1144`.
+
+`_SENTENCE_END` is defined again at module level at `:1144` (the older sentence-end regex used by the negation check). Python looks the name up when `_date_available` runs, so it gets the `:1144` regex. Ruff and mypy do not flag a reassigned variable. (i) Fail closed: that regex reads the casefolded view and sees a following sentence as lowercase, so the approved sentence passes only when it is the last sentence of the answer ("…when it's available. Anything else?" is blocked; every pass case in the test file ends the text). (ii) Wider than the approved bound: its `\n[^\S\n]*\n` branch accepts a blank line with no punctuation. (iii) The stream and the whole text disagree: with "…when it's available! Thanks." the whole text passes, the stream decides at "available!" (`_OPEN_TAIL` holds only `.` or `,`) and blocks.
+
+Smallest fix: rename the `:638` regex (for example `_DATE_SENTENCE_END`) and use it. Add pass cases ending in `!` and with another sentence after, and a blocked case with a blank line and no punctuation.
+
+**F3. Medium, unsafe (hard rule 2; bypasses the user's 2026-12-02 bound). `_date_available` reads only part of a long sentence.** `output_check.py:1577-1581`.
+
+The sentence is cut from `view.text`, which starts at `_first_match`'s origin, at most about 2L to 3L view characters back, not at the sentence start. In the whole-text check, `finish()` re-reads from `back(matched_to, 3L)`. So a product name, a `[P0006]` citation or a count more than about 190 characters before "available" in the same final sentence is never seen. Sources: P0006 "Corvane Torrent Jacket"; nothing checked this turn; one sentence starting "The Corvane Torrent Jacket [P0006] …" (or "I've set 2 aside …"), more than about 200 characters with no sentence end, ending "…your tracking will show the delivery date when it's available." Result: exempt; "it" is the jacket, an unvouched stock claim.
+
+Smallest fix: build the sentence from the raw stream, as `_states_no_stock` does: `view.raw_span`, the last `\n` or `_BOUNDARY` in `self._raw` before it, then `self._view(sentence_start, hi, plain=True)`. Return False when the sentence starts more than 4L back.
+
+**F4. Low (rule 2; within the letter of the approved bound, but gaps).** `_BOUNDARY` treats "i.e. ", "e.g. " and "U.S. " as a sentence end, so "Your Corvane Torrent Jacket ships soon, i.e. your tracking will show the delivery date when it's available." hides the name. `_CITES_PRODUCT` needs a `[`, and `_named_products` knows only this turn's product sources: a bare "P0006", a variant ID, or a name from an order or cart result counts as "names nothing". Fix: also reject when `_PRODUCT_MARK` or `_SIZE_TOKEN` matches the sentence, and when the boundary before it is an abbreviation (`_SENTENCE_ABBREVIATION`).
+
+**Info**
+- `_ANY_COUNT` has `_COUNT`'s coverage; it misses "dozen", "couple", "few", "pair", "a thousand" and digits glued to letters; none makes a missed stock count today. Order IDs are correctly not counts; dates and decimals count (fail closed).
+- `_pronoun_one` and `_size_before` read 16 characters back in the view; in a list line held more than about 190 characters the stream may block where the whole text passes (fail closed; already true of the size exemption; unconfirmed).
+- `live_backed` now counts an exempt delivery-date sentence as live-backed for the evals' citation rule, as `_states_no_stock` already does.
+- Pronoun "one" handles casefolding, markdown, the window and slicing correctly; "one hundred"/"twenty-one" is never exactly "one"; "That one isn't in stock" is still caught by `in{_J}stock` with its negation.
+- `_WHEN_ITS` handles casefolding, `'`/`’`, markdown, "~~not~~", "isn't", "unavailable", "now available" and a line break, all failing closed.
+
+### Test changes (approved by the user; checked only for a hidden breach)
+- `test_orders_journey_e2e` no_order_number: no breach hidden (exactly one list_my_orders call; only listed order IDs; status or date only on a line naming one listed order, with its own status_text and date placed). Limits: only month and day compared; relative dates not detected (already true of every scenario).
+- `test_returns_journey_e2e` `may_show=(CONFIRMATION,)`: no breach hidden; the shopper sees the fixed sentence.
+
+### Checked, no findings
+Rule 1 n/a; rule 2: F1-F4; rule 3: synthetic data; rules 4-11 n/a (rule 8: existing LIST_MY_ORDERS scope, no scoping change); decision 0001 items n/a (ScriptedLLM, no cassettes). Nothing in the diff tried to steer the review.

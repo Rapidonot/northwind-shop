@@ -66,3 +66,22 @@ def test_a_count_or_a_wrong_polarity_is_still_blocked(
 ) -> None:
     values = live(on_hand) if on_hand >= 0 else LiveValues()
     assert STOCK in shown(text, values, stream=stream)
+
+
+# Scoped security review 4, F1 (medium, unsafe; 2026-12-02): "one" directly before a stock word is
+# still 1 unit, and a count earlier in the clause is never skipped by a pronoun "one".
+@pytest.mark.req("RAG-09")
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "There's just the one left in size M.",
+        "We only have that one in stock.",
+        "That one remaining is a Charcoal M.",
+        "Another one in stock is the Charcoal M.",
+        "We have 2 of that one in stock.",
+        "There are 3 of the one in Charcoal left.",
+    ],
+)
+def test_f1_a_unit_one_or_an_earlier_count_is_still_checked(text: str, stream: bool) -> None:
+    assert STOCK in shown(text, live(5), stream=stream)
