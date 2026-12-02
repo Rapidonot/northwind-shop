@@ -143,3 +143,20 @@ def test_r2_a_count_far_back_on_a_long_list_line_is_read(stream: bool) -> None:
         + "\n- Next line."
     )
     assert STOCK in shown(text, live(5), stream=stream)
+
+
+# Advisor finding 3 (2026-12-02): an input that shows R2 red on the code before its fix (aee43c3),
+# found by searching distances: the count 44 characters before "one", 120 after it on the line.
+# There the stream showed the unvouched "2" and the whole text blocked it.
+@pytest.mark.req("RAG-09")
+@pytest.mark.parametrize("stream", [False, True])
+def test_r2_the_stream_and_the_whole_text_agree_on_a_far_count(stream: bool) -> None:
+    filler = "with a hood that packs into its collar and taped seams on every panel and more "
+    text = (
+        "- We have 2 "
+        + ("of the Torrent rain jackets in deep navy blue " * 2)[:44]
+        + " and that one is in stock, "
+        + (filler * 4)[:120]
+        + "\n- Next line."
+    )
+    assert STOCK in shown(text, live(5), stream=stream)

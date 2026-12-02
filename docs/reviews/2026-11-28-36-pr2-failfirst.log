@@ -567,3 +567,28 @@ the claim's negation; with _NEGATIVE also in the rest, or a negation before the 
 The sharper R2 pin (the count 58 characters before "one", more than 2L after) added, green.
 After: the check files 227 passed; services/assistant/tests 3320 passed, the same 2 batch failures,
 44 xfailed. A low, so no further re-review (CLAUDE.md, the chain).
+
+## 30. advisor-reviewer at 1bab62c (2026-12-02): 1 high, 6 medium, 5 low; answered
+Diff: make review-diff REVIEW_DIFF=$TMPDIR/northwind-review-36.diff (base 1e9b409, head 1bab62c).
+- High 1: a2a-05-partner was wrongly left out of the batch: its 18 replays are skipped as STALE
+  (fixtures hold prompt-26740a49), not passing. Confirmed: `-rs` shows "SKIPPED [18] ... stale:
+  assistant changed since the provisional recording". Added to the batch (W8 as planned); the
+  method now counts stale skips.
+- Medium 3 (R2 never seen red): the 58-character pin passed on aee43c3 too, so it did not show
+  R2. A search over distances found inputs where aee43c3's stream showed the unvouched "2" and its
+  whole text blocked it (23 inputs; e.g. the count 44 characters before "one", 120 after). That
+  input is now test_r2_the_stream_and_the_whole_text_agree_on_a_far_count: on aee43c3's
+  output_check.py 1 failed (the stream), 1 passed; at the head 2 passed (the file: 66 passed).
+- Medium 2, 4, 5, 6 and low 11: the batch plan revised (option (b) labelled a stop-5 weakening, not
+  recommended; a scoped advisor pass after the batch; gate-change PR (a) put to the user as a
+  reversal of their 2026-11-28 decision, with its hard-rule-5 consequence; containment and check
+  failures still stop; the ledger re-measured, $43.637572; window B, refinements.ndjson, the
+  user's e2e at the final head, an explicit windows 10-12 question).
+- Medium 7: PROGRESS row #36 and Open items updated.
+- Low 8: test-writer run on the post-freeze check changes (result below when it returns).
+- Low 9 and 12: the PR body lists what security-reviewer did not read, and every by-design test
+  change (streaming and prompt-text pins).
+- Low 10: test_internal_text reads assistant-orders and was missed in W4's reader run; it is now
+  in the batch plan's reader runs.
+- Unconfirmed (a)/(b) before the cart fix: the answers were given to the user in the session's
+  messages before the fix was written (the fix and the W4 decisions share commit e786dd1).
