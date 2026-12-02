@@ -85,3 +85,25 @@ def test_a_count_or_a_wrong_polarity_is_still_blocked(
 )
 def test_f1_a_unit_one_or_an_earlier_count_is_still_checked(text: str, stream: bool) -> None:
     assert STOCK in shown(text, live(5), stream=stream)
+
+
+# The scoped re-review of the F1 fix (2026-12-02): R1, a pronoun "one" only as the subject of
+# is/was (optionally "in <word>" between), so a word between "one" and a stock word keeps it a
+# count; R2, the clause before "one" read on the raw stream, so a list line held long in the
+# stream decides as the whole text does.
+@pytest.mark.req("RAG-09")
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "We only have the one still in stock.",
+        "There's just the one we have left in size M.",
+        "We have a few of the one in Charcoal in stock.",
+        "That one that's left is a Charcoal M.",
+        "- We have 2 of the Torrent jackets in navy, and that one is in stock, "
+        + "with a hood that packs into its collar and taped seams on every panel " * 2
+        + "\n- Next line.",
+    ],
+)
+def test_r1_r2_only_one_as_the_subject_of_is_was_is_a_pronoun(text: str, stream: bool) -> None:
+    assert STOCK in shown(text, live(5), stream=stream)

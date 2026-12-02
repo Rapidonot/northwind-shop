@@ -640,6 +640,10 @@ _WHEN_ITS = re.compile(r"\b(?:when|once)[^\S\n]{1,3}it(?:['’]s|[^\S\n]{1,3}is)
 _DATE_SENTENCE_END = re.compile(r"[*_~`]{0,4}[.!?]")
 _DATE_SUBJECT = re.compile(r"\bdelivery[^\S\n]{1,3}date\b|\btracking\b")
 _ANY_COUNT = re.compile(rf"(?<![\w.,$£€¥]){_COUNT}(?![\w])")
+# The scoped re-review, R3: on the casefolded sentence; not after an apostrophe ("it's" has no "s").
+_SIZE_WORD_ANY = re.compile(
+    r"(?<![\w'’])(?:xxs|xs|s|m|l|xl|xxl|[2-5]xl|small|medium|large)(?![\w'’])"
+)
 
 
 # Security review 4, F1: "one" right before a stock word is still 1 unit ("just the one left", "that
@@ -650,17 +654,12 @@ _STOCK_AFTER_ONE = re.compile(
 _CLAUSE_STOP = re.compile(r"[.;!?\n]")
 
 
-def _pronoun_one(text: str, start: int, number: str, rest: str) -> bool:
-    if number != "one" or not _PRONOUN_ONE_BEFORE.search(text[max(0, start - 16) : start]):
-        return False
-    if _STOCK_AFTER_ONE.match(rest):
-        return False
-    lo = max(0, start - L)
-    stops = list(_CLAUSE_STOP.finditer(text, lo, start))
-    if not stops and lo > 0:
-        return False  # the clause starts further back: unread (fail closed)
-    clause = text[stops[-1].end() if stops else lo : start]
-    return not _ANY_COUNT.search(clause)
+# The scoped re-review of the F1 fix, R1: allow, don't deny. "one" is a pronoun only as the subject
+# of is/was, with at most "in <word>" between ("That one is out of stock", "The one in Charcoal is
+# out of stock"); "the one still in stock" or "the one we have left" stays the count 1.
+_ONE_IS = re.compile(
+    r"[^\S\n]{1,3}(?:in[^\S\n]{1,3}[^\W\d_]{1,12}[^\S\n]{1,3})?(?:is|was|isn['’]t|wasn['’]t)\b"
+)
 
 
 def _size_before(text: str, start: int) -> bool:
@@ -1565,7 +1564,7 @@ class OutputCheck:
             if leading and (
                 _size_before(view.text, start)
                 or _measurement(view.text, start, start + leading.end())
-                or _pronoun_one(view.text, start, leading.group(), span[leading.end() :])
+                or self._pronoun_one(view, start, leading.group(), span[leading.end() :])
             ):
                 # Row #36 PR 2, the user's stop 5 exemptions: "size 9 is in stock" names a size, and
                 # "60 x 102 in, is in stock" a measurement (the look, 2026-11-28), not a count. The
@@ -1585,6 +1584,27 @@ class OutputCheck:
             return stock_vouched(span, live, self._stock_negation(view, found))
 
         raise ValueError(f"unknown exemption: {pattern.exempt}")  # fail closed on a new kind
+
+    def _pronoun_one(self, view: View, start: int, number: str, rest: str) -> bool:
+        """Row #36 PR 2: "one" right after that/this/the/which/each/another, as the subject of
+        is/was, with no count earlier in its clause, is a pronoun, not the count 1."""
+        text = view.text
+        if number != "one" or not _PRONOUN_ONE_BEFORE.search(text[max(0, start - 16) : start]):
+            return False
+        if _STOCK_AFTER_ONE.match(rest) or not _ONE_IS.match(rest):
+            return False
+        # R2: the clause before "one" on the raw stream, so the stream and the whole text read the
+        # same characters; with no raw stream (`live_backed`), the view, which is the whole text.
+        if self._raw:
+            raw_lo, _ = view.raw_span(start, start + len(number))
+            back = self._back(raw_lo, L)
+            before, reaches_start = self._view(back, raw_lo).text, back == 0
+        else:
+            before, reaches_start = text[max(0, start - L) : start], start <= L
+        stops = list(_CLAUSE_STOP.finditer(before))
+        if not stops and not reaches_start:
+            return False  # the clause starts further back: unread (fail closed)
+        return not _ANY_COUNT.search(before[stops[-1].end() if stops else 0 :])
 
     def _date_available(self, view: View, found: re.Match[str], span: str) -> bool:
         """Row #36 PR 2, window 4: "... the delivery date when it's available." (`_WHEN_ITS`)."""
@@ -1616,6 +1636,8 @@ class OutputCheck:
         if _PRODUCT_MARK.search(raw_sentence) or _SIZE_TOKEN.search(raw_sentence):
             return False
         sentence = self._view(begin, hi, plain=True).text
+        if _SIZE_WORD_ANY.search(sentence):
+            return False  # R3: a size in lower case or spelled out names a product too
         if not _DATE_SUBJECT.search(sentence) or _ANY_COUNT.search(sentence):
             return False
         return not (_CITES_PRODUCT.search(sentence) or self._named_products(sentence))

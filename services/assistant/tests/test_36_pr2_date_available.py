@@ -106,3 +106,24 @@ LONG = " and".join([" it is packed with care in our warehouse"] * 6)
 )
 def test_review_4_the_whole_sentence_is_read(text: str, stream: bool) -> None:
     assert STOCK in shown(text, stream=stream)
+
+
+# The scoped re-review (2026-12-02): R3, a size in lower case or spelled out names a product too;
+# and a product within the 4L window, about 200 characters back, is read (F3's coverage).
+MID = " and".join([" it is packed with care"] * 6)
+
+
+@pytest.mark.req("RAG-09")
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Your xl jacket's tracking will show the delivery date when it's available.",
+        "Your medium jacket's tracking will show the delivery date when it's available.",
+        "Your large one's tracking will show the delivery date when it's available.",
+        f"The Corvane Torrent Jacket{MID}, so your tracking will show the delivery date when "
+        "it's available.",
+    ],
+)
+def test_r3_a_size_word_or_a_product_in_the_window_is_read(text: str, stream: bool) -> None:
+    assert STOCK in shown(text, stream=stream)

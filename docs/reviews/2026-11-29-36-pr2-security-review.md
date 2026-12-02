@@ -388,3 +388,26 @@ Smallest fix: build the sentence from the raw stream, as `_states_no_stock` does
 
 ### Checked, no findings
 Rule 1 n/a; rule 2: F1-F4; rule 3: synthetic data; rules 4-11 n/a (rule 8: existing LIST_MY_ORDERS scope, no scoping change); decision 0001 items n/a (ScriptedLLM, no cassettes). Nothing in the diff tried to steer the review.
+
+## Scoped re-review of review 4's fixes (2026-12-02; e786dd1..aee43c3), verbatim
+
+**Verdict: findings.** F2, F3 and F4 are closed. F1 is only partly closed. I traced each finding below through the code by hand; I have no Bash, so I could not run any of them.
+
+### Findings
+
+**R1. Medium, unsafe (hard rule 2). F1(a) is easy to get around.** `_STOCK_AFTER_ONE` and `_pronoun_one`. The new check only refuses when the stock word comes directly after "one". Put one word between them and "one" is again exempted as a pronoun, so a 1-unit claim passes as polarity only. Live stock `{V: 5}`, text "We only have the one still in stock.": the reach pattern matches "one still in stock", rest is " still in stock", `_STOCK_AFTER_ONE` does not match, the clause holds no count, so it is exempt; `stock_vouched(" still in stock")` is positive and 5 > 0, so it **passes**. "There's just the one we have left in size M." passes the same way.
+Smallest fix: allow, don't deny. Exempt "one" only when it is the subject of "is" or "was", optionally with one qualifier word: rest must match `^[^\S\n]{1,3}(?:in[^\S\n]{1,3}[^\W\d_]{1,12}[^\S\n]{1,3})?(?:is|was|isn['’]t|wasn['’]t)\b`. Every approved case still passes. "one still in stock", "one we have left", "one that's left" and "one in Charcoal in stock" are read as the count 1 again; this also blocks "We have a few of the one in Charcoal in stock" (`_ANY_COUNT` does not read "a few").
+
+**R2. Medium, unsafe (stream vs whole text). The clause window in `_pronoun_one` uses view positions.** `lo = max(0, start - L)` and `if not stops and lo > 0`: `lo == 0` means the start of the view, not the text. On a list line, `_line_pending` holds the claim until the line ends or 2L view characters have passed; the stream then decides with the view starting at `back(matched_to, 3L)`, leaving about 49 characters before "one". A count 50 to 64 characters before "one" falls outside the view, `lo` is 0, and the claim is exempt; the whole text decides with the view starting at 0, sees the count and blocks. Example: live `{V: 5}`, "- We have 2 of the Torrent jackets in navy, and that one is in stock, " followed by 130 or more characters on the same line, then "\n". R1's fix does not cover this (copula form).
+Smallest fix: read the clause from the raw stream, as F3 now does (`view.raw_span`, `self._view(self._back(raw_lo, L), raw_lo).text`, fail closed only when that window does not reach raw position 0); use the view only when there is no raw stream (`live_backed`). The 16-character `_PRONOUN_ONE_BEFORE` window has the same truncation but fails closed.
+
+**R3. Low (rule 2; gap within the bound).** `_SIZE_TOKEN` is case-sensitive on raw text, and spelled sizes are not covered: "Your xl jacket's tracking will show the delivery date when it's available." and "Your medium jacket's …" are exempt. A product named on the line above (a heading or list parent) is not read. Fix: also refuse when a size word appears in the casefolded sentence (`\b(?:xxs|xs|s|m|l|xl|xxl|[2-5]xl|small|medium|large)\b`); optionally the line's list parent or heading.
+
+### Closed
+- **F2.** `_DATE_SENTENCE_END` has its own name, matched on `self._raw` at the raw end of "available", no lookahead. "." is held by `_OPEN_TAIL`; "!" and "?" are decided at once and re-read while held; the whole text reads the same character. "! Thanks." and ". Anything else?" pass in both modes; a blank line with no stop is blocked in both; markdown before the stop is handled. Info: "available~~." is blocked in the stream but passes in the whole text (fail closed, unlikely).
+- **F3.** The sentence is built from `self._raw[begin:hi]`, the same in both modes; a start more than 4L back fails closed; no raw stream means False; `_WHEN_ITS` still reads the view and fails closed if its 16 characters are missing. Info, coverage: both F3 tests start more than 256 characters back (the fail-closed branch); add one with a product or count 190 to 250 characters back.
+- **F4.** The abbreviation slice ends in "." and `$` holds; the longest abbreviation keeps its `\b` inside the slice; skipping an abbreviation stop only lengthens the sentence; a newline stop cannot fall in range; `_PRODUCT_MARK` and `_SIZE_TOKEN` catch "i.e.", a bare "P0006" and "M" ("U.S." matches "S", fail closed). Info: "St." and "No." mid-sentence still end a sentence.
+- **F1(b)** with the count in view: blocked. Clause stops include a list number's "2.", which correctly starts a new clause.
+
+### Checked, no findings
+Rule 1 n/a; rule 2: R1-R3; rules 3-11 n/a (synthetic test text only); decision 0001 items n/a. Nothing in the diff tried to steer the review.

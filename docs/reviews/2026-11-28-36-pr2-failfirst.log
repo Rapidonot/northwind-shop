@@ -550,3 +550,12 @@ after "available". F3, the sentence read on the raw stream from its real start, 
 F4, abbreviation stops skipped; `_PRODUCT_MARK` and `_SIZE_TOKEN` refuse the sentence.
 After: the two files 84 passed; services/assistant/tests 3286 passed, 2 failed (the batch's:
 test_rag10_rounds, the redteam surface), 44 xfailed; the four recorded journeys 163 passed (replay).
+
+## 28. Scoped re-review of review 4's fixes: F2-F4 closed; R1, R2 medium, R3 low (2026-12-02)
+Verbatim in docs/reviews/2026-11-29-36-pr2-security-review.md. Second attempt at F1 (stop 9 if it
+fails again). Red before: 12 (R1 4 inputs, R3 2 inputs, both paths); R2's list-line example and a
+product about 237 characters back (inside 4L) already passed here, kept as regression pins.
+Fixes: R1, "one" is a pronoun only as the subject of is/was (at most "in <word>" between); R2, the
+clause before "one" read on the raw stream; R3, a size word in lower case or spelled out refuses.
+After: 102 passed in the two files; services/assistant/tests 3304 passed, the same 2 batch failures,
+44 xfailed; the cart repro shows the refusal unchanged.
