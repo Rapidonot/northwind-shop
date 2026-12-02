@@ -677,3 +677,8 @@ no module-level name is defined twice now. After: the check, red-team and decisi
 passed. Fixes: S7-1 the governing negation; the contractions; S7-2/S7-3 the exemption bounded to
 the sentence from "find", pinned exactly; the 64-character marker; `_finishing` init=False.
 After review 7's fixes: services/assistant/tests 3664 passed, 1 failed (test_rag10_rounds, the followups window), 44 xfailed; the recorded journeys, red team and intents 224 passed (replay, FASTEMBED_CACHE_PATH set). A low, so no further re-review; the post-batch scoped security pass covers it.
+
+## 38. Batch window 3 (SUITE=assistant-followups, new, 2026-12-02)
+Spend: $44.361439 before, $44.428879 after: +$0.067440 (estimate $0.06, budget $0.50). make record: 3
+passed. 9 cassettes (a new suite). Every reader in replay: 66 passed, test_rag10_rounds included
+(it waited for this suite). Scan clean.
