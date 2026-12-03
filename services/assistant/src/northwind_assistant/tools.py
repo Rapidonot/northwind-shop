@@ -205,8 +205,10 @@ PRODUCT_TOOL = f"mcp__{catalog_tool.SERVER_NAME}__get_product"
 def _search_cards(state: ToolState, products: Any) -> None:
     """Row #37, C3 (plan section 1, approved by the user 2026-12-03): each product a search returned
     becomes a name-only card, so a list answer can cite it and the portal draws it. Its source is
-    its product ID and name only (row #16's alternatives precedent): no attribute, price or stock
-    (hard rule 2). A card backs only the product's identity (the user's addition 1). All or none:
+    its product ID and name, and its brand and department line when both are plain (row #16's
+    alternatives precedent; the look's cosmetic fix): no other attribute, price or stock (hard rule
+    2). A card backs only the product's identity, brand and department included (the user's
+    addition 1 and decision on security review L2). All or none:
     one entry that is not a plain product ID and one-line name adds no card at all."""
     if not isinstance(products, list):
         return

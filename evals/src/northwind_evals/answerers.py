@@ -485,8 +485,10 @@ def search_cards_of(
     """Row #37, C3 (plan section 1, approved by the user 2026-12-03): the name-only cards the turn's
     `search_products` results gave, read with the assistant's own `record_live`, so the evals and
     the live turn agree on which products a list answer may cite. Each is a citable source whose
-    text is the product's name alone: it backs the product's identity, never an attribute (the
-    user's addition 1)."""
+    text is the product's name and, when both are plain, its brand and department line: it backs
+    the product's identity (the user's addition 1; brand and department count as identity, the
+    user's decision on security review L2), never another attribute. A `get_product` result for a
+    product sold in the region gives one too (the look, L13)."""
     from northwind_assistant.tools import PRODUCT_TOOL, ToolState, record_live
     from northwind_common import catalog_tool
 

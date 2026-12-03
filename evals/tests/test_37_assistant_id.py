@@ -110,3 +110,17 @@ def test_an_a2a_fixture_from_before_the_tools_part_is_stale_not_malformed() -> N
     fixture = {"name": "pq-01", "assistant_id": f"assistant:v1:m:prompt-{PROMPT}:check-{CHECK}"}
     with pytest.raises(pytest.skip.Exception):
         skip_if_stale(fixture, ident())
+
+
+def test_integrity_reads_the_prompt_part_of_the_new_id() -> None:
+    """Advisor finding 5: `integrity._prompt_part` (the refinement-replacement rule) reads the
+    prompt part of the six-part ID, and still only that part (widening it to the tools part would
+    loosen integrity, so it is unchanged on purpose)."""
+    import json
+
+    from northwind_evals.integrity import _prompt_part
+
+    six = json.dumps({"answerer_id": ident(prompt="12345678")})
+    assert _prompt_part(six) == "12345678"
+    assert _prompt_part(json.dumps({"answerer_id": ident(tools="dddddddd")})) == PROMPT
+    assert _prompt_part(json.dumps({"answerer_id": assistant_id("claude-sonnet-5-5")}))

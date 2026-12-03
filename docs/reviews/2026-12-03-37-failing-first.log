@@ -279,3 +279,24 @@ disclosure on every turn.py path.
   replaced with the "​" escape (same string; no raw strings involved).
   N2-siblings (low, before #37, partly unconfirmed): logged in Open items, owner the next output-check row.
   The note on test_37_check.py's N1 case: the comment and the test name corrected.
+
+## advisor-reviewer (at ced87f0; raw docs/reviews/2026-12-03-37-advisor-review.raw.md)
+
+One high, eight lows.
+  1 (high): the plan's recorded behaviour pins were missing. Written: test_37_behaviour_e2e.py (EV-034, EV-179,
+     EV-312, EV-194, a list answer citing its matches; suite assistant-followups). In replay all 5 miss (no
+     cassette yet; batch). Their checks run at $0: each passes a right answer and fails a wrong one (6 passed).
+  2, 4, 5, 7, 8, 9 (records): the PR body names the turn.py line, the D1 and D3 departures, the weak eval-side
+     failing-first, the full residual list (with EV-202 and F3's narrowing), the restated spend, and L-a as
+     following from stop 9. The batch list gains assistant-followups and the estimate.
+  5 (test): test_37_assistant_id.py::test_integrity_reads_the_prompt_part_of_the_new_id (passes; a pin, no
+     code change).
+  6 (docstrings): search_cards_of and _search_cards name the brand and department line.
+  3 (owners): N2-siblings and the footnote item need named owning rows: put to the user with the batch window.
+     N2-siblings stays logged, not fixed, because it is unconfirmed (no failing case traced).
+
+## The prompt freeze
+test_chk06_orders_attached.py MAIN_PROMPTS re-pinned (US 2da41122… -> 7211f9a9…, CA 31a37085… -> a808636b…,
+UK 9c598622… -> 30d8610b…, EU 16fa82d9… -> 8cb3e4d6…). Revert proof: with prompt.py from f0e1290 copied in
+(no git command but `git show`), the four hashes were #36's exactly; the final prompt.py copied back, git diff
+unchanged. 4 failed before the re-pin, 4 pass after.
