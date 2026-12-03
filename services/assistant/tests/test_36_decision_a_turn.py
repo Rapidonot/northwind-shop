@@ -97,8 +97,12 @@ def test_the_check_holds_exactly_these_fields() -> None:
     """An exact allow-list (re-check L1): a new field, such as a shopper message under any name,
     fails here and must be reviewed."""
     assert sorted(f.name for f in dataclasses.fields(OutputCheck)) == [
-        "_after_drop", "_consumed", "_deltas", "_drop_from", "_dropping", "_exacts", "_fixed_at",
-        "_fixed_to", "_folds", "_headings", "_lead", "_line_start", "_markers_to", "_matched_to",
+        "_after_drop", "_consumed", "_deltas", "_drop_from", "_dropping", "_exacts", "_finishing",
+        "_fixed_at", "_fixed_to", "_folds", "_headings", "_lead", "_line_start", "_markers_to",
+        "_matched_to",
         "_plain_since", "_raw", "_scan", "_shown", "_skip_space", "_undecided", "_visible", "_vlen",
-        "_word_start", "_words_to", "_ws_start", "counts", "live", "seen", "sources",
+        "_word_start", "_words_to", "_ws_start", "counts", "live", "region", "seen", "sources",
     ]  # fmt: skip
+    # Row #36 PR 2, item 26 (reviewed): `region` is the caller's region code, for its free-shipping
+    # threshold only; it holds no shopper text. Row #36 PR 2, scoped review 6's N2 (2026-12-02;
+    # scoped review 7): `_finishing` is a bool, True only inside `finish()`; it holds no text.

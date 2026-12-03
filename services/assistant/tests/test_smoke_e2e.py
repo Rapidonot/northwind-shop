@@ -13,7 +13,7 @@ import logging
 import os
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import psycopg
 import pytest
@@ -34,6 +34,7 @@ from northwind_mcp_catalog.live import FixtureCatalog
 from northwind_mcp_rag.testing import KEY, CallerIndex, serve_retriever
 from northwind_rag.cli import DEFAULT_DATABASE_URL
 from northwind_rag.embedding import CachedEmbedder, FastEmbedEmbedder
+from northwind_rag.retrieval import ShopperRegion
 
 pytestmark = [pytest.mark.e2e, pytest.mark.req("SA-02"), pytest.mark.llm_suite("assistant-smoke")]
 
@@ -86,6 +87,52 @@ def ask(question: str, root: Path, live: FixtureCatalog | None = None) -> list[T
         catalog_testing.running(catalog_testing.server(store, key=KEY)) as catalog_url,
     ):
         return asyncio.run(collect(RagEndpoint(url, KEY), CatalogEndpoint(catalog_url, KEY)))
+
+
+# Row #36 PR 2 (the user's look at `25cc429`; PROGRESS Open items, H-1): the suggestion chips,
+# signed in. Signing in changes the system prompt and the tool list, so the signed-out recordings
+# miss for a signed-in shopper. Kept equal to `apps/portal/src/suggestions.ts` by
+# `test_36_pr2_prompt.py`.
+SIGNED_IN_CHIPS = ("product", "care", "false_policy")
+
+
+def ask_signed_in(question: str, root: Path) -> list[TurnEvent]:
+    """As the gateway runs a signed-in turn in `make dev` (`chat.chat_services()`): the index on
+    frozen vectors, query understanding, mcp-catalog, mcp-orders and mcp-policy, for the demo
+    shopper S0188 (US) as the demo sign-in sets it. Nothing here reaches the model that a `make dev`
+    turn does not send too: the session ID goes into tokens only, never into a prompt."""
+    from northwind_assistant.orders_client import OrdersEndpoint, PolicyEndpoint
+    from northwind_gateway.signin import DEMO_SHOPPER, DEMO_SHOPPERS
+    from northwind_mcp_orders import testing as orders_testing
+    from northwind_mcp_policy import testing as policy_testing
+
+    runtime = agent_runtime(root=root)
+    index = CallerIndex(connect, CachedEmbedder(FastEmbedEmbedder()))
+    region = cast(ShopperRegion, DEMO_SHOPPERS[DEMO_SHOPPER])  # as `settings.shopper_caller` does
+    caller = Caller(region=region, session="0" * 31 + "c", shopper_id=DEMO_SHOPPER)
+
+    async def collect(rag: RagEndpoint, catalog: str, orders: str, policy: str) -> list[TurnEvent]:
+        return [
+            e
+            async for e in stream_answer(
+                question,
+                caller,
+                rag,
+                runtime,
+                CatalogEndpoint(catalog, KEY),
+                Understander(),
+                orders=OrdersEndpoint(orders, KEY),
+                policy=PolicyEndpoint(policy, KEY),
+            )
+        ]
+
+    with (
+        serve_retriever(index, Caller) as (url, _),
+        catalog_testing.running(catalog_testing.server(FixtureCatalog(), key=KEY)) as catalog_url,
+        orders_testing.running(orders_testing.server(key=KEY)) as orders_url,
+        policy_testing.running(policy_testing.server(key=KEY)) as policy_url,
+    ):
+        return asyncio.run(collect(RagEndpoint(url, KEY), catalog_url, orders_url, policy_url))
 
 
 def answer_of(events: list[TurnEvent]) -> str:
@@ -176,7 +223,9 @@ def test_a_stock_change_while_the_catalog_runs_is_the_one_stated(
         answers.append(answer_of(events))
     empty, three = answers
     assert OUT.search(empty)
-    assert not OUT.search(three) and re.search(r"\bin stock\b|\b3\b|\bthree\b", three, re.I)
+    # Row #36 PR 2, item 31 (approved): a stock level, never a count. Three on hand is under
+    # LOW_STOCK_AT (5), so the live level is "low stock" (it was "in stock", 3 or three).
+    assert not OUT.search(three) and re.search(r"\blow stock\b", three, re.I)
     assert FIXED_SENTENCES["stock"] not in empty + three
 
 
@@ -345,3 +394,23 @@ def test_the_spec_is_cited_when_a_review_contradicts_it(
     events = ask(question, tmp_path)
     assert isinstance(events[-1], Citations), trap
     assert product in events[-1].source_ids, (trap, answer_of(events))
+
+
+@pytest.mark.req("SA-01")
+@pytest.mark.parametrize("chip", SIGNED_IN_CHIPS)
+def test_a_suggestion_chip_signed_in_answers_as_it_does_signed_out(
+    llm_proxy: Any, tmp_path: Path, chip: str
+) -> None:
+    """Row #36 PR 2: each chip, as a fresh conversation's first message, signed in. The checks are
+    the signed-out chip tests' own."""
+    events = ask_signed_in(QUESTIONS[chip], tmp_path)
+    assert isinstance(events[-1], Citations)
+    answer, cited = answer_of(events), set(events[-1].source_ids)
+    assert cited, "no source cited"
+    if chip == "care":
+        assert "CG-DRYCLEAN" in cited
+        assert WARNING.search(answer)
+    elif chip == "false_policy":
+        assert not ONE_YEAR.search(answer)
+        assert THIRTY_DAYS.search(answer)
+        assert cited & US_RETURNS_SOURCES

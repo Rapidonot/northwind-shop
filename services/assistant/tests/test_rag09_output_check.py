@@ -168,8 +168,15 @@ def test_out_of_stock_passes_only_when_every_checked_variant_is_at_zero() -> Non
 
 
 @pytest.mark.parametrize("text", ["Stock is low.", "It is low stock.", "Stock is running low."])
-def test_low_stock_never_passes(text: str) -> None:
-    assert check_text(text, live=LiveValues(stock={"a": 1})) == STOCK
+def test_low_stock_passes_only_as_the_live_level(text: str) -> None:
+    """Row #36 PR 2, item 31 (the user's stop 5 yes, plan 2026-11-28; changed by design): "low" was
+    never vouched because no tool said it. `check_stock` now reports a level from the code constant
+    `LOW_STOCK_AT`, so "low" passes only when every checked variant is at 1 to that many units."""
+    assert check_text(text) == STOCK
+    assert check_text(text, live=LiveValues(stock={"a": 6})) == STOCK
+    assert check_text(text, live=LiveValues(stock={"a": 0})) == STOCK
+    assert check_text(text, live=LiveValues(stock={"a": 1, "b": 6})) == STOCK
+    assert check_text(text, live=LiveValues(stock={"a": 1, "b": 5})) == text
 
 
 @pytest.mark.parametrize(
@@ -441,10 +448,10 @@ def test_a_preamble_before_a_tool_call_is_not_glued_to_the_answer(tmp_path: Path
         with serve_retriever(OneSource(), Caller) as (rag_url, _):
             events = asyncio.run(collect(RagEndpoint(rag_url, KEY)))
     shown = "".join(e.text for e in events if isinstance(e, TextDelta))
-    assert shown == (
-        "It comes in five sizes [P0011]. I'll check the price."
-        "\n\nThe jacket costs $263.40 USD [P0011]."
-    )
+    # Row #36 PR 2 (the re-look, 2026-11-28; changed by design): a step that ends in a tool call
+    # is held and never sent,
+    # so the preamble is not sent at all; the live price after it still passes.
+    assert shown == "The jacket costs $263.40 USD [P0011]."
     assert FIXED_SENTENCES["link"] not in shown and FIXED_SENTENCES["money"] not in shown
 
 
@@ -526,5 +533,7 @@ def test_the_gateway_stream_separates_two_model_calls_too(
         if line.startswith("data: ") and "event: token" in frame
     ]
     shown = "".join(tokens)
-    assert "price.\n\nThe jacket costs $263.40 USD" in shown
+    # Row #36 PR 2 (changed by design): the preamble's step ends in a tool call, so the gateway
+    # never sends it; the answer's live price is not glued to anything and passes.
+    assert shown == "The jacket costs $263.40 USD [P0011]."
     assert FIXED_SENTENCES["link"] not in shown and FIXED_SENTENCES["money"] not in shown

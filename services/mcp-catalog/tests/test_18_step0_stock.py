@@ -270,7 +270,13 @@ def test_the_model_visible_tool_list_is_unchanged() -> None:
     description included: the alternatives' source changed, not what any tool says (sha256 at
     `bcc135b`). Row #18 after the main merge (the user's stop-5 yes, 2026-11-27): SA-01 added the
     portal-only specs to the server's registry, which no model holds a token for, so the pin covers
-    `TOOLS` without `PORTAL_SPECS`. The next test holds that only portal-only tools are left out."""
+    `TOOLS` without `PORTAL_SPECS`. The next test holds that only portal-only tools are left out.
+
+    Row #36 PR 2, item 31 (stop 5, plan 2026-11-28): re-pinned for `check_stock`'s new description
+    (the stock level), and for nothing else: with the description at `1e9b409` put back, the digest
+    is `fc86e9e8…` again (checked when re-pinned; `add_to_cart`'s description is unchanged).
+    Re-pinned once more for `search_products`' attribute filters (the user's stop 5 yes after the
+    RAG sweep): with both tools' text and schema at `1e9b409` put back, `fc86e9e8…` again."""
     import hashlib
 
     from northwind_mcp_catalog.portal import PORTAL_SPECS
@@ -278,7 +284,7 @@ def test_the_model_visible_tool_list_is_unchanged() -> None:
     visible = sorted(n for n in tools.TOOLS if n not in PORTAL_SPECS)
     dump = [tools.TOOLS[n].tool.model_dump(mode="json") for n in visible]
     digest = hashlib.sha256(json.dumps(dump, sort_keys=True).encode()).hexdigest()
-    assert digest == "fc86e9e8ab4944583a460d96de5d091fde2728dba3c282fa75ac90b3a8a87756"
+    assert digest == "dfb0c522298922dbec6be4c31851409b1a8c5e9a4d9d0dd133ef8c61b1437129"
 
 
 def test_the_pin_leaves_out_only_the_portal_only_tools() -> None:

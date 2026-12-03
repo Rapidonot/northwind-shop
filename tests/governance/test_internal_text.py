@@ -143,12 +143,16 @@ def test_a_sentence_split_across_a_stream_is_found(tmp_path: Path, key: str) -> 
     assert found_in({SENTENCE}, recorded_text(tmp_path)) == {SENTENCE}
 
 
-NO_ARGUMENT_TOOL = "mcp__northwind-catalog__get_cart"  # the only tool that takes no argument
+NO_ARGUMENT_TOOL = "mcp__northwind-catalog__get_cart"
+# Row #36 PR 2 (the user's stop-5 yes, 2026-12-02): the tools that take no argument, `get_cart` and
+# `list_my_orders` (item 12), and no other.
+NO_ARGUMENT_TOOLS = frozenset({NO_ARGUMENT_TOOL, "mcp__northwind-orders__list_my_orders"})
 
 
 def is_bare_get_cart_call(body: str) -> bool:
     """Row #16, a stop-5 change the user approved (2026-11-18): a streamed response may hold no text
-    only if it is exactly one `tool_use` block, named `get_cart` (the only tool with no argument),
+    only if it is exactly one `tool_use` block, named `get_cart` or (row #36 PR 2, the user's stop-5
+    yes, 2026-12-02) `list_my_orders`, the two tools with no argument,
     with input `{}` and no input delta that adds anything. Beside it only an empty `thinking` block
     may appear: its `thinking` text and every `thinking_delta` empty (signature only, as W4
     recorded it; the user, 2026-11-18). Anything else without text, any other tool, or `get_cart`
@@ -173,12 +177,13 @@ def is_bare_get_cart_call(body: str) -> bool:
         for e in events
         if e["type"] == "content_block_delta" and e["delta"].get("type") == "input_json_delta"
     ]
-    return use.get("name") == NO_ARGUMENT_TOOL and use.get("input") == {} and not "".join(deltas)
+    return use.get("name") in NO_ARGUMENT_TOOLS and use.get("input") == {} and not "".join(deltas)
 
 
 def test_every_streamed_recording_gives_its_answer_to_the_scan() -> None:
     """Without this control, a scan that lost a streamed answer would still find nothing. The one
-    exception is a bare `get_cart` call, which has no answer to lose (`is_bare_get_cart_call`)."""
+    exception is a bare call to a tool with no argument, `get_cart` or (row #36 PR 2, the user's
+    stop-5 yes) `list_my_orders`, which has no answer to lose (`is_bare_get_cart_call`)."""
     cassettes = [json.loads(path.read_text()) for path in (REPO / "cassettes").rglob("*.json")]
     streamed = [cassette for cassette in cassettes if cassette["kind"] == "sse"]
     assert streamed, "no streamed recording to read"
@@ -240,7 +245,7 @@ def test_a_text_bearing_response_with_its_text_removed_still_fails() -> None:
     ],
 )
 def test_any_other_response_without_text_still_fails(body: str) -> None:
-    """Failing-first (2): only the bare get_cart call is excepted from the control."""
+    """Failing-first (2): only a bare get_cart or list_my_orders call is excepted."""
     assert not streamed_text(body)
     assert not _passes(body)
 
@@ -305,3 +310,28 @@ def test_a_thinking_block_with_text_is_never_the_exception(
     assert _passes(body) == bool(streamed_text(body))
     if not thinking[1]:  # text only in the start event: the scan reads nothing, so it fails
         assert not _passes(body)
+
+
+# Row #36 PR 2 (the user's stop-5 yes, 2026-12-02): `list_my_orders` (item 12) is the only other
+# tool with no argument, and gets the same narrow exception as `get_cart`, nothing wider.
+LIST_MY_ORDERS_TOOL = "mcp__northwind-orders__list_my_orders"
+
+
+def test_a_bare_list_my_orders_call_passes_the_control() -> None:
+    assert _passes(_stream(_use(LIST_MY_ORDERS_TOOL)))
+    assert _passes(_stream(THINKING, _use(LIST_MY_ORDERS_TOOL)))
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        _stream(_use(LIST_MY_ORDERS_TOOL, '{"shopper": "S0188"}')),  # with input
+        _stream(_use(LIST_MY_ORDERS_TOOL), _use(LIST_MY_ORDERS_TOOL)),  # two calls
+        _stream(_use(NO_ARGUMENT_TOOL), _use(LIST_MY_ORDERS_TOOL)),  # one of each
+        _stream(({"type": "text", "text": ""}, []), _use(LIST_MY_ORDERS_TOOL)),  # an empty text
+        _stream(_use("mcp__northwind-orders__get_order")),  # another orders tool, no input
+        _stream(_use("mcp__northwind-orders__list_orders")),  # the portal's, also no argument
+    ],
+)
+def test_list_my_orders_gets_nothing_wider_than_get_cart(body: str) -> None:
+    assert not is_bare_get_cart_call(body)

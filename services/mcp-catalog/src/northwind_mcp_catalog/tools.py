@@ -24,10 +24,12 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import mcp.types as t
 
+from northwind_common import catalog_tool
 from northwind_common.cards import holds_card_data
 from northwind_common.errors import ToolError
 from northwind_common.mcp_token import Claims
@@ -55,6 +57,34 @@ SEARCH_FILTERS = (
     "colour",
     "size",
     "fit",
+)
+# Row #36 PR 2 (the user's stop 5 yes after the advisor's RAG sweep, 2026-11-28): read-only filters
+# over product attributes and the live price, so a list question with a condition gets the whole
+# matching set. Numbers are `<name>_min` / `<name>_max` bounds, inclusive; strings match exactly,
+# case folded, except `material`, which is contained text; `packable` is a boolean. A product
+# without the attribute matches no filter on it. The result never holds a value of any of them.
+NUMBER_ATTRIBUTES = (
+    "weight_g",
+    "fill_power",
+    "thread_count",
+    "gsm",
+    "pocket_depth_in",
+    "inseam_in",
+    "waterproof_rating_mm",
+    "upf",
+)
+MAX_ATTRIBUTE_NUMBER = 100_000
+_EXTREME = {"min": "lowest", "max": "highest"}
+NUMBER_FILTERS = tuple(f"{name}_{end}" for name in NUMBER_ATTRIBUTES for end in ("min", "max"))
+EXACT_ATTRIBUTES = ("country_of_origin", "pile", "water_protection", "insulation", "fill")
+CONTAINED_ATTRIBUTES = ("material",)
+BOOLEAN_ATTRIBUTES = ("packable",)
+# The live price in the token's region's currency (hard rule 2), as a shopper writes it: at most
+# 10,000.00 with at most two decimals. Read through `live.eligible_products`, never the index.
+PRICE_FILTERS = ("price_min", "price_max")
+MAX_PRICE = 10_000
+ATTRIBUTE_FILTERS = frozenset(
+    {*NUMBER_FILTERS, *EXACT_ATTRIBUTES, *CONTAINED_ATTRIBUTES, *BOOLEAN_ATTRIBUTES, *PRICE_FILTERS}
 )
 
 
@@ -198,13 +228,151 @@ def _matches(product: Product, filters: Mapping[str, str]) -> bool:
     return True
 
 
+# Row #36 PR 2 (the advisor's re-look, 2026-11-28): each match's visible variant IDs, so a list
+# answer prices one per product without a `get_product` round. IDs only, never a price or a count;
+# narrowed to the colour, size and fit filters when given; at most this many per product.
+MAX_VARIANT_IDS = 40
+
+
+def _variant_ids(
+    server: CatalogServer,
+    claims: Claims,
+    product: Product,
+    filters: Mapping[str, str],
+    bounds: tuple[int | None, int | None] = (None, None),
+) -> list[str]:
+    """security-reviewer L4 (2026-11-29): with a price filter, only the variants whose live price in
+    the token's region is within it, as `eligible_products` reads a price."""
+    from northwind_common.tool_scopes import REGION_CURRENCY
+
+    wanted = {key: filters[key] for key in ("colour", "size", "fit") if key in filters}
+    low, high = bounds
+    currency = REGION_CURRENCY.get(claims.region or "")
+
+    def priced(variant_id: str) -> bool:
+        if low is None and high is None:
+            return True
+        price = server.catalog.price(variant_id, claims.region or "")
+        if price is None or price.currency != currency:
+            return False
+        return (low is None or price.minor_units >= low) and (
+            high is None or price.minor_units <= high
+        )
+
+    kept = [
+        v.variant_id
+        for v in server.catalog.variants_of(product.product_id)
+        if _sees(claims, v.visibility)
+        and all(_fold(getattr(v, key) or "") == value for key, value in wanted.items())
+        and priced(v.variant_id)
+    ]
+    return kept[:MAX_VARIANT_IDS]
+
+
+def _attribute_filters(args: Mapping[str, Any]) -> dict[str, Any]:
+    """The attribute filters, each checked and bounded; any bad value is `invalid_argument`, which
+    never echoes it."""
+    wanted: dict[str, Any] = {}
+    for name in NUMBER_ATTRIBUTES:
+        low, high = args.get(f"{name}_min"), args.get(f"{name}_max")
+        for value in (low, high):
+            if value is not None and (
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or not 0 <= value <= MAX_ATTRIBUTE_NUMBER
+            ):
+                raise invalid_argument()
+        if low is not None and high is not None and low > high:
+            raise invalid_argument()
+        if low is not None or high is not None:
+            wanted[name] = (low, high)
+    for name in (*EXACT_ATTRIBUTES, *CONTAINED_ATTRIBUTES):
+        if name not in args:
+            continue
+        value = args[name]
+        if not isinstance(value, str) or not value.strip() or len(value) > MAX_FILTER_CHARS:
+            raise invalid_argument()
+        wanted[name] = _fold(value)
+    for name in BOOLEAN_ATTRIBUTES:
+        if name in args:
+            if not isinstance(args[name], bool):
+                raise invalid_argument()
+            wanted[name] = args[name]
+    return wanted
+
+
+def _has_attributes(product: Product, wanted: Mapping[str, Any]) -> bool:
+    attributes = product.attributes
+    for name, condition in wanted.items():
+        value = attributes.get(name)
+        if name in NUMBER_ATTRIBUTES:
+            if isinstance(value, bool) or not isinstance(value, int):
+                return False
+            low, high = condition
+            if (low is not None and value < low) or (high is not None and value > high):
+                return False
+        elif name in BOOLEAN_ATTRIBUTES:
+            if value is not condition:
+                return False
+        elif not isinstance(value, str):
+            return False
+        elif name in CONTAINED_ATTRIBUTES:
+            if condition not in _fold(value):
+                return False
+        elif _fold(value) != condition:
+            return False
+    return True
+
+
+def _price_bound(args: Mapping[str, Any], key: str) -> int | None:
+    """A price as the shopper writes it, in minor units: above 0, at most `MAX_PRICE`, at most two
+    decimals; never a boolean or a string."""
+    value = args.get(key)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise invalid_argument()
+    try:
+        cents = Decimal(str(value)) * 100  # the number as written, not its binary float
+    except InvalidOperation:
+        raise invalid_argument() from None
+    if cents != cents.to_integral_value() or not 0 < cents <= MAX_PRICE * 100:
+        raise invalid_argument()
+    return int(cents)
+
+
+def _priced(server: CatalogServer, claims: Claims, args: Mapping[str, Any]) -> set[str] | None:
+    """The products with a variant whose live price in the token's region is within the bounds,
+    or None with no price filter (hard rule 2: the live store, read on this call)."""
+    from northwind_common.tool_scopes import REGION_CURRENCY
+    from northwind_mcp_catalog.live import eligible_products as live_eligible
+
+    low, high = _price_bound(args, "price_min"), _price_bound(args, "price_max")
+    if low is None and high is None:
+        return None
+    if low is not None and high is not None and low > high:
+        raise invalid_argument()
+    region = claims.region
+    if region is None or region not in REGION_CURRENCY:
+        raise region_required()
+    return set(
+        live_eligible(
+            server.catalog,
+            region,
+            currency=REGION_CURRENCY[region],
+            price_min=low,
+            price_max=high,
+        )
+    )
+
+
 # ---- handlers ----------------------------------------------------------------------------------
 
 
 async def search_products(
     server: CatalogServer, claims: Claims, args: Mapping[str, Any]
 ) -> t.CallToolResult:
-    _checked(args, frozenset({*SEARCH_FILTERS, "limit"}))
+    _checked(args, frozenset({*SEARCH_FILTERS, *ATTRIBUTE_FILTERS, "limit"}))
     filters: dict[str, str] = {}
     for key in SEARCH_FILTERS:
         if key not in args:
@@ -216,13 +384,27 @@ async def search_products(
     limit = args.get("limit", DEFAULT_LIMIT)
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_LIMIT:
         raise invalid_argument()
+    wanted = _attribute_filters(args)
+    priced = _priced(server, claims, args)
+    bounds = (_price_bound(args, "price_min"), _price_bound(args, "price_max"))
     found = [
-        p for p in server.catalog.products() if _sees(claims, p.visibility) and _matches(p, filters)
+        p
+        for p in server.catalog.products()
+        if _sees(claims, p.visibility)
+        and _matches(p, filters)
+        and _has_attributes(p, wanted)
+        and (priced is None or p.product_id in priced)
     ]
+    if priced is not None:
+        # The scoped re-review R4: the price and the colour, size or fit hold for one variant.
+        found = [p for p in found if _variant_ids(server, claims, p, filters, bounds)]
     return json_result(
         SEARCH_PRODUCTS,
         {
-            "products": [_summary(p) for p in found[:limit]],
+            "products": [
+                {**_summary(p), "variant_ids": _variant_ids(server, claims, p, filters, bounds)}
+                for p in found[:limit]
+            ],
             "returned": min(len(found), limit),
             "more": len(found) > limit,
         },
@@ -312,7 +494,14 @@ async def check_stock(
     on_hand = server.on_hand(variant_id, region)  # live, less live holds, on every call
     return json_result(
         CHECK_STOCK,
-        {"variant_id": variant_id, "region": region, "on_hand": on_hand, "in_stock": on_hand > 0},
+        {
+            "variant_id": variant_id,
+            "region": region,
+            "on_hand": on_hand,
+            "in_stock": on_hand > 0,
+            # Row #36 PR 2, item 31: from the code constant, so the output check can verify it.
+            "stock_level": catalog_tool.stock_level(on_hand),
+        },
     )
 
 
@@ -341,12 +530,19 @@ _READ_ONLY = t.ToolAnnotations(read_only_hint=True, open_world_hint=False)
 DESCRIPTIONS = {
     SEARCH_PRODUCTS: (
         "Find products in the Northwind catalog by structured filters: text (part of the product "
-        "name), category, department, subcategory, brand, gender, colour, size, fit; limit 1-20 "
-        "(default 10). Filters match exactly, ignoring case. Returns product summaries with IDs, "
-        "no prices. Use it to find candidates before get_product. Do not use it for prices or "
-        "stock (use get_price and check_stock) or for questions about care, fit or policies (use "
-        'retrieve_context). Example: {"department": "Jackets", "colour": "Black", '
-        '"size": "M"}.'
+        "name), category, department, subcategory, brand, gender, colour, size, fit; attribute "
+        "bounds as <name>_min and <name>_max for weight_g, fill_power, thread_count, gsm, "
+        "pocket_depth_in, inseam_in, waterproof_rating_mm and upf; country_of_origin, pile, "
+        "water_protection, insulation and fill (exact), material (contained text) and packable "
+        "(true or false); price_min and price_max in the shopper's own currency, from the live "
+        "price; limit 1-20 (default 10). Filters match exactly, ignoring case, and a product "
+        "without an attribute matches no filter on it. Returns product summaries with IDs and each "
+        "product's variant_ids (narrowed by colour, size and fit), no prices and no attribute "
+        "values, and more: true when there are more matches than limit. "
+        "Use it first for a list question with a condition, and to find candidates before "
+        "get_product. Do not use it to quote prices or stock (use get_price and check_stock) or "
+        "for questions about care, fit or policies (use retrieve_context). Example: "
+        '{"subcategory": "rain_shell", "weight_g_max": 320, "price_max": 150}.'
     ),
     GET_PRODUCT: (
         "Get one product's catalog record by product ID: name, brand, description, attributes, "
@@ -360,9 +556,12 @@ DESCRIPTIONS = {
         'stock. Example: {"variant_id": "P0001-BLK-REG-M"}.'
     ),
     CHECK_STOCK: (
-        "Check live stock for one variant in the shopper's own region: units on hand and whether "
-        "it is in stock. Always use this for availability; never answer stock from memory or "
-        "retrieved text. Not for other regions: the region comes from the session. Example: "
+        "Check live stock for one variant in the shopper's own region: units on hand, whether it "
+        "is in stock, and stock_level (in_stock, low_stock or out_of_stock). Tell the shopper the "
+        "level as In stock, Low stock or Out of stock, never the units on hand; use the units only "
+        "to answer whether a quantity they ask for is there. Always use this for availability; "
+        "never answer stock from memory or retrieved text. Not for other regions: the region comes "
+        "from the session. Example: "
         '{"variant_id": "P0001-BLK-REG-M"}.'
     ),
     GET_PRICE: (
@@ -385,6 +584,35 @@ SCHEMAS = {
             "colour": _string("e.g. 'Black'."),
             "size": _string("e.g. 'M'."),
             "fit": _string("e.g. 'regular'."),
+            **{
+                f"{name}_{end}": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": MAX_ATTRIBUTE_NUMBER,
+                    "description": f"The {_EXTREME[end]} {name}, inclusive.",
+                }
+                for name in NUMBER_ATTRIBUTES
+                for end in ("min", "max")
+            },
+            "country_of_origin": _string("e.g. 'Portugal'."),
+            "pile": _string("e.g. 'low'."),
+            "material": _string("Part of the material, e.g. 'wool'."),
+            "water_protection": _string("e.g. 'waterproof'."),
+            "insulation": _string("e.g. 'down'."),
+            "fill": _string("e.g. 'duck down'."),
+            "packable": {"type": "boolean"},
+            "price_min": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": MAX_PRICE,
+                "description": "The lowest live price, in the shopper's own currency.",
+            },
+            "price_max": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": MAX_PRICE,
+                "description": "The highest live price, in the shopper's own currency.",
+            },
             "limit": {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT},
         },
         [],

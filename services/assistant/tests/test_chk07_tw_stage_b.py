@@ -21,6 +21,7 @@ from northwind_assistant.catalog_client import CatalogEndpoint
 from northwind_assistant.orders_client import OrdersEndpoint, PolicyEndpoint
 from northwind_assistant.prompt import ORDERS_RULES, system_prompt
 from northwind_assistant.rag_client import AGENT, RagEndpoint
+from northwind_assistant.shipping import threshold_text
 from northwind_assistant.tools import ALLOWED_TOOL
 from northwind_assistant.turn import TurnEvent, assistant_options, stream_answer
 from northwind_common import catalog_tool, order_tool, policy_tool
@@ -148,8 +149,15 @@ def test_the_return_rules_are_in_the_signed_in_prompt_only_in_every_region(regio
     assert "write nothing before or between tool calls" in signed
     for word in ("evaluate_return_eligibility", "request_return", "get_order", "policy_data"):
         assert word in signed and word not in anonymous
-    assert signed.endswith(f"The shopper is in the {region} region.")
-    assert anonymous.endswith(f"The shopper is in the {region} region.")
+    # Row #36 PR 2, item 26 (plan): the region line now ends with its free-shipping threshold.
+    assert signed.endswith(
+        f"The shopper is in the {region} region. Standard shipping there is free on orders "
+        f"above {threshold_text(region)}."
+    )
+    assert anonymous.endswith(
+        f"The shopper is in the {region} region. Standard shipping there is free on orders "
+        f"above {threshold_text(region)}."
+    )
 
 
 # ---- the endpoint and its token ----

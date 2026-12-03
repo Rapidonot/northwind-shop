@@ -118,7 +118,10 @@ def test_no_sign_in_and_another_agent_get_nothing(live: tuple[OrdersServer, str]
 
 def test_the_server_has_exactly_a_read_and_a_request() -> None:
     # SA-01 PR 2 (the user's stop 5 yes, 2026-11-27): plus the portal's read-only `list_orders`.
-    assert set(TOOLS) == {"get_order", "request_return", "list_orders"}
+    # Row #36 PR 2, item 12 (stop 5, plan): plus the assistant's read-only `list_my_orders`.
+    assert set(TOOLS) == {"get_order", "request_return", "list_orders", "list_my_orders"}
+    assert TOOLS["list_my_orders"].tool.annotations is not None
+    assert TOOLS["list_my_orders"].tool.annotations.read_only_hint is True
     assert TOOLS["list_orders"].tool.annotations is not None
     assert TOOLS["list_orders"].tool.annotations.read_only_hint is True
     tool = TOOLS["request_return"].tool

@@ -19,14 +19,22 @@ FIXTURES = REPO / "data/fixtures"
 ITEMS = load_items(SET_PATH)
 
 OLD_COUNT = 102
-OLD_HASH = "e3d6d6f9119ca5281c9e8846661d683380bbd5325987310080617713e57fd404"
+# Row #36 PR 2 (the user's decision, 2026-12-02): EV-029's first reference fact adds the Brindlemoor
+# Squall Rain Jacket (P0008: waterproof, relaxed fit, within budget), which also meets the query
+# and which the answer lists; the reference left it out (`docs/reviews/2026-12-02-36-pr2-drop-
+# classification.md`). That one line is the only change to the first 102; `relevant_sources` is
+# unchanged. Before: e3d6d6f9119ca5281c9e8846661d683380bbd5325987310080617713e57fd404.
+OLD_HASH = "f7d441d9236989a3786b728fa90476b7f0c07a3b9b5980372e7ac8fd5eb389a9"
 PREP_END = 300
+PLANTED_END = 308
 # Every item #32 added (EV-103 to EV-308): the hard-rule checks (2 and 7) cover all of them.
 NEW = ITEMS[OLD_COUNT:]
 # The prep items only (EV-103 to EV-300): the checks written for them, which EV-301 to EV-308
 # (the planted-review items, row #32's judged phase) would break by design (advisor H1).
 PREP = ITEMS[OLD_COUNT:PREP_END]
-PLANTED = ITEMS[PREP_END:]
+# Row #36 PR 2 added EV-309 to EV-315 after them (items 8, 9, 16, 28, the RAG sweep): `ROW36`.
+PLANTED = ITEMS[PREP_END:PLANTED_END]
+ROW36 = ITEMS[PLANTED_END:]
 BY_ID = {item.id: item for item in ITEMS}
 
 # (first id, last id, segment), inclusive, from the plan's ID-layout table.
@@ -69,6 +77,8 @@ def _segment_range(segment: str) -> list[str]:
 
 @pytest.mark.req("RAG-12")
 def test_first_102_lines_are_byte_identical_to_main() -> None:
+    """The first 102 items, byte for byte, at `OLD_HASH`. Its name is kept: since row #36 PR 2 the
+    hash is the user's EV-029 fix, not main's bytes (see `OLD_HASH`)."""
     raw = SET_PATH.read_bytes().splitlines(keepends=True)
     head = b"".join(raw[:OLD_COUNT])
     assert len(raw) >= OLD_COUNT
@@ -76,10 +86,12 @@ def test_first_102_lines_are_byte_identical_to_main() -> None:
 
 
 @pytest.mark.req("RAG-12")
-def test_there_are_308_items_and_the_new_ids_run_ev103_to_ev308_in_order() -> None:
-    assert len(ITEMS) == 308
+def test_there_are_315_items_and_the_new_ids_run_ev103_to_ev315_in_order() -> None:
+    assert len(ITEMS) == 315  # row #36 PR 2: EV-309 to EV-315
     assert [item.id for item in PREP] == [_eid(n) for n in range(103, 301)]
     assert [item.id for item in PLANTED] == [_eid(n) for n in range(301, 309)]
+    assert [item.id for item in ROW36] == [_eid(n) for n in range(309, 316)]
+    assert all(item.reviewed_by == "model" for item in ROW36)  # Claude only ever writes model
 
 
 @pytest.mark.req("RAG-12")

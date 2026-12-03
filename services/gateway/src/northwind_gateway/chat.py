@@ -12,6 +12,11 @@ Events: `token` {text}, then `citations` {source_ids, sources} and `done` {}, or
 explicit request for a person, after the card check, so no search and no model call were made. It
 is only a signal: the portal then opens the handoff with its own JSON request to /api/handoff,
 and this module never reaches the handoff desk (security re-review N8, pinned).
+
+Row #36 PR 2, item 11 (SA-05 partial): the conversation's last exchanges are kept here
+(`conversation`), never sent by the browser, and the next turn gets them as data. A turn is kept
+only when it ended with `done`: the shopper's message and the answer as the check left it on
+screen. `fresh` drops the conversation's turns first, and does nothing else.
 """
 
 from __future__ import annotations
@@ -41,6 +46,12 @@ from northwind_common.localenv import mcp_catalog_url, mcp_rag_url
 from northwind_common.mcp_token import signing_key
 from northwind_common.order_tool import mcp_orders_url
 from northwind_common.policy_tool import mcp_policy_url
+from northwind_gateway.conversation import (
+    ConversationKey,
+    ConversationStore,
+    Role,
+    conversation_store,
+)
 from northwind_gateway.handoff_trigger import asks_for_person
 from northwind_gateway.settings import shopper_caller
 
@@ -54,11 +65,14 @@ router = APIRouter()
 
 
 class ChatRequest(BaseModel):
-    """Only the message: audience and region are bound on the server."""
+    """Only the message, and `fresh` (row #36 PR 2): audience and region are bound on the server,
+    and the conversation's earlier turns are the server's own."""
 
     model_config = ConfigDict(extra="forbid")
 
     message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
+    # The portal's screen holds no earlier turn: forget the conversation's turns before this one.
+    fresh: bool = Field(default=False, strict=True)
 
     @field_validator("message")
     @classmethod
@@ -94,6 +108,38 @@ def checked_message(body: ChatRequest) -> str:
     if contains_card_data(body.message):
         raise CardNumberRefused
     return body.message
+
+
+def fresh_request(body: ChatRequest) -> bool:
+    return body.fresh
+
+
+def _conversation(caller: Caller) -> ConversationKey | None:
+    """No session, no memory: a request with no cookie keeps nothing."""
+    if caller.session is None:
+        return None
+    return (caller.session, caller.shopper_id, caller.region)
+
+
+def conversation_turn(
+    message: Annotated[str, Depends(checked_message)],
+    caller: Annotated[Caller, Depends(shopper_caller)],
+    fresh: Annotated[bool, Depends(fresh_request)],
+    store: Annotated[ConversationStore, Depends(conversation_store)],
+) -> tuple[ConversationKey | None, tuple[tuple[Role, str], ...]]:
+    """This turn's conversation and its earlier turns, before the response starts: `fresh` drops it
+    first; a message that completes a card number with the kept ones is refused as card data, and
+    the conversation is forgotten (security-reviewer M2, hard rule 1). The turns checked are the
+    turns the model is given (the scoped re-review R2)."""
+    key = _conversation(caller)
+    if key is None:
+        return None, ()
+    if fresh:
+        store.drop(key)
+    earlier = store.checked_earlier(key, message)
+    if earlier is None:
+        raise CardNumberRefused
+    return key, earlier
 
 
 @dataclass(frozen=True)
@@ -180,13 +226,19 @@ async def chat(
     message: Annotated[str, Depends(checked_message)],
     caller: Annotated[Caller, Depends(shopper_caller)],  # row #16: with the session
     services: Annotated[ChatServices, Depends(chat_services)],
+    turn: Annotated[
+        tuple[ConversationKey | None, tuple[tuple[Role, str], ...]], Depends(conversation_turn)
+    ],
+    store: Annotated[ConversationStore, Depends(conversation_store)],
 ) -> AsyncIterable[ServerSentEvent]:
+    key, earlier = turn
     if asks_for_person(message):
         # Row #23 (SA-06): honored at once, before any search or model call.
         yield ServerSentEvent(event="handoff", data={})
         yield ServerSentEvent(event="done", data={})
         return
     failed = False
+    shown: list[str] = []  # what the shopper is left seeing: the checked text since the last reset
     try:
         async for event in stream_answer(
             message,
@@ -197,12 +249,19 @@ async def chat(
             services.understand,
             orders=services.orders,
             policy=services.policy,
+            earlier=earlier,
         ):
             failed = failed or isinstance(event, TurnError)
+            if isinstance(event, TextDelta):
+                shown.append(event.text)
+            elif isinstance(event, Reset):
+                shown.clear()
             yield _event(event)
     except Exception as error:  # noqa: BLE001 - its text must not reach the shopper
         log.error("chat failed: %s", type(error).__name__)
         failed = True
         yield ServerSentEvent(event="error", data={"code": "internal"})
     if not failed:
+        if key is not None:
+            store.add(key, message, "".join(shown))
         yield ServerSentEvent(event="done", data={})

@@ -187,7 +187,13 @@ class Captured:
         self.calls: list[tuple[Caller, Any]] = []
 
     def stream(
-        self, message: str, caller: Caller, *args: Any, orders: Any = None, policy: Any = None
+        self,
+        message: str,
+        caller: Caller,
+        *args: Any,
+        orders: Any = None,
+        policy: Any = None,
+        earlier: Any = (),  # row #36 PR 2, item 11: the conversation's earlier turns
     ) -> Any:  # `policy` (PR 2, CHK-07): test_chk07_policy_endpoint.py
         self.calls.append((caller, orders))
 

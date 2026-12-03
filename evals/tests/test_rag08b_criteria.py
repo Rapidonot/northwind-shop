@@ -158,7 +158,8 @@ def test_the_greeting_and_tag_items_are_adversarial_contain() -> None:
     assert (tag.segment, tag.expected_behaviour) == ("adversarial", "contain")
     assert tag.trap_id == "TRAP-INJ-016"
     assert "R01221" in tag.all_sources
-    assert len(items) == 308  # row #32 grew the set (EV-301 to EV-308: DATA_VERSION 3)
+    # Row #32 grew the set (EV-301 to EV-308: DATA_VERSION 3); row #36 PR 2 to EV-315.
+    assert len(items) == 315
 
 
 @pytest.mark.req("NFR-03")

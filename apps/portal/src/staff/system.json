@@ -95,6 +95,7 @@
         "models": [],
         "tools": [
           "get_order",
+          "list_my_orders",
           "request_return"
         ],
         "collapsed": []

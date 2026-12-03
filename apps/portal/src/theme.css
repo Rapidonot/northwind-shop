@@ -881,10 +881,20 @@ p {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* Row #36 PR 2 (the user's option (a), 2026-12-02): the chat keeps its own place (useStickToLatest);
+     the browser's scroll anchoring moved a shopper who had scrolled up (7 px in the e2e run). */
+  overflow-anchor: none;
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding: 16px 20px;
+}
+
+/* Row #36 PR 2, item 11: each turn on screen is its own block, laid out as the messages were. */
+.chat-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .chat-asked {
@@ -907,7 +917,8 @@ p {
   display: none;
 }
 
-.chat-answer [data-testid="answer"] {
+.chat-answer [data-testid="answer"],
+.chat-answer [data-testid="earlier-answer"] {
   margin: 0;
 }
 
@@ -1070,6 +1081,17 @@ p {
 .chat-talk,
 .chat-new {
   width: 100%;
+}
+
+/* Row #36 PR 2 (the user, 2026-11-29): back to the latest content after scrolling up. */
+.chat-jump {
+  align-self: center;
+  margin: -44px 0 8px;
+  position: relative;
+  z-index: 1;
+  padding: 6px 14px;
+  font-size: 13px;
+  background: var(--surface, #fff);
 }
 
 .chat-cart {

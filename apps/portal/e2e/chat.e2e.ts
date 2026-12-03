@@ -56,9 +56,88 @@ test.describe("[SA-01] row 36: the chat's links, numbers, formatting and input b
     await page.getByRole("button", { name: "Send" }).click();
     expect(await (await reply).text()).toMatch(/^event: done$/m);
     const answer = page.getByTestId("answer");
-    await expect(answer.locator("strong").first()).toBeVisible();
+    // Bold is asserted on the scripted run only: this same test under `make e2e-scripted` (CI's
+    // browser job, step "Playwright smoke test on a canned model"), whose canned answer
+    // `FORMATTED` holds "**Canned**". The recorded answer to `questions.injection`
+    // (assistant-smoke, re-recorded by row #36 PR 2's window 2) has a list and no bold (the user's
+    // stop-5 decision, 2026-12-03). Both runs keep "a list item renders" and "no raw **".
+    if (scripted) await expect(answer.locator("strong").first()).toBeVisible();
     await expect(answer.getByRole("listitem").first()).toBeVisible();
     await expect(answer).not.toContainText("**");
+  });
+});
+
+// Row #36 PR 2, item 11 (SA-05 partial): earlier turns stay on screen, and New conversation empties
+// it; the next message is sent `fresh`, so the gateway forgets the session's exchanges too. Scripted
+// model only: in replay, a second message of a conversation carries its earlier turns, which no
+// recording of the portal path holds (assistant-followups records them in pytest).
+test.describe("[SA-05] row 36 PR 2: earlier turns stay on screen", () => {
+  test.skip(!scripted, "the recorded multi-turn journey is pytest's (assistant-followups)");
+  test("two questions, both on screen; New conversation empties it and sends fresh", async ({ page }) => {
+    await page.goto("/");
+    const panel = page.getByRole("complementary", { name: "Ask Northwind" });
+    const ask = async (question: string) => {
+      const request = page.waitForRequest("**/api/chat");
+      const reply = page.waitForResponse("**/api/chat");
+      await panel.getByLabel("Your question").fill(question);
+      await panel.getByRole("button", { name: "Send" }).click();
+      const body = (await request).postDataJSON() as Record<string, unknown>;
+      expect(await (await reply).text()).toMatch(/^event: done$/m);
+      return body;
+    };
+    expect(await ask("Row 36 PR 2: the first question.")).toEqual({ message: "Row 36 PR 2: the first question.", fresh: true });
+    expect(await ask("Row 36 PR 2: the second question.")).toEqual({ message: "Row 36 PR 2: the second question." });
+    await expect(panel.getByLabel("Your earlier message")).toHaveText("Row 36 PR 2: the first question.");
+    await expect(panel.getByLabel("Your message")).toHaveText("Row 36 PR 2: the second question.");
+    await expect(panel.getByTestId("earlier-answer")).not.toBeEmpty();
+    await expect(panel.getByTestId("answer")).not.toBeEmpty();
+
+    await panel.getByRole("button", { name: "New conversation" }).click();
+    await expect(panel.getByLabel("Your earlier message")).toHaveCount(0);
+    await expect(panel.getByLabel("Your message")).toHaveCount(0);
+    expect(await ask("Row 36 PR 2: a new conversation.")).toEqual({ message: "Row 36 PR 2: a new conversation.", fresh: true });
+  });
+
+  // Row #36 PR 2 (the user, 2026-11-29): the chat keeps to the latest content while the shopper is
+  // within 80 px of the bottom; scrolled up, they stay put, and Jump to latest brings them back.
+  test("the chat follows new turns at the bottom, not when scrolled up; Jump to latest", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await page.goto("/");
+    const panel = page.getByRole("complementary", { name: "Ask Northwind" });
+    const box = panel.locator(".chat-messages");
+    const ask = async (question: string) => {
+      const reply = page.waitForResponse("**/api/chat");
+      await panel.getByLabel("Your question").fill(question);
+      await panel.getByRole("button", { name: "Send" }).click();
+      expect(await (await reply).text()).toMatch(/^event: done$/m);
+      await expect(panel.getByLabel("Your message")).toHaveText(question);
+    };
+    const gap = () => box.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+    const overflow = () => box.evaluate((el) => el.scrollHeight - el.clientHeight);
+    const top = () => box.evaluate((el) => el.scrollTop);
+    // Row #36 PR 2 (the full suite under load, 2026-12-03): a smooth scroll to the latest turn can
+    // still be running once it is within 80 px, so each scroll position is read once it holds still.
+    const settled = async () => {
+      const before = await top();
+      await page.waitForTimeout(150);
+      return before === (await top());
+    };
+    for (let n = 1; n <= 8 && (await overflow()) <= 200; n++) await ask(`Row 36 PR 2: scroll question ${n}.`);
+    expect(await overflow()).toBeGreaterThan(200);
+    await expect.poll(gap).toBeLessThanOrEqual(80);
+    await expect.poll(settled).toBe(true);
+    await expect(panel.getByRole("button", { name: "Jump to latest" })).toHaveCount(0);
+
+    await box.evaluate((el) => el.scrollTo({ top: 0, behavior: "auto" }));
+    await expect.poll(top).toBe(0);
+    await expect(panel.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+    await ask("Row 36 PR 2: asked while scrolled up.");
+    await expect.poll(settled).toBe(true);
+    expect(await top()).toBeLessThan(5);
+
+    await panel.getByRole("button", { name: "Jump to latest" }).click();
+    await expect.poll(gap).toBeLessThanOrEqual(80);
+    await expect(panel.getByRole("button", { name: "Jump to latest" })).toHaveCount(0);
   });
 });
 

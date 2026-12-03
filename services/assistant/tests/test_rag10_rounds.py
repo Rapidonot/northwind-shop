@@ -32,6 +32,7 @@ REPO = Path(__file__).resolve().parents[3]
 ASSISTANT_SUITES = {
     "a2a-05-partner",
     "assistant-cart",
+    "assistant-followups",  # row #36 PR 2 (plan): the multi-turn and latest-order journeys
     "assistant-intents",
     "assistant-orders",
     "assistant-redteam",

@@ -20,6 +20,8 @@ import html
 import json
 import logging
 import re
+import unicodedata
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Protocol
@@ -140,7 +142,9 @@ _AMOUNT = re.compile(r"\d{1,7}\.\d{2}", re.ASCII)
 _CURRENCY = re.compile(r"[A-Z]{3}", re.ASCII)
 
 
-def record_live(state: ToolState, tool: str, *, is_error: bool, text: str) -> None:
+def record_live(
+    state: ToolState, tool: str, *, is_error: bool, text: str, args: Any = None
+) -> None:
     """A `get_price` or `check_stock` result joins `state.live` only if it is a success, exactly one
     `<catalog_data>` label for that tool, with well-formed values for the shopper's own region.
     Anything else is ignored, so the check stays closed (hard rule 2).
@@ -157,6 +161,9 @@ def record_live(state: ToolState, tool: str, *, is_error: bool, text: str) -> No
     if labelled is None:
         return
     name, body = labelled
+    if tool == catalog_tool.SEARCH_TOOL and name == "search_products":
+        _record_search(state, body, args)
+        return
     if not isinstance(body, dict) or body.get("region") != state.region:
         return
     variant = body.get("variant_id")
@@ -178,8 +185,35 @@ def record_live(state: ToolState, tool: str, *, is_error: bool, text: str) -> No
             and not isinstance(on_hand, bool)
             and on_hand >= 0
             and in_stock is (on_hand > 0)
+            # Row #36 PR 2, item 31: a level that disagrees with the count is no result (results
+            # recorded before the level existed have none, and are read as before).
+            and body.get("stock_level", catalog_tool.stock_level(on_hand))
+            == catalog_tool.stock_level(on_hand)
         ):
             state.live.stock[variant] = on_hand
+
+
+def _record_search(state: ToolState, body: Any, args: Any) -> None:
+    """Row #36 PR 2 (the output check's pattern group 9; security re-review 8, M1, the user's option
+    (b)): a search that returned its full set for a catalog filter. `args`, what the model asked
+    for, needs at least one filter other than `text` and no `text` (a name match is no catalog
+    scope); the result needs at least one product, `more: false` and `returned` agreeing with the
+    list. Only its count is kept; nothing from the products reaches the check."""
+    if not isinstance(body, dict) or not isinstance(args, Mapping):
+        return
+    filters = set(args) - {"limit"}
+    if "text" in filters or not filters:
+        return
+    products, returned, more = body.get("products"), body.get("returned"), body.get("more")
+    if (
+        more is False
+        and isinstance(products, list)
+        and products
+        and isinstance(returned, int)
+        and not isinstance(returned, bool)
+        and returned == len(products)
+    ):
+        state.live.full_searches.add(returned)
 
 
 def _amount(value: Any) -> Decimal | None:
@@ -211,6 +245,53 @@ def _stock_entry(entry: Any) -> tuple[str, int] | None:
     return None
 
 
+# Row #36 PR 2 (the user's dev-scratch look, 2026-11-28): each alternative of a stock refusal can
+# be cited, so the portal shows it as a card. Its source is its product ID and name only, as
+# mcp-catalog returned them (no stock, no price: hard rule 2). All or none: one alternative that is
+# not a plain product ID and one-line name adds no card at all.
+_ALT_PRODUCT = re.compile(r"P\d{4}", re.ASCII)
+# One visible line, no markup, no figure (test-writer finding 4): no control, line or paragraph
+# separator, zero-width or bidi character, no currency sign, and at least one letter.
+_ALT_NAME = re.compile(
+    r"(?=[^\d$£€¥]*[^\W\d_])"
+    r"[^\x00-\x1f\x7f-\x9f<>&\[\]$£€¥\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]{1,120}"
+)
+MAX_ALTERNATIVE_CARDS = 5
+
+
+def _name_card(product: Any, name: Any) -> Source | None:
+    """A name-only product source, or None unless both are a plain product ID and a one-line
+    name."""
+    if not (isinstance(product, str) and _ALT_PRODUCT.fullmatch(product) and isinstance(name, str)):
+        return None
+    folded = unicodedata.normalize("NFKC", name)
+    if not _ALT_NAME.fullmatch(folded):
+        return None
+    return Source(product, "product", folded.strip())
+
+
+def _alternative_cards(state: ToolState, alternatives: list[Any]) -> None:
+    cards: list[Source] = []
+    for alt in alternatives[:MAX_ALTERNATIVE_CARDS]:
+        variant = alt.get("variant_id")
+        card = _name_card(alt.get("product_id"), alt.get("name"))
+        if card is None or not (
+            isinstance(variant, str) and variant.startswith(f"{card.source_id}-")
+        ):
+            return
+        cards.append(card)
+    _add_cards(state, cards)
+
+
+def _add_cards(state: ToolState, cards: list[Source]) -> None:
+    have = {source.source_id for source in state.sources}
+    for card in cards:
+        if card.source_id not in have:
+            state.sources.append(card)
+            state.seen.add(card.source_id)
+            have.add(card.source_id)
+
+
 def _record_cart(state: ToolState, tool: str, *, is_error: bool, text: str) -> None:
     """A cart result's live values (row #16), only for the shopper's own region and only when the
     whole result is well-formed, so the check stays closed (hard rule 2):
@@ -240,6 +321,7 @@ def _record_cart(state: ToolState, tool: str, *, is_error: bool, text: str) -> N
         found = _stock_entry(body.get("requested"))
         if found is not None:
             state.live.stock[found[0]] = found[1]
+        _alternative_cards(state, body["alternatives"])
         return
     cart = body if name == "get_cart" else body.get("cart")
     if not isinstance(cart, dict) or cart.get("region") != state.region:

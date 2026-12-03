@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, Fragment, useEffect, useRef, useState } from "react";
 import { AiDisclosure } from "./AiDisclosure";
 import { AnswerText, numbering } from "./answerText";
 import { mightBeCardData } from "./cardGuard";
@@ -13,6 +13,7 @@ import {
 import { HandoffNotice, type HandoffState, type HandoffStatus, NO_STAFF_YET } from "./HandoffNotice";
 import { ProductImage } from "./ProductTile";
 import { href } from "./router";
+import { useStickToLatest } from "./stickToLatest";
 
 const ERROR_TEXT: Record<ErrorCode, string> = {
   retrieval_failed: "Search isn't available right now, so I can't answer that.",
@@ -47,17 +48,15 @@ const PRODUCT_ID = /^P\d{4}(?=$|-)/;
 /** The product a product or variant ID belongs to (`P0004-RST-REL-M` is `P0004`); any other ID is
  * its own key. */
 const sourceKey = (id: string) => PRODUCT_ID.exec(id)?.[0] ?? id;
-const elementId = (id: string) => `chat-source-${sourceKey(id)}`;
+/** Row #36 PR 2, item 11: anchors are per turn, so a citation scrolls to its own turn's card or
+ * entry, and no two turns on screen share an element ID. */
+const elementId = (serial: number, id: string) => `chat-source-${serial}-${sourceKey(id)}`;
 
-function scrollToSource(id: string) {
-  document.getElementById(elementId(id))?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-}
-
-function ProductCard({ card, number }: { card: SourceCard; number: number }) {
+function ProductCard({ card, number, anchor }: { card: SourceCard; number: number; anchor: string }) {
   const detail = [card.brand, card.department].filter(Boolean).join(" · ");
   const product = sourceKey(card.id);
   return (
-    <article aria-label={card.title} id={elementId(card.id)} className="chat-card">
+    <article aria-label={card.title} id={anchor} className="chat-card">
       {/* Row #36, item 2 (the user's change at the look): the grid's own image, and its plain box
           when the product has no photo. */}
       <ProductImage id={product} name={card.title ?? product} photo={card.photo === true} size="tile" />
@@ -97,11 +96,96 @@ function apply(turn: Turn, event: ChatEvent): Turn {
 
 export const PRICE_NOTE = "Ask me for a price or stock check: I look them up live.";
 
+/** A turn on screen. `asked` is null for a message that might be card data, or was refused
+ * (hard rule 1: never shown back). `accepted`: the gateway took the request, so it may remember it;
+ * a refused or failed request never reached the conversation. */
+type Shown = { serial: number; asked: string | null; turn: Turn; accepted: boolean };
+
+const holdsSomething = (shown: Shown) =>
+  shown.asked !== null || shown.turn.answer !== "" || shown.turn.notice !== null || shown.turn.sources.length > 0;
+
+/** One turn's question, checked answer, product cards and source list. Only the latest turn keeps
+ * the labels, test ID and live region a single turn always had; an earlier one is labelled as such,
+ * so nothing on screen is announced or named twice. */
+function TurnView({ shown, latest }: { shown: Shown; latest: boolean }) {
+  const { serial, asked, turn } = shown;
+  const anchor = (id: string) => elementId(serial, id);
+  const onCite = (id: string) =>
+    document.getElementById(anchor(id))?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  // Only a cited source gets a card or an entry. A product shows once, as its first cited card.
+  const cited = new Set(turn.sources);
+  const cards = new Map(
+    turn.cards.filter((card) => cited.has(card.id)).map((card) => [card.id, card]),
+  );
+  const products = [
+    ...new Map(
+      [...cards.values()]
+        // Only a real product or variant ID makes a card, and so a link to a product page.
+        .filter((card) => PRODUCT_TYPES.has(card.type) && card.title && PRODUCT_ID.test(card.id))
+        .map((card) => [sourceKey(card.id), card] as const)
+        .reverse(),
+    ).values(),
+  ].reverse();
+  // A product shown as a card is not listed again; one with no card (an older gateway, a malformed
+  // entry) stays in the list, so every cited source is still reachable.
+  const carded = new Set(products.map((card) => sourceKey(card.id)));
+  const others = turn.sources.filter((id) => !carded.has(sourceKey(id)));
+  const number = numbering(turn.answer, cited, sourceKey);
+  const answered = turn.answer !== "" || products.length > 0 || turn.sources.length > 0;
+  return (
+    <div className="chat-turn" data-turn={holdsSomething(shown) ? serial : undefined}>
+      {asked !== null && (
+        <p className="chat-asked" aria-label={latest ? "Your message" : "Your earlier message"}>
+          {asked}
+        </p>
+      )}
+      <div className={answered ? "chat-answer" : "chat-answer is-empty"}>
+        <div
+          data-testid={latest ? "answer" : "earlier-answer"}
+          className="chat-text"
+          aria-live={latest ? "polite" : undefined}
+        >
+          <AnswerText text={turn.answer} citations={{ cited, number, onCite }} />
+        </div>
+        {products.length > 0 && (
+          <div role="group" aria-label={latest ? "Products" : "Earlier product cards"} className="chat-products">
+            {products.map((card) => (
+              <ProductCard key={sourceKey(card.id)} card={card} number={number(card.id)} anchor={anchor(card.id)} />
+            ))}
+          </div>
+        )}
+        {others.length > 0 && (
+          <ul aria-label={latest ? "Sources" : "Earlier source list"} className="chat-sources">
+            {others.map((sourceId) => {
+              const label = sourceLabel(cards.get(sourceId));
+              const n = number(sourceId);
+              return (
+                <li key={sourceId} id={anchor(sourceId)}>
+                  {n > 0 && <span className="cite-number">{n}</span>}
+                  <span>{label ?? sourceId}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+      {turn.notice && (
+        <p role={latest ? "alert" : undefined} className="chat-notice">
+          {turn.notice}
+        </p>
+      )}
+    </div>
+  );
+}
+
 // Row #23 (SA-06): the turns a handoff sends, as the shopper saw them; never shown again.
 export const MAX_HANDOFF_TURNS = 10;
 // Each at most what the gateway takes (`MAX_TURN_CHARS`), or a long answer would make every later
 // handoff a refusal no retry could fix (test-writer finding, row #23).
 export const MAX_HANDOFF_TURN_CHARS = 2000;
+// Row #36 PR 2, item 11 (SA-05 partial): the turns the chat keeps on screen, the latest included;
+// the same number a handoff sends. The gateway remembers fewer (the last 3 exchanges).
+export const MAX_SCREEN_TURNS = MAX_HANDOFF_TURNS;
 
 /** `onTurnEnd` (row #16): called when a turn has ended, however it ended, so the cart can be read
  * again. `handoffStatus` (row #23): tells the chat when a person has taken over; by default no one
@@ -118,6 +202,11 @@ export function Chat({
   const [turn, setTurn] = useState<Turn>(EMPTY);
   const [busy, setBusy] = useState(false);
   const [handoff, setHandoffState] = useState<HandoffState>({ kind: "idle" });
+  // Row #36 PR 2, item 11: the turns before the latest, oldest first, and the latest's serial.
+  const [earlier, setEarlier] = useState<Shown[]>([]);
+  const [serial, setSerial] = useState(0);
+  // The serial of the turn the handoff notice sits under; 0 is above every turn.
+  const [handoffAfter, setHandoffAfter] = useState<number | null>(null);
   const handoffNow = useRef<HandoffState>({ kind: "idle" });
   const setHandoff = (next: HandoffState) => {
     handoffNow.current = next;
@@ -126,6 +215,10 @@ export function Chat({
   const history = useRef<HandoffTurn[]>([]);
   const lastTrigger = useRef<"button" | "message">("button");
   const unwatch = useRef<() => void>(() => {});
+  // What is on screen now, read synchronously: a suggestion empties the chat and asks in one go.
+  const earlierNow = useRef<Shown[]>([]);
+  const latest = useRef<Shown>({ serial: 0, asked: null, turn: EMPTY, accepted: false });
+  const nextSerial = useRef(1);
 
   useEffect(() => () => unwatch.current(), []);
 
@@ -136,15 +229,23 @@ export function Chat({
     history.current = [...history.current, ...kept].slice(-MAX_HANDOFF_TURNS);
   }
 
+  /** The turn a handoff started now sits under: the latest, or the last earlier one. */
+  function lastShownSerial(): number {
+    if (holdsSomething(latest.current)) return latest.current.serial;
+    return earlierNow.current.at(-1)?.serial ?? 0;
+  }
+
   async function startHandoff(trigger: "button" | "message") {
     // Row #36, item 27: a request already with the care team is not announced as a new one.
     const current = handoffNow.current;
     if (trigger === "message" && current.kind === "joined") return; // a person is already here
     if (trigger === "message" && (current.kind === "queued" || current.kind === "already")) {
+      setHandoffAfter(lastShownSerial());
       setHandoff({ kind: "already", reference: current.reference });
       return;
     }
     lastTrigger.current = trigger;
+    setHandoffAfter(lastShownSerial());
     setHandoff({ kind: "requesting" });
     const sent = history.current;
     const result = await requestHandoff(sent, trigger);
@@ -172,14 +273,20 @@ export function Chat({
   }
 
   /** SA-01 PR 2: a fresh conversation, as the recordings were made. Nothing of the last one is kept:
-   * the shown turn, the question box and the turns a handoff would send. The gateway keeps no
-   * conversation (`/api/chat` takes one message), so this is all a new conversation needs. */
+   * the turns on screen, the question box and the turns a handoff would send. Row #36 PR 2, item
+   * 11: with the screen empty, the next message is sent `fresh`, so the gateway forgets the
+   * session's exchanges too. */
   function newConversation() {
     unwatch.current();
     unwatch.current = () => {};
     history.current = [];
     setHandoff({ kind: "idle" });
+    setHandoffAfter(null);
     setMessage("");
+    earlierNow.current = [];
+    setEarlier([]);
+    latest.current = { serial: nextSerial.current++, asked: null, turn: EMPTY, accepted: false };
+    setSerial(latest.current.serial);
     setAsked(null);
     setTurn(EMPTY);
   }
@@ -191,26 +298,52 @@ export function Chat({
 
   async function ask(question: string) {
     setBusy(true);
-    setTurn(EMPTY);
+    // Row #36 PR 2, item 11: the turn on screen joins the earlier ones, at most MAX_SCREEN_TURNS in
+    // all, the oldest dropped first.
+    const kept = holdsSomething(latest.current) ? [...earlierNow.current, latest.current] : earlierNow.current;
+    earlierNow.current = kept.slice(-(MAX_SCREEN_TURNS - 1));
+    setEarlier(earlierNow.current);
+    // Fresh when no turn on screen reached the gateway's conversation: first load, a reload, New
+    // conversation, a suggestion, or only refused messages so far.
+    const fresh = !earlierNow.current.some((shown) => shown.accepted);
     // Shown back only if it can't be card data; a refused message is dropped from the screen too.
-    setAsked(mightBeCardData(question) ? null : question);
+    const now: Shown = {
+      serial: nextSerial.current++,
+      asked: mightBeCardData(question) ? null : question,
+      turn: EMPTY,
+      accepted: false,
+    };
+    latest.current = now;
+    setSerial(now.serial);
+    setAsked(now.asked);
+    setTurn(EMPTY);
     let shown = "";
     let refused = false;
     let handedOff = false;
+    const show = (chatEvent: ChatEvent) => {
+      now.turn = apply(now.turn, chatEvent);
+      setTurn(now.turn);
+    };
     try {
-      await sendMessage(question, (chatEvent) => {
-        if (chatEvent.type === "token") shown += chatEvent.text;
-        else if (chatEvent.type === "reset") shown = "";
-        else if (chatEvent.type === "refused") refused = true;
-        else if (chatEvent.type === "handoff") handedOff = true;
-        setTurn((current) => apply(current, chatEvent));
-      });
+      now.accepted = await sendMessage(
+        question,
+        (chatEvent) => {
+          if (chatEvent.type === "token") shown += chatEvent.text;
+          else if (chatEvent.type === "reset") shown = "";
+          else if (chatEvent.type === "refused") refused = true;
+          else if (chatEvent.type === "handoff") handedOff = true;
+          show(chatEvent);
+        },
+        { fresh },
+      );
     } catch {
-      setTurn((current) => apply(current, { type: "error", code: "internal" }));
+      show({ type: "error", code: "internal" });
     } finally {
       // A refused message was never sent, so it is never part of a handoff either (hard rule 1).
-      if (refused) setAsked(null);
-      else remember({ role: "shopper", text: question }, { role: "assistant", text: shown });
+      if (refused) {
+        now.asked = null;
+        setAsked(null);
+      } else remember({ role: "shopper", text: question }, { role: "assistant", text: shown });
       setBusy(false);
       onTurnEnd?.();
     }
@@ -220,30 +353,35 @@ export function Chat({
   const handoffOpen =
     handoff.kind === "requesting" || handoff.kind === "queued" || handoff.kind === "joined" || handoff.kind === "already";
 
-  // Only a cited source gets a card or an entry. A product shows once, as its first cited card.
-  const cited = new Set(turn.sources);
-  const cards = new Map(
-    turn.cards.filter((card) => cited.has(card.id)).map((card) => [card.id, card]),
-  );
-  const products = [
-    ...new Map(
-      [...cards.values()]
-        // Only a real product or variant ID makes a card, and so a link to a product page.
-        .filter((card) => PRODUCT_TYPES.has(card.type) && card.title && PRODUCT_ID.test(card.id))
-        .map((card) => [sourceKey(card.id), card] as const)
-        .reverse(),
-    ).values(),
-  ].reverse();
-  // A product shown as a card is not listed again; one with no card (an older gateway, a malformed
-  // entry) stays in the list, so every cited source is still reachable.
-  const carded = new Set(products.map((card) => sourceKey(card.id)));
-  const others = turn.sources.filter((id) => !carded.has(sourceKey(id)));
-  const number = numbering(turn.answer, cited, sourceKey);
-
+  const current: Shown = { serial, asked, turn, accepted: false };
   // SA-01 PR 2 (look round 1): the suggestions show only while the chat is empty. "New
   // conversation" empties it again, so a recorded question is always a fresh conversation's first.
-  const empty = asked === null && turn.answer === "" && turn.notice === null && handoff.kind === "idle" && !busy;
-  const answered = turn.answer !== "" || products.length > 0 || turn.sources.length > 0;
+  const empty =
+    earlier.length === 0 && asked === null && turn.answer === "" && turn.notice === null && handoff.kind === "idle" && !busy;
+
+  // Row #36 PR 2, item 11: the handoff notice stays under the turn that started it, and later turns
+  // go below it. Above every turn when it started before any, or when that turn has left the screen;
+  // under the latest when nothing placed it yet (as before).
+  const onScreen = [...earlier.map((shown) => shown.serial), ...(holdsSomething(current) ? [serial] : [])];
+  const noticeAt = handoffAfter === null ? "latest" : onScreen.includes(handoffAfter) ? handoffAfter : 0;
+  const notice = (
+    <div className="chat-handoff">
+      <HandoffNotice state={handoff} onRetry={() => void startHandoff(lastTrigger.current)} />
+    </div>
+  );
+  // Row #36 PR 2 (the user, 2026-11-29): new content keeps the chat at its latest, while the
+  // shopper is at or near the bottom; scrolled up, they stay put and can jump back.
+  const version = [
+    earlier.length,
+    serial,
+    turn.answer.length,
+    turn.cards.length,
+    turn.sources.length,
+    turn.notice === null ? "" : "notice",
+    handoff.kind,
+    asked === null ? "" : "asked",
+  ].join(":");
+  const { ref: latestRef, onScroll: onLatestScroll, away, jump: jumpToLatest } = useStickToLatest(version);
 
   return (
     <section aria-label="Chat" className="chat" aria-busy={busy}>
@@ -252,47 +390,22 @@ export function Chat({
         {/* Row #12 (RAG-09): the assistant looks up price and stock live, through its catalog tools. */}
         <p className="chat-note">{PRICE_NOTE}</p>
       </div>
-      <div className="chat-messages">
-        {asked !== null && (
-          <p className="chat-asked" aria-label="Your message">
-            {asked}
-          </p>
-        )}
-        <div className={answered ? "chat-answer" : "chat-answer is-empty"}>
-          <div data-testid="answer" className="chat-text" aria-live="polite">
-            <AnswerText text={turn.answer} citations={{ cited, number, onCite: scrollToSource }} />
-          </div>
-          {products.length > 0 && (
-            <div role="group" aria-label="Products" className="chat-products">
-              {products.map((card) => (
-                <ProductCard key={sourceKey(card.id)} card={card} number={number(card.id)} />
-              ))}
-            </div>
-          )}
-          {others.length > 0 && (
-            <ul aria-label="Sources" className="chat-sources">
-              {others.map((sourceId) => {
-                const label = sourceLabel(cards.get(sourceId));
-                const n = number(sourceId);
-                return (
-                  <li key={sourceId} id={elementId(sourceId)}>
-                    {n > 0 && <span className="cite-number">{n}</span>}
-                    <span>{label ?? sourceId}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-        {turn.notice && (
-          <p role="alert" className="chat-notice">
-            {turn.notice}
-          </p>
-        )}
-        <div className="chat-handoff">
-          <HandoffNotice state={handoff} onRetry={() => void startHandoff(lastTrigger.current)} />
-        </div>
+      <div className="chat-messages" ref={latestRef} onScroll={onLatestScroll}>
+        {noticeAt === 0 && notice}
+        {earlier.map((shown) => (
+          <Fragment key={shown.serial}>
+            <TurnView shown={shown} latest={false} />
+            {noticeAt === shown.serial && notice}
+          </Fragment>
+        ))}
+        <TurnView key={serial} shown={current} latest />
+        {(noticeAt === "latest" || (noticeAt === serial && noticeAt !== 0)) && notice}
       </div>
+      {away && (
+        <button type="button" className="btn btn-outline chat-jump" onClick={jumpToLatest}>
+          Jump to latest
+        </button>
+      )}
       <div className="chat-bottom">
         {empty && suggestions.length > 0 && (
           <div className="chat-suggestions" role="group" aria-label="Suggested questions">

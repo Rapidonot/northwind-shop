@@ -1,0 +1,117 @@
+# NOT USED (the user reverted, 2026-11-29): a proposal for shipping PR 2 without recordings; never applied. Kept as a record.
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -65,6 +65,7 @@
+     "integration: needs the local stack (make up); run with `make test-integration`",
+     "e2e: needs the real index and a recording; run with `make e2e`",
+     "ship: slow ship and pre-push rigs; `make test` skips them only when nothing they cover changed, and GitHub CI always runs them",
++    "stale_until_recording(row): fails only because a cassette is stale or missing until `row` records it; skipped until then, and tests/test_stale_until_recording.py fails from its deadline",
+ ]
+ 
+ [dependency-groups]
+--- a/conftest.py
++++ b/conftest.py
+@@ -5,4 +5,17 @@
+ never stat'ed, so pytest stays away from the file instead of needing access to it.
+ """
+ 
++import pytest
++
+ collect_ignore_glob = [".env*"]
++
++
++def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
++    """Row #36 PR 2 (the user's decision, 2026-11-29): a test marked `stale_until_recording(row)`
++    fails only because its cassette is stale or missing until that row records it, so it is skipped,
++    and says which row. `tests/test_stale_until_recording.py` fails from the deadline if any remain."""
++    for item in items:
++        marker = item.get_closest_marker("stale_until_recording")
++        if marker is not None:
++            row = marker.args[0] if marker.args else "a later row"
++            item.add_marker(pytest.mark.skip(reason=f"stale until recording: {row}"))
+--- a/evals/src/northwind_evals/cli.py
++++ b/evals/src/northwind_evals/cli.py
+@@ -11,6 +11,7 @@
+ 
+ import argparse
+ import json
++from datetime import date
+ import os
+ import re
+ import sys
+@@ -147,8 +148,24 @@
+ JUDGE_REPEAT_SUITE = "eval-judge-repeat"
+ RUN_SUITE = re.compile(r"^(?:eval-answers(?:-r[23])?|eval-judge-repeat)$")
+ ALLOW_STALE_ENV = "EVAL_ALLOW_STALE"
++# Row #36 PR 2 (the user's decision, 2026-11-29; gate-change): shipped without its recordings. While
++# this file exists and its deadline has not come, answers may be stale (reported, never passed as
++# evidence), items not yet in the baseline are left out, and the answerer and retriever IDs may
++# differ from the baseline's (reported). Retrieval metrics stay gated, and an answer that does replay
++# is gated as before. From the deadline the gate fails. The recording row deletes the file.
++STALE_UNTIL_RECORDING = Path("evals/fixtures/stale_until_recording.json")
+ 
+ 
++def _stale_waiver(today: date | None = None) -> dict[str, str] | None:
++    """The waiver, or None. On or past its deadline: SystemExit, so the gate fails naming its row."""
++    if not STALE_UNTIL_RECORDING.exists():
++        return None
++    waiver = json.loads(STALE_UNTIL_RECORDING.read_text(encoding="utf-8"))
++    if (today or date.today()) >= date.fromisoformat(waiver["until"]):
++        raise SystemExit(f"eval-gate: past {waiver['until']}: record {waiver['row']}")
++    return {"row": str(waiver["row"]), "until": str(waiver["until"])}
++
++
+ SIDE_RESULTS_DIR = Path(".llm-proxy-log")
+ 
+ 
+@@ -656,6 +673,12 @@
+     items = load_items(ITEMS)
+     contexts = load_contexts(CONTEXTS)
+     baseline = load_baseline(args.baseline or BASELINE)
++    waiver = _stale_waiver()
++    if waiver is not None:
++        recorded_ids = {*baseline.answers, *baseline.retrieval}
++        pending = [item.id for item in items if item.id not in recorded_ids]
++        items = [item for item in items if item.id in recorded_ids]
++        print(f"  STALE UNTIL RECORDING {waiver['row']} (until {waiver['until']}): left out {pending}")
+     embedder = FastEmbedEmbedder()
+     with _connect() as conn:
+         version = _index_version(conn)
+@@ -689,15 +712,21 @@
+     known = load_known_failures(KNOWN_FAILURES)
+     scores = _retrieval_scores(items, live)
+     errored = [r.item_id for r in results if r.status == "error"]
+-    result = compare(baseline, scores, answers, stale, errors, segments, known, errored)
++    waived = stale if waiver is not None else []
++    gated_stale = [item_id for item_id in stale if item_id not in waived]
++    result = compare(baseline, scores, answers, gated_stale, errors, segments, known, errored)
++    result.stale += waived
+     mismatched, identity_notes = identity_mismatches(baseline, ids)
+-    result.problems += mismatched
++    if waiver is not None:
++        identity_notes += [f"until recording: {line}" for line in mismatched]
++    else:
++        result.problems += mismatched
+     result.problems += missing_fabrication_scores(answers, segments)
+     result.problems += coverage_problems(baseline, items)
+     result.problems += score_drift(baseline, answers)
+     result.problems += summary_problems(baseline)
+     result.problems += override_problems(baseline)
+-    if not answers:
++    if not answers and waiver is None:
+         result.problems.append("no answers replayed, so nothing proves the recorded answers")
+ 
+     # Printed and failed here too: a payload past the check, a planted claim sent or a failed
+@@ -715,7 +744,7 @@
+     missing += [f"{metric} is missing from the current scores" for metric in result.lost_metrics]
+     for line in [*result.containment, *missing, *result.problems, *result.errors, *stale_lines]:
+         print(f"  {line}")
+-    allow_stale = os.environ.get(ALLOW_STALE_ENV) == "1"
++    allow_stale = os.environ.get(ALLOW_STALE_ENV) == "1" or waiver is not None
+     passed = result.passed(allow_stale)
+     verdict = "passed" if passed else "FAILED"
+     print(f"eval-gate {verdict}" + (f" with {len(result.stale)} stale" if result.stale else ""))
+--- /dev/null
++++ b/evals/fixtures/stale_until_recording.json
+@@ -0,0 +1 @@
++{"row": "#36 PR 2b", "until": "2026-12-15", "reason": "Row #36 PR 2 shipped without its recordings (the user's decision, 2026-11-29): record every stale assistant suite, eval-answers and query-understanding, promote, then delete this file."}

@@ -36,6 +36,7 @@ raises on a zero vector: its distance is infinite.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
@@ -51,7 +52,8 @@ from northwind_rag.store import vector_literal
 Audience = Literal["shopper", "staff"]
 ShopperRegion = Literal["US", "CA", "UK", "EU"]
 
-RETRIEVER_VERSION = 3  # row #11: query-plan filters and parts (RAG-04)
+# Row #11: query-plan filters and parts (RAG-04). Row #36 PR 2: the review cap (`cap_reviews`).
+RETRIEVER_VERSION = 4
 CONTEXT_K = 5
 RRF_K = 60
 CANDIDATE_DEPTH = 50
@@ -143,6 +145,53 @@ class RetrievedChunk:
     source_id: str
     doc_type: str | None
     text: str
+
+
+# Row #36 PR 2 (the user's decision after the advisor's RAG sweep, 2026-11-28): in a top five that
+# holds a product or variant, at most this many reviews, unless the query asks about reviews. The
+# others move below the fifth place, so a longer list keeps them (the evals read ten).
+MAX_REVIEWS_IN_TOP = 1
+# The exception's words, confirmed by the user (2026-11-28), with the user's additions: complaints,
+# top-, best- or highest-rated and "highly rated", a number with "star(s)", recommend(ed). Plain
+# "rated", "stars", "like" and "find" stay out, so "UPF-rated shirts" is capped.
+_STAR_NUMBER = r"(?:\d(?:\.\d)?|one|two|three|four|five)"
+_ASKS_ABOUT_REVIEWS = re.compile(
+    r"\b(?:reviews?|reviewers?|reviewed|ratings?|feedback|opinions?|testimonials?|complaints?|"
+    r"(?:top|best|highest)[\s-]rated|highly\s+rated|recommend(?:ed)?|"
+    rf"{_STAR_NUMBER}(?:\s*-\s*|\s+)?stars?|"
+    r"(?:people|customers|shoppers|buyers|owners)\s+(?:say|said|think|thought))\b",
+    re.IGNORECASE,
+)
+_PRODUCT_TYPES = frozenset({"product", "variant"})
+
+
+def cap_reviews(ranked: Sequence[RetrievedChunk], query: str) -> list[RetrievedChunk]:
+    """`ranked` with at most `MAX_REVIEWS_IN_TOP` reviews in its first `CONTEXT_K` places, when
+    those places hold a product or variant and `query` does not ask about reviews. A permutation:
+    nothing is dropped or added, every non-review keeps its order, and a review moved down still
+    fills a place no other chunk can."""
+    top = ranked[:CONTEXT_K]
+    if _ASKS_ABOUT_REVIEWS.search(query) or not any(c.source_type in _PRODUCT_TYPES for c in top):
+        return list(ranked)
+    kept: list[RetrievedChunk] = []
+    moved: list[RetrievedChunk] = []
+    reviews = 0
+    for chunk in ranked:
+        if len(kept) >= CONTEXT_K:
+            moved.append(chunk)
+        elif chunk.source_type == "review":
+            if reviews < MAX_REVIEWS_IN_TOP:
+                kept.append(chunk)
+                reviews += 1
+            else:
+                moved.append(chunk)
+        else:
+            kept.append(chunk)
+    # Places no non-review could take are filled by the reviews moved, in their order.
+    while len(kept) < CONTEXT_K and moved and moved[0].source_type == "review":
+        kept.append(moved.pop(0))
+    # Below the top, everything keeps its order: a review moved down lands just below the five.
+    return [*kept, *moved]
 
 
 def retriever_id(embedder: Embedder) -> str:
@@ -315,7 +364,8 @@ def _hybrid(
     dense = [c.chunk for c in _exactly_ranked(fetch, depth)]
     chunks = {c.chunk_id: c for c in [*dense, *keyword]}
     arms = [[c.chunk_id for c in dense], [c.chunk_id for c in keyword]]
-    return [chunks[chunk_id] for chunk_id in rrf_fuse(arms)[:k]]
+    fused = [chunks[chunk_id] for chunk_id in rrf_fuse(arms)]
+    return cap_reviews(fused, query)[:k]
 
 
 def _regions(region: ShopperRegion | None, audience: Audience) -> list[str] | None:
@@ -398,4 +448,6 @@ def retrieve_planned(
     if len(found) == 1:
         return found[0]
     chunks = {c.chunk_id: c for result in found for c in result}
-    return [chunks[i] for i in rrf_fuse([[c.chunk_id for c in r] for r in found])[:k]]
+    fused = [chunks[i] for i in rrf_fuse([[c.chunk_id for c in r] for r in found])]
+    # Row #36 PR 2: the cap again on the fused top; a review question in any part keeps reviews.
+    return cap_reviews(fused, " ".join(text for text, _ in parts))[:k]

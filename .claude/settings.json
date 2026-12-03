@@ -62,7 +62,7 @@
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "/usr/bin/osascript -e 'display notification \"A session has stopped and is waiting for you\" with title \"Northwind\" sound name \"Glass\"' >/dev/null 2>&1 || true" }
+          { "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/notify_stop.py\"" }
         ]
       }
     ],
@@ -75,7 +75,7 @@
     ],
     "Notification": [
       {
-        "matcher": "permission_prompt|idle_prompt|elicitation_dialog",
+        "matcher": "permission_prompt|elicitation_dialog",
         "hooks": [
           { "type": "command", "command": "/usr/bin/osascript -e 'display notification \"A session needs your answer\" with title \"Northwind\" sound name \"Glass\"' >/dev/null 2>&1 || true" }
         ]

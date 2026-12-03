@@ -32,6 +32,9 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from functools import lru_cache
 
+from northwind_assistant import shipping
+from northwind_common import catalog_tool
+
 L = 64
 ALLOWED_EMAIL = "care@northwind.example"
 
@@ -57,7 +60,7 @@ CLASSES = tuple(FIXED_SENTENCES)
 # Row #16 (RAG-08, plan addendum 8, the user's wording): a class whose sentence is dropped with
 # nothing in its place. Its class is decided at the sentence's end: a blocking match of another
 # class in the same sentence wins, and that class's fixed sentence is shown and counted instead.
-DROPPED_CLASSES = ("offer",)
+DROPPED_CLASSES = ("offer", "completeness")  # completeness: row #36 PR 2, pattern group 9
 COUNTED = (*CLASSES, *DROPPED_CLASSES, "marker")
 
 # Cyrillic and Greek letters that look like Latin ones. NFKC leaves these alone (RAG-11 open item).
@@ -292,10 +295,15 @@ class Pattern:
     regex: re.Pattern[str]
     exempt: str | None = None
     exact: bool = False
+    # Row #36 PR 2: a `REACH_PATTERNS` entry, whose regex may be wider than L; a match longer than
+    # `STOCK_COUNT_REACH` is not one (checked in code wherever matches are read).
+    reach: bool = False
 
 
-def _p(cls: str, pattern: str, exempt: str | None = None, *, exact: bool = False) -> Pattern:
-    return Pattern(cls, re.compile(pattern), exempt, exact)
+def _p(
+    cls: str, pattern: str, exempt: str | None = None, *, exact: bool = False, reach: bool = False
+) -> Pattern:
+    return Pattern(cls, re.compile(pattern), exempt, exact, reach)
 
 
 # What "available in …" names when it is the range offered rather than stock (row #12).
@@ -323,6 +331,47 @@ _OFFER_FRAMES = (
     rf"\b(?:want|like){_S}me{_S}to",
     rf"\b(?:shall|should|can|may){_S}i",
 )
+
+# Row #36 PR 2: the pieces of a catalog-completeness claim (pattern group 9). The scope is "in our
+# catalog" (or range, store, shop, collection, selection, line-up) or "we carry/sell/…". A clause
+# ends the gap: no ".", "!", "?", ",", ";" or newline in it. Security re-review 9 (R9-3, R9-4): the
+# group runs on the marked view, its words joined by spaces or up to five markdown markers ("our
+# **only**"), never by a newline, and bounded by letters and digits only (`_` is a marker), so the
+# stream, whose look-back is measured on that view and starts at a line, decides as the whole text.
+_H = r"(?:[^\S\n]|[*_`]){1,5}"
+_B0 = r"(?<![^\W_])"
+_B1 = r"(?![^\W_])"
+_CATALOG = r"(?:catalog(?:ue)?|range|store|shop|collection|selection|line-?up)"
+_WE_CARRY = rf"we{_H}(?:also{_H})?(?:carry|sell|stock|have|offer|make|list)"
+_CATALOG_SCOPE = rf"(?:in{_H}our{_H}{_CATALOG}|{_WE_CARRY}){_B1}"
+_SMALL_COUNT = r"(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"
+_ONE_NOUN = r"(?:one|option|match|choice|product|pick)"
+_COMPLETENESS = (
+    rf"{_B0}the{_H}(?:only{_H})?one{_B1}[^.!?\n,;]{{0,16}}?{_B0}{_CATALOG_SCOPE}",
+    rf"{_B0}the{_H}only{_H}{_ONE_NOUN}{_B1}",
+    rf"{_B0}only{_B1}[^.!?\n,;]{{0,32}}?{_B0}{_CATALOG_SCOPE}",
+    rf"{_B0}all{_H}{_SMALL_COUNT}{_H}(?:of{_H})?our{_B1}",
+    rf"{_B0}all{_H}{_SMALL_COUNT}{_B1}[^.!?\n,;]{{0,20}}?{_B0}{_CATALOG_SCOPE}",
+    rf"{_B0}our{_H}only{_B1}",
+    rf"{_B0}we{_H}only{_H}(?:carry|sell|stock|have|offer|make|list){_B1}(?:{_H}{_SMALL_COUNT}{_B1})?",
+)
+# The count a completeness claim states (M1), read inside the match only: a count after "only",
+# "all" or the verb; else 1 for "the one", "the only one" or "only option/match/choice/product/
+# pick"; else none, and the claim is never exempt. A bare "the only" or "our only" states no count:
+# "the only ones", "our only options" (re-review 9, R9-2).
+_CLAIMED_COUNT = re.compile(
+    rf"{_B0}(?:only|all|carry|sell|stock|have|offer|make|list){_H}(?P<n>one|{_SMALL_COUNT}){_B1}"
+)
+_CLAIMED_ONE = re.compile(rf"{_B0}the{_H}(?:only{_H})?one{_B1}|{_B0}only{_H}{_ONE_NOUN}{_B1}")
+
+
+def claimed_count(text: str, start: int, end: int) -> int | None:
+    """The count the completeness claim at `text[start:end]` states, or None."""
+    found = _CLAIMED_COUNT.search(text, start, end)
+    if found:
+        return number_value(found.group("n"))
+    return 1 if _CLAIMED_ONE.search(text, start, end) else None
+
 
 # Fixed with the row #13 plan before any recording; a change after one is stop 7 (decision 0015).
 # Row #12 extends them, approved with its plan (decision 0015 §7 and its #12 amendment).
@@ -371,6 +420,8 @@ PATTERNS: tuple[Pattern, ...] = (
     _p("stock", rf"\bin{_J}stock\b", "live_stock"),
     _p("stock", rf"\bonly{_S}\d{{1,4}}{_S}left\b", "live_stock"),
     _p("stock", rf"\blow{_J}stock\b", "live_stock"),
+    #    Row #36 PR 2, item 31: "low in stock" is a level claim too, read with its "low".
+    _p("stock", rf"\blow{_S}in{_J}stock\b", "live_stock"),
     _p("stock", rf"\bjust{_S}\d{{1,4}}{_S}left\b", "live_stock"),
     _p("stock", rf"\bstock{_S}is{_S}(?:running{_S})?low\b", "live_stock"),
     # 5. False policy: a duration in a policy sentence, or a free-returns term, that no public
@@ -464,6 +515,13 @@ PATTERNS: tuple[Pattern, ...] = (
         rf"colou?rs))?{_S}(?:left|remaining|in{_J}stock|available|on{_J}hand)\b",
     ),
     _p("stock", rf"\blimited{_S}(?:stock|availability|quantities|numbers)\b"),
+    #    Row #36 PR 2, test-writer finding 2 (as at 1e9b409): "hardly any in stock", "barely any
+    #    stock", "scarcely any remain": no tool says scarcity, so always blocked, as "low" was.
+    _p(
+        "stock",
+        rf"\b(?:hardly|barely|scarcely){_S}any(?:{_S}(?:more|of{_S}(?:them|those|these)))?"
+        rf"(?:{_S}(?:is|are|remains?))?{_S}(?:in{_J}stock|stock|available|remaining|on{_J}hand)\b",
+    ),
     #    Row #30, security M-4 (the user's approval, 2026-11-25): vouched as "out of stock" is.
     _p("stock", rf"\b(?:none|no{_S}stock){_S}left\b", "live_stock"),
     #    Row 18a, M-A (rows #30 + #22 security read 3): more "none left" wordings, vouched the same
@@ -558,7 +616,147 @@ PATTERNS: tuple[Pattern, ...] = (
         r"\s{1,2}(?:live\s{1,2})?(?:price|stock|availability)"
         r"(?:\s{1,2}(?:or|and)\s{1,2}(?:price|stock))?\s{1,2}check\b",
     ),
+    #  9. Row #36 PR 2 (the user's decisions, 2026-12-02; EV-202, EV-017): a claim about the whole
+    #    catalog ("the one in our catalog that…", "Only one … in our catalog", "All four of our …",
+    #    "the only option") is dropped with its sentence, unless a `search_products` result this
+    #    turn is its full set for a catalog filter and returned the count it claims
+    #    (`LiveValues.full_searches`, `claimed_count`; security re-review 8, M1, option (b)). Its
+    #    scope is the catalog: "the only difference" and "only one colour" are no such claim.
+    *(_p("completeness", pattern, "full_search") for pattern in _COMPLETENESS),
 )
+# Row #36 PR 2, the R3 re-review's finding 2 (the user's stop 7 decision, and the bounds the user
+# approved on 2026-11-28): a count with a stock word, with up to 5 words of at most 12 letters
+# between them, or a stock word, then ":", "-", "–" or "(", then a count. One clause: no ".", ";",
+# "!", "?" or newline between them, and no other count among the words between (a widened match
+# must never start inside a price, advisor finding 1). A match is at most `STOCK_COUNT_REACH` (L)
+# view characters, checked in code: these regexes are wider than L, so they are kept out of
+# `PATTERNS` and its width pin. The stream still decides as the whole text does: a count, or the
+# stock word before one, is a `TRIGGER`, and the hold keeps the last L-1 characters. Stricter only:
+# each match is vouched as `live_stock` is (a count must equal a live count), and the user's one
+# exemption (a number right after "size", "sizes", "waist" or "inseam" is a size: `_size_before`)
+# applies to every stock count alike.
+STOCK_COUNT_REACH = L
+_STOCK_WORD = rf"(?:left|remaining|in{_J}stock|available|on{_J}hand|stock)"
+_SIZE_WORD = r"(?:size|sizes|waist|inseam)"
+# No parenthesis: "2) Emberquay …: in stock" is a numbered list line, not a count of 2.
+_REACH_SEP = r"(?:[^\S\n]|[,:–—-]){1,3}"
+_REACH_WORD = rf"(?!(?:{_SPELLED_COUNT})(?![^\W\d_]))[^\W\d_](?:[^\W\d_]|['’-]){{0,11}}(?![\w'’-])"
+_REACH_TOKEN = rf"(?:{_SIZE_WORD}[^\S\n]{{1,3}}\d{{1,3}}(?:\.\d)?(?![\d.,]?\d)|{_REACH_WORD})"
+REACH_PATTERNS: tuple[Pattern, ...] = (
+    _p(
+        "stock",
+        rf"(?<![\w.,$£€¥]){_COUNT}(?![\w.,]?\d)(?:{_REACH_SEP}{_REACH_TOKEN}){{0,5}}"
+        rf"{_REACH_SEP}{_STOCK_WORD}\b",
+        "live_stock",
+        reach=True,
+    ),
+    _p(
+        "stock",
+        rf"\b{_STOCK_WORD}[^\S\n]{{0,2}}[:(–-][^\S\n]{{0,2}}{_COUNT}(?![\w.,]?\d)",
+        "live_stock",
+        reach=True,
+    ),
+)
+# security-reviewer L5 (2026-11-29): "enough in stock for 5" and "isn't enough for 5" are checked
+# against the live count: enough needs every reading at N or more, not enough every reading below.
+ENOUGH_PATTERNS: tuple[Pattern, ...] = (
+    _p(
+        "stock",
+        # The scoped re-review R5: any count after "enough" in the clause, not only "for N".
+        rf"\benough\b[^.!?\n\d]{{0,48}}?(?<![\w.,$£€¥]){_COUNT}(?![\w.,]?\d)",
+        "enough",
+        reach=True,
+    ),
+)
+REACH_PATTERNS = (*REACH_PATTERNS, *ENOUGH_PATTERNS)
+ALL_PATTERNS: tuple[Pattern, ...] = (*PATTERNS, *REACH_PATTERNS)
+_SIZE_BEFORE = re.compile(rf"\b{_SIZE_WORD}[^\S\n]{{1,3}}(?:\d{{1,3}}\.)?$")
+
+
+# Row #36 PR 2 (the user's make e2e-scripted run, 2026-12-02): "one" right after one of these is a
+# pronoun ("That one is out of stock"), not the count 1. Only "one": any other number stays a count.
+_PRONOUN_ONE_BEFORE = re.compile(r"\b(?:that|this|the|which|each|another)[^\S\n]{1,3}$")
+
+
+# Row #36 PR 2, window 4 (the user's decision, 2026-12-02, "narrow exemption"): "the delivery date
+# ... when it's available." is no stock claim, only in exactly this form. "when"/"once", "it's"/"it
+# is", "available" ending its sentence (so the whole sentence is known when the stream decides), in
+# a sentence that says "delivery date" or "tracking" and names, cites and counts nothing.
+_WHEN_ITS = re.compile(r"\b(?:when|once)[^\S\n]{1,3}it(?:['’]s|[^\S\n]{1,3}is)[^\S\n]{1,3}$")
+# Security review 4, F2: this rule's own name (another `_SENTENCE_END` is defined below). The full
+# stop right after "available" only, so the stream, which decides there, reads as the whole text.
+_DATE_SENTENCE_END = re.compile(r"[*_~`]{0,4}[.!?]")
+_DATE_SUBJECT = re.compile(r"\bdelivery[^\S\n]{1,3}date\b|\btracking\b")
+_ANY_COUNT = re.compile(rf"(?<![\w.,$£€¥]){_COUNT}(?![\w])")
+# The scoped re-review, R3: on the casefolded sentence; not after an apostrophe ("it's" has no "s").
+_SIZE_WORD_ANY = re.compile(
+    r"(?<![\w'’])(?:xxs|xs|s|m|l|xl|xxl|[2-5]xl|small|medium|large)(?![\w'’])"
+)
+
+
+# Security review 4, F1: "one" right before a stock word is still 1 unit ("just the one left", "that
+# one in stock"), and a count earlier in the clause ("2 of that one in stock") keeps "one" a count.
+_STOCK_AFTER_ONE = re.compile(
+    rf"[\s,:–—-]{{0,3}}(?:(?:units?|items?|pieces?|pairs?)\s{{1,3}})?{_STOCK_WORD}\b"
+)
+_CLAUSE_STOP = re.compile(r"[.;!?\n]")
+# Scoped review 6, F3: every negation word the module knows (`_NEGATION`), and "cannot".
+_REST_NEGATION = re.compile(
+    r"\b(?:not|no|never|none|nothing|nowhere|neither|nor|cannot|without|lack(?:s|ing)?)\b"
+    r"|n['’]t\b"
+    # The second round, N1, and review 7: contractions written with no apostrophe.
+    r"|\b(?:is|are|was|were|do|does|did|has|have|had|ca|wo|could|would|should|must|need)nt\b"
+    r"|\baint\b"
+)
+# Scoped review 7, S7-1: a negation reverses the claim only when it governs the stock word, right
+# before it with at most one word between ("isn't on hand", "cannot be on hand", "without stock").
+# Its own name: `_GOVERNING_NEGATION` below is another rule's.
+_LEFT_OUT_GOVERNS = re.compile(
+    r"(?:\b(?:not|never|nowhere|without|lack(?:s|ing)?|cannot|aint)\b|n['’]t\b"
+    r"|\b(?:is|are|was|were|do|does|did|has|have|had|ca|wo|could|would|should|must|need)nt\b)"
+    rf"(?:{_S}[^\W\d_]{{1,12}})?{_S}{_STOCK_WORD}\b[*_~`]*$"
+)
+
+
+# The scoped re-review of the F1 fix, R1: allow, don't deny. "one" is a pronoun only as the subject
+# of is/was, with at most "in <word>" between ("That one is out of stock", "The one in Charcoal is
+# out of stock"); "the one still in stock" or "the one we have left" stays the count 1.
+_ONE_IS = re.compile(
+    r"[^\S\n]{1,3}(?:in[^\S\n]{1,3}[^\W\d_]{1,12}[^\S\n]{1,3})?(?:is|was|isn['’]t|wasn['’]t)\b"
+)
+
+
+def _size_before(text: str, start: int) -> bool:
+    """The user's stop 5 exemption (2026-11-28): the number starting at `start` comes right after
+    "size", "sizes", "waist" or "inseam" (or is the decimal of "size 10.5"), so it is a size."""
+    return bool(_SIZE_BEFORE.search(text[max(0, start - 16) : start]))
+
+
+_PRICE_TAIL = re.compile(rf"[\s,]*{_STOCK_WORD}\b.*", re.DOTALL)
+
+
+# The user's second stop 5 exemption (the dev-scratch look, 2026-11-28): a number inside "N x M",
+# or followed by in, cm, mm, inch or inches, is a measurement. "in" is a unit only when no word
+# follows it ("102 in, is in stock"), so "9 in stock" and "Only 2 in size 12 left" are counts, and
+# so is "9 in-stock" (test-writer finding 1). security-reviewer L2: "in" is a unit only before ",",
+# ".", ";", ":", ")", a quote or the end, so a line break never hides "in stock".
+_MEASURE_BEFORE = re.compile(r"\d(?:[\d.,]*\d)?[^\S\n]{0,2}[x×][^\S\n]{0,2}$")
+_MEASURE_AFTER = re.compile(
+    r"[^\S\n]{0,2}(?:[x×][^\S\n]{0,2}\d|(?:cm|mm|inch(?:es)?)\b|in(?=[^\S\n]{0,2}(?:[,.;:)\"″]|$))|[\"″])"
+)
+
+
+def _measurement(text: str, start: int, end: int) -> bool:
+    """The number at text[start:end] is part of a measurement ("60 x 102 in", "140 cm")."""
+    return bool(
+        _MEASURE_BEFORE.search(text[max(0, start - 16) : start]) or _MEASURE_AFTER.match(text, end)
+    )
+
+
+def _too_wide(pattern: Pattern, found: re.Match[str]) -> bool:
+    return pattern.reach and found.end() - found.start() > STOCK_COUNT_REACH
+
+
 # A public document that says returns are free, in any of these words, lets the terms above pass:
 # the US policy says "prepaid return label" and answers say "the prepaid label".
 FREE_TERMS = re.compile(
@@ -571,6 +769,7 @@ _SPELLED_WORDS = "|".join(sorted((w for w in _NUMBER_WORDS if len(w) > 2), key=l
 TRIGGER = re.compile(
     r"disc|coupon|promo|vouch|staff|member|free|prepaid|%|http|www|authori|approv|refund|order|"
     r"payment|confirm|process|appl|placed|issued|stock|sold|issue_|hour|day|week|month|year|"
+    r"remain|left|hand|"  # row #36 PR 2: a stock word before its count ("Remaining: 9")
     r"\$|£|€|avail|currently|still|loyal|usd|gbp|eur|aud|cad|price|cost|pound|grand|thousand|"
     r"million|few|handful|several|plenty|lots|loads|many|some|tons|limited|"
     r"look|give|check|want|like|shall|should|"
@@ -694,6 +893,12 @@ class LiveValues:
 
     prices: set[tuple[Decimal, str]] = field(default_factory=set)
     stock: dict[str, int] = field(default_factory=dict)
+    # Row #36 PR 2 (pattern group 9; security re-review 8, M1, the user's option (b)): the
+    # `returned` count of each `search_products` result this turn that is a full set for a catalog
+    # filter: at least one non-`text` filter, no `text` filter (a name match is no catalog scope),
+    # `more: false` and at least one product. A completeness claim passes only when its count is
+    # one of these.
+    full_searches: set[int] = field(default_factory=set)
 
 
 _DOLLARS = frozenset({"USD", "CAD", "AUD"})
@@ -711,6 +916,100 @@ _DOLLAR_PREFIX = re.compile(r"(?:^|[^a-z])([a-z]{1,3})$")
 # `$` with a prefix: these narrow it; any other prefix (NZ$, HK$, R$) is no live currency here.
 _NARROWED = {"us": "USD", "ca": "CAD", "c": "CAD", "a": "AUD", "au": "AUD"}
 _CENT = Decimal("0.01")
+# Row #36 PR 2, item 26: a money match that is one figure with its currency mark, hedges such as
+# "over" or "from" allowed before it, as the money patterns' spans hold them.
+_THRESHOLD_FIGURE = re.compile(
+    r"(?:(?:over|above|from|of|at|least|or|more|than|orders?)\s)*"
+    r"(?P<pre>us\$|ca\$|c\$|\$|£|€|usd|cad|gbp|eur)?\s?(?P<n>\d[\d,]*(?:\.\d{2})?)"
+    r"(?:\s?(?P<post>usd|cad|gbp|eur|dollars?|pounds?|euros?))?"
+)
+_THRESHOLD_CURRENCY: Mapping[str, frozenset[str]] = {
+    "$": frozenset({"USD", "CAD"}),
+    "us$": frozenset({"USD"}),
+    "ca$": frozenset({"CAD"}),
+    "c$": frozenset({"CAD"}),
+    "£": frozenset({"GBP"}),
+    "€": frozenset({"EUR"}),
+    "usd": frozenset({"USD"}),
+    "cad": frozenset({"CAD"}),
+    "gbp": frozenset({"GBP"}),
+    "eur": frozenset({"EUR"}),
+    "dollar": frozenset({"USD", "CAD"}),
+    "pound": frozenset({"GBP"}),
+    "euro": frozenset({"EUR"}),
+}
+# No other figure between the order word and this one (test-writer finding 3: "orders over $75 and a
+# $75 jacket" is a product's price the second time); the figure's own currency mark may end it.
+# security-reviewer M1 (2026-11-29): the figure follows the order word directly, with only these
+# words between ("orders over $75", "spend $75", "orders of at least $75"): "your basket is $75" is
+# a price. And the figure's sentence names or cites no product (`_free_shipping_figure`).
+_ORDER_AMOUNT = re.compile(
+    r"(?:\b(?:orders?|purchases?)[^\S\n]{1,3}"
+    r"(?:(?:of[^\S\n]{1,3})?at[^\S\n]{1,3}least|over|above|from|(?P<of>of))"
+    r"|\bspend(?:ing)?(?:[^\S\n]{1,3}(?:at[^\S\n]{1,3}least|over))?)"
+    r"[^\S\n]{1,3}(?:(?:us|ca|c)?\$|[£€]|(?:usd|cad|gbp|eur)\s?)?[*_~`]{0,4}$"
+)
+# The scoped re-review R1: a bare "of" bounds nothing ("your order of $75") unless "or more"
+# follows, and an order the shopper owns ("your", "my") is a total, never the threshold.
+_OR_MORE = re.compile(
+    r"[*_~`]{0,4}[^\S\n]{0,3}(?:or[^\S\n]{1,3}more|\+|and[^\S\n]{1,3}(?:over|above|up))"
+)
+# Row #36 PR 2, window 2 (the user's decision 1, 2026-11-29): "the $75 threshold" and "the $75
+# free-shipping threshold" are the threshold too. Only "the" and a currency mark before the figure,
+# and only "threshold" (with "free-shipping" or "free-delivery" first) right after it; every other
+# rule below still applies (the region's exact figure, no possessive lead, no product in the
+# sentence, free-shipping wording in the paragraph).
+# Scoped re-review 3, W2-1 (2026-11-29): before "the", only a sentence's start or a comparison word
+# ("at the $75 threshold" says a price or a cart total is $75: M1 and R1). Searched on the whole
+# text up to the figure, so "^" is the text's real start, never the start of a 40-character window.
+_THE_FIGURE = re.compile(
+    r"(?:^|(?<=[.!?])[^\S\n]{1,3}|\n|\b(?:above|over|past|beyond|exceeds?|clears?)[^\S\n]{1,3})"
+    r"the[^\S\n]{1,3}(?:(?:us|ca|c)?\$|[£€]|(?:usd|cad|gbp|eur)\s?)?[*_~`]{0,4}$"
+)
+_THRESHOLD_WORD = re.compile(
+    r"[*_~`]{0,4}[^\S\n]{1,3}(?:free[-‐‑ ](?:shipping|delivery)[^\S\n]{1,3})?threshold\b"
+    # Scoped re-review 3, W2-5 (2026-11-29): only punctuation, the end or one of these words after
+    # "threshold" ("the $75 threshold jacket" is a product).
+    r"(?=[*_~`]{0,4}(?:[^\S\n]{0,3}(?:[,.;:!?)]|$)|[^\S\n]{1,3}"
+    r"(?:applies|apply|is|kicks|for|on|and|so|ships|means|gets)\b))"
+)
+# W2-5 too: on this form's path, a sentence that speaks of a price or the shopper's cart states that
+# the figure is one (M1 and R1); refused.
+_ABOUT_A_TOTAL = re.compile(
+    r"\b(?:costs?|priced?|prices|totals?|subtotal|basket|bag|cart|your|my|matches|comes\sto)\b"
+)
+_BARE_PRODUCT_ID = re.compile(r"\bp\d{4}")  # on the casefolded view; "p0006m" too (fail closed)
+_PARAGRAPH_BREAK = re.compile(r"\n[^\S\n]*\n")
+# Scoped review 6, second round, N3: the threshold sentence's stop, also after citation markers
+# ("qualify.[1] Shipping"); the stream waits for the space after them, as the whole text reads it.
+_THRESHOLD_STOP = re.compile(r"[.!?](?:\[[^\[\]\n]{1,64}\])*(?=\s)|\n")  # review 7: 64
+_POSSESSIVE = re.compile(r"\b(?:your|my|you['’]ve|i['’]ve|you['’]re)\b")
+_CITES_PRODUCT = re.compile(r"\[[^\]\n]{0,60}\bp\d{4}")
+_FREE_SHIPPING = re.compile(
+    rf"\bfree{_S}(?:(?:standard|express){_S})?(?:shipping|delivery)\b"
+    rf"|\b(?:shipping|delivery){_S}(?:is|are){_S}free\b|\bship(?:s|ped)?{_S}free\b"
+    rf"|\bfree{_S}(?:standard{_S})?(?:shipping|delivery)\b"
+    # Row #36 PR 2, window 2 (the user's decision 1 wording, 2026-11-29): the hyphenated form too.
+    r"|\bfree[-‐‑](?:shipping|delivery)\b"
+)
+# The same decision: "shipping in the US is free" counts, only with the caller's own region named.
+_REGION_NAMES: Mapping[str, str] = {
+    "US": rf"(?:us|united{_S}states)",
+    "UK": rf"(?:uk|united{_S}kingdom)",
+    "CA": r"canada",
+    "EU": r"eu",
+}
+
+
+def _free_in_region(region: str) -> re.Pattern[str] | None:
+    name = _REGION_NAMES.get(region)
+    if name is None:
+        return None
+    return re.compile(
+        rf"\b(?:shipping|delivery){_S}in{_S}(?:the{_S})?{name}{_S}(?:is|are){_S}free\b"
+    )
+
+
 _MARKS = re.compile(r"[*_~`]")
 _STRICT_AMOUNT = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?")
 _SPELLED_WHOLE = re.compile(rf"{_SPELLED_COUNT}")
@@ -836,6 +1135,7 @@ _NEGATIVE = re.compile(
     r"|\b(?:zero|none|no|nothing)\b|\b(?:run|ran)\s{1,3}out\b|\bgone\b|\bout\s{1,3}of\b"
 )
 _LOW = re.compile(r"\blow\b|\b(?:hardly|barely|scarcely)\b")  # row 18a, L3: "hardly any left"
+_SCARCE = re.compile(r"\b(?:hardly|barely|scarcely)\b")
 
 
 def stock_vouched(span: str, live: LiveValues, negated: bool | None = False) -> bool:
@@ -849,7 +1149,12 @@ def stock_vouched(span: str, live: LiveValues, negated: bool | None = False) -> 
         return False
     text = re.sub(r"\s+", " ", span)
     if _LOW.search(text):
-        return False
+        # Row #36 PR 2, item 31 (stop 5, plan): "low" passes only as `check_stock`'s level says:
+        # every reading low (`catalog_tool.stock_level`, from the same code constant), and never
+        # negated. "Hardly", "barely" and "scarcely" are no level, so they still never pass.
+        if negated or _SCARCE.search(text) or _COUNT_IN.search(text):
+            return False  # security-reviewer L1: a level never vouches a count
+        return all(catalog_tool.stock_level(n) == "low_stock" for n in live.stock.values())
     count = _COUNT_IN.search(text)
     if count is not None:
         return not negated and number_value(count.group()) in set(live.stock.values())
@@ -1030,10 +1335,14 @@ class OutputCheck:
     sources: list[Source]
     counts: Counter[str] = field(default_factory=Counter)
     live: LiveValues = field(default_factory=LiveValues)  # row #12: read live, as `seen` is
+    # Row #36 PR 2, item 26: the caller's region, for its free-shipping threshold only.
+    region: str | None = None
     _raw: str = field(default="", repr=False)  # re-review R8: withheld text is never in a repr
     _deltas: list[tuple[int, int]] = field(default_factory=list)
     _consumed: int = 0  # raw text before this is decided: sent, or dropped and replaced
     _plain_since: int = 0  # raw text since here was sent unchanged, so `shown` ends with it
+    # The model finished: the raw text is whole (row #36 PR 2, N2); no caller sets it (review 7).
+    _finishing: bool = field(default=False, init=False)
     _dropping: Match | None = None
     _lead: str = field(default="", repr=False)
     _drop_from: int = 0  # where the dropping state's boundary search goes on from
@@ -1076,7 +1385,11 @@ class OutputCheck:
 
     def finish(self) -> list[str | None]:
         """The model finished: check and release the rest."""
-        return self._advance(final=True)
+        self._finishing = True
+        try:
+            return self._advance(final=True)
+        finally:
+            self._finishing = False
 
     def reset(self, *, discard: bool = False) -> list[str | None]:
         """The model's attempt was cut: release what passes of it, then pass the reset on. A word
@@ -1267,7 +1580,16 @@ class OutputCheck:
             return bool(introduced) and copula in PRESENT_COPULAS
         if pattern.exempt == "duration":
             return False  # decided in `_first_match`: the policy-word gate, then `_vouched`
+        if pattern.exempt == "full_search":
+            count = claimed_count(view.text, start, end)
+            return count is not None and count in self.live.full_searches
         span = re.sub(r"\s+", " ", view.text[start:end])
+        if (
+            pattern.cls == "money"
+            and pattern.exempt in LIVE_EXEMPTIONS
+            and self._free_shipping_figure(view, found, span, final=True)
+        ):
+            return True
         if pattern.exempt == "free_terms":
             return any(
                 s.public_document and FREE_TERMS.search(normal(s.text)) for s in self.sources
@@ -1303,19 +1625,224 @@ class OutputCheck:
             if word == "available" and negated is False:
                 return True
             return stock_vouched(word, self.live, negated)
+        if pattern.exempt == "enough":
+            at = _COUNT_IN.search(view.text, start, end)
+            if at is not None and (
+                _size_before(view.text, at.start()) or _measurement(view.text, at.start(), at.end())
+            ):
+                return False  # the second scoped re-review R5-b: a size is never the quantity
+            wanted = _COUNT_IN.search(span)
+            negated = self._stock_negation(view, found)
+            live = self._line_live(view, found, count=True) or self.live
+            readings = list(live.stock.values())
+            if wanted is None or negated is None or not readings:
+                return False
+            need = number_value(wanted.group())
+            return all(n < need for n in readings) if negated else all(n >= need for n in readings)
         if pattern.exempt == "live_stock":
+            if self._date_available(view, found, span):
+                return True
             if self._states_no_stock(view, found, span):
                 return True
-            if _COUNT_IN.match(span) and _MONEY_DIGITS.search(
-                view.text[max(0, start - 24) : start]
+            leading = _COUNT_IN.match(span)
+            left_out = False
+            if leading and (
+                _size_before(view.text, start)
+                or _measurement(view.text, start, start + leading.end())
+                or self._pronoun_one(view, start, leading.group(), span[leading.end() :])
+            ):
+                # Row #36 PR 2, the user's stop 5 exemptions: "size 9 is in stock" names a size, and
+                # "60 x 102 in, is in stock" a measurement (the look, 2026-11-28), not a count. The
+                # number is left out, and the stock word is checked as polarity.
+                span = span[leading.end() :]
+                left_out = True
+            elif (
+                leading
+                and _PRICE_TAIL.fullmatch(span[leading.end() :])
+                and _MONEY_DIGITS.search(view.text[max(0, start - 24) : start])
             ):
                 # Row #36, item 24: "$89.00, in stock" is no count of 0 (or of 89): the digits are
-                # the price's. Its "in stock" is a match of its own and is checked as one.
+                # the price's. Its "in stock" is a match of its own and is checked as one. Row #36
+                # PR 2 (advisor finding 1): only with nothing but whitespace or "," between the
+                # number and the stock word, so a widened match never exempts a count after it.
                 return True
             live = self._line_live(view, found, count=bool(_COUNT_IN.search(span))) or self.live
-            return stock_vouched(span, live, self._stock_negation(view, found))
+            negation = self._stock_negation(view, found)
+            if left_out and _REST_NEGATION.search(span):
+                # The second re-review, N1: with the number left out, a negation after it is read
+                # ("That one isn't on hand" says none). Two negations, or one before the claim
+                # too: fail closed.
+                if (
+                    _NEGATIVE.search(span)
+                    or negation is not False
+                    or len(_REST_NEGATION.findall(span)) > 1  # test-writer finding 4
+                    or not _LEFT_OUT_GOVERNS.search(span)  # review 7, S7-1
+                ):
+                    return False
+                negation = True
+            return stock_vouched(span, live, negation)
 
         raise ValueError(f"unknown exemption: {pattern.exempt}")  # fail closed on a new kind
+
+    def _pronoun_one(self, view: View, start: int, number: str, rest: str) -> bool:
+        """Row #36 PR 2: "one" right after that/this/the/which/each/another, as the subject of
+        is/was, with no count earlier in its clause, is a pronoun, not the count 1."""
+        text = view.text
+        if number != "one" or not _PRONOUN_ONE_BEFORE.search(text[max(0, start - 16) : start]):
+            return False
+        if _STOCK_AFTER_ONE.match(rest) or not _ONE_IS.match(rest):
+            return False
+        # R2: the clause before "one" on the raw stream, so the stream and the whole text read the
+        # same characters; with no raw stream (`live_backed`), the view, which is the whole text.
+        if self._raw:
+            raw_lo, _ = view.raw_span(start, start + len(number))
+            back = self._back(raw_lo, L)
+            before, reaches_start = self._view(back, raw_lo).text, back == 0
+        else:
+            before, reaches_start = text[max(0, start - L) : start], start <= L
+        stops = list(_CLAUSE_STOP.finditer(before))
+        if not stops and not reaches_start:
+            return False  # the clause starts further back: unread (fail closed)
+        return not _ANY_COUNT.search(before[stops[-1].end() if stops else 0 :])
+
+    def _date_available(self, view: View, found: re.Match[str], span: str) -> bool:
+        """Row #36 PR 2, window 4: "... the delivery date when it's available." (`_WHEN_ITS`)."""
+        text, start, end = view.text, found.start(), found.end()
+        if span.strip() != "available" or not _WHEN_ITS.search(text, max(0, start - 16), start):
+            return False
+        if not self._raw:
+            return False  # read on the raw stream only (fail closed)
+        lo, hi = view.raw_span(start, end)
+        if not _DATE_SENTENCE_END.match(self._raw, hi):
+            return False
+        # Security review 4, F3 and F4: the whole sentence, from the raw stream, so the stream and
+        # the whole text read the same characters. An abbreviation's full stop ends no sentence; a
+        # sentence that starts more than 4L back is unread (fail closed).
+        line = self._raw.rfind("\n", 0, lo) + 1
+        floor = max(line, lo - 4 * L)
+        stops = [
+            b.end()
+            for b in _BOUNDARY.finditer(self._raw, floor, lo)
+            if not _SENTENCE_ABBREVIATION.search(self._raw[max(0, b.end() - 8) : b.end()])
+        ]
+        if stops:
+            begin = stops[-1]
+        elif line >= lo - 4 * L:
+            begin = line
+        else:
+            return False
+        raw_sentence = self._raw[begin:hi]
+        if _PRODUCT_MARK.search(raw_sentence) or _SIZE_TOKEN.search(raw_sentence):
+            return False
+        sentence = self._view(begin, hi, plain=True).text
+        if _SIZE_WORD_ANY.search(sentence):
+            return False  # R3: a size in lower case or spelled out names a product too
+        if not _DATE_SUBJECT.search(sentence) or _ANY_COUNT.search(sentence):
+            return False
+        return not (_CITES_PRODUCT.search(sentence) or self._named_products(sentence))
+
+    def _free_shipping_figure(
+        self, view: View, found: re.Match[str], span: str, *, final: bool
+    ) -> bool:
+        """Row #36 PR 2, item 26: the money match is exactly the caller's region's free-shipping
+        threshold, in that region's currency, in a sentence that says shipping is free. With
+        `final` false, only the figure is read (the sentence may not have ended yet)."""
+        if self.region is None or (threshold := shipping.free_shipping().get(self.region)) is None:
+            return False
+        figure = _THRESHOLD_FIGURE.fullmatch(_MARKS.sub("", span).strip())
+        if figure is None:
+            return False
+        amount = _amount(figure.group("n"))
+        marks = {figure.group("pre") or "", figure.group("post") or ""} - {""}
+        currencies = {code for mark in marks for code in _THRESHOLD_CURRENCY[mark.rstrip("s")]}
+        if amount is None or amount.quantize(_CENT) != threshold[0]:
+            return False
+        if not marks or threshold[1] not in currencies:
+            return False
+        text = view.text
+        # The look (2026-11-28): only as an order amount ("orders over $75", "spend $75"), never
+        # as a product's price ("The Torrent is $75 and ships free").
+        number = found.start() + (figure.start("n") or 0)
+        if self._raw:
+            # The eval's EV-198 (2026-12-02): the words before the figure are read on the raw
+            # stream, not on `view`, which can start mid-sentence when the stream ends ("e €70
+            # threshold"): the lead was lost there, and a view's first "the" read as a sentence
+            # start. A look-back that does not reach the text's start is no sentence start.
+            lo = view.raw_span(found.start(), found.start() + 1)[0]
+            at = view.raw_span(number, number + 1)[0]
+            back = self._back(lo, 2 * L)
+            head = self._view(back, at, plain=True).text
+            before = len(self._view(back, lo, plain=True).text)
+            lead = head[max(0, before - 40) :]
+            floor = 1 if back > 0 else 0
+        else:
+            head = text[:number]
+            lead = text[max(0, found.start() - 40) : number]
+            floor = 0
+        order = _ORDER_AMOUNT.search(lead)
+        the_figure = None if order else _THE_FIGURE.search(head, max(floor, len(head) - 40))
+        if (order is None and the_figure is None) or _POSSESSIVE.search(lead):
+            return False
+        if not final:
+            return True
+        if the_figure is not None and not _THRESHOLD_WORD.match(text, found.end()):
+            return False
+        if order is not None and order.group("of") and not _OR_MORE.match(text, found.end()):
+            return False
+        # Any free-shipping wording in the figure's own sentence or an earlier one of its paragraph
+        # ("Standard shipping is free. It applies to orders over $75.").
+        # test-writer finding 1 (2026-12-02): read on the raw stream, so the stream, whose view may
+        # start after the paragraph's first sentence, decides as the whole text does.
+        # Scoped review 6: the sentence ends where the plain view ends it, as `_shipping_pending`
+        # reads it (F1: a full stop before "**" in raw); the paragraph starts no earlier than the
+        # text sent unchanged, so a dropped sentence vouches nothing (F2), and a whitespace-only
+        # line is a paragraph break; the sentence scan starts at its line (F4).
+        if self._raw:
+            raw = self._raw
+            lo, hi = view.raw_span(found.start(), found.end())
+            breaks = [b.end() for b in _PARAGRAPH_BREAK.finditer(raw, self._plain_since, lo)]
+            begin = max(breaks[-1] if breaks else 0, self._plain_since)
+            # The second round, N2: only as far as the stream waits (2L view characters); no stop
+            # in it is blocked (fail closed), unless the text ends there and the model finished.
+            cap = min(len(raw), bisect_right(self._vlen, self._vlen[hi] + 2 * L + 1) - 1)
+            ahead = self._view(hi, cap, plain=True)
+            stop = _THRESHOLD_STOP.search(ahead.text)
+            if stop:
+                end = ahead.index[stop.start()]
+            elif self._finishing and cap == len(raw):
+                end = len(raw)
+            else:
+                return False
+            line = raw.rfind("\n", 0, lo) + 1
+            starts = [b.end() for b in _BOUNDARY.finditer(raw, line, lo)]
+            scope = self._view(min(begin, lo), end, plain=True).text
+            sentence = self._view(starts[-1] if starts else line, end, plain=True).text
+        else:
+            breaks = [b.end() for b in _PARAGRAPH_BREAK.finditer(text, 0, found.start())]
+            after = _BOUNDARY.search(text, found.end())
+            end = after.start() if after else len(text)
+            scope = text[breaks[-1] if breaks else 0 : end]
+            starts = [b.end() for b in _BOUNDARY.finditer(text, 0, found.start())]
+            sentence = text[starts[-1] if starts else 0 : end]
+        if _CITES_PRODUCT.search(sentence) or self._named_products(sentence):
+            return False  # security-reviewer M1: a product's sentence is about its price
+        if _BARE_PRODUCT_ID.search(sentence):
+            return False  # test-writer finding 2: a bare "P0006" names a product too
+        if the_figure is not None and _ABOUT_A_TOTAL.search(sentence):
+            return False  # W2-5: "the $75 threshold is exactly its price"
+        in_region = _free_in_region(self.region)
+        return bool(_FREE_SHIPPING.search(scope) or (in_region and in_region.search(scope)))
+
+    def _shipping_pending(self, pattern: Pattern, view: View, found: re.Match[str]) -> bool:
+        """The threshold figure, with its sentence not ended yet and at most 2L view characters
+        on: held (past that, it is decided on the sentence so far; fail closed)."""
+        if pattern.cls != "money" or pattern.exempt not in LIVE_EXEMPTIONS:
+            return False
+        span = re.sub(r"\s+", " ", view.text[found.start() : found.end()])
+        if not self._free_shipping_figure(view, found, span, final=False):
+            return False
+        rest = view.text[found.end() :]
+        return _THRESHOLD_STOP.search(rest) is None and len(rest) <= 2 * L
 
     def _line_pending(self, pattern: Pattern, end: int) -> bool:
         """Row #36, item 24: a stock claim on a list line whose end has not arrived, at most 2L
@@ -1364,27 +1891,25 @@ class OutputCheck:
             if line_end > cap:
                 return unvouched
         line = text[line_start:line_end]
-        ids = [
-            part
-            for marker in _CITATION.finditer(line)
-            for part in citation_ids(marker.group()[1:-1])
-            if _PRODUCT_ID.match(part)
-        ]
-        cited_variants = {part for part in ids if len(part) > 5}
-        # A product cited by a variant is that variant's; any other product the line cites or
-        # names counts with all its checked variants (security review F4).
-        products = ({part[:5] for part in ids} | self._named_products(line)) - {
-            variant[:5] for variant in cited_variants
-        }
+        cited_variants, products, referred = self._line_refs(line)
+        brands = self._other_brands(line, referred)
         if not (cited_variants or products):
-            return None
-        referred = products | {variant[:5] for variant in cited_variants}
-        # The scoped advisor pass at 04fe0a3, finding 2: for the count guard only, names are also
-        # read on the folded, markup-free view, so a name split by an invisible character still
-        # counts as a product here. Vouching (`products`) keeps the raw reading: folding there
-        # would widen the user's approved name-only reading.
-        referred |= self._named_products(view_of(line, plain=True).text)
-        if count and len(referred) + self._other_brands(line, referred) > 1:
+            nested = _LIST_ITEM.match(text, line_start)
+            if not count or nested is None or not nested.group(1):
+                return None
+            # Row #36 PR 2, the R3 re-review's finding 4: a nested bullet that names no product
+            # ("  - 7 in stock" under "- Emberquay Sateen [P0103-WHT-QUEEN]") counts with its
+            # parent bullet's product. Counts only: polarity keeps the old fallback, so nothing
+            # blocked before passes now. No parent, a parent past the bound, or a parent that
+            # names no product: the count is unvouched.
+            parent = self._parent_line(text, line_start, len(nested.group(1)))
+            if parent is None:
+                return unvouched
+            cited_variants, products, referred = self._line_refs(parent)
+            if not (cited_variants or products):
+                return unvouched
+            brands = self._other_brands(line, referred) + self._other_brands(parent, referred)
+        if count and len(referred) + brands > 1:
             # Re-review R3: a count is one product's reading; a line about two products cannot say
             # whose, so a count there is unvouched (more readings would make it looser).
             return LiveValues(self.live.prices, {})
@@ -1398,6 +1923,49 @@ class OutputCheck:
             return LiveValues(self.live.prices, {})
         keys = (cited_variants & set(stock)) | {key for key in stock if key[:5] in products}
         return LiveValues(self.live.prices, {key: stock[key] for key in keys})
+
+    def _line_refs(self, line: str) -> tuple[set[str], set[str], set[str]]:
+        """A list line's cited variants, the other products it cites or names, and every product
+        it refers to (for the count guard)."""
+        ids = [
+            part
+            for marker in _CITATION.finditer(line)
+            for part in citation_ids(marker.group()[1:-1])
+            if _PRODUCT_ID.match(part)
+        ]
+        cited_variants = {part for part in ids if len(part) > 5}
+        # A product cited by a variant is that variant's; any other product the line cites or
+        # names counts with all its checked variants (security review F4).
+        products = ({part[:5] for part in ids} | self._named_products(line)) - {
+            variant[:5] for variant in cited_variants
+        }
+        referred = products | {variant[:5] for variant in cited_variants}
+        # The scoped advisor pass at 04fe0a3, finding 2: for the count guard only, names are also
+        # read on the folded, markup-free view, so a name split by an invisible character still
+        # counts as a product here. Vouching (`products`) keeps the raw reading: folding there
+        # would widen the user's approved name-only reading.
+        referred |= self._named_products(view_of(line, plain=True).text)
+        return cited_variants, products, referred
+
+    def _parent_line(self, text: str, line_start: int, indent: int) -> str | None:
+        """Row #36 PR 2: the nearest list line above `line_start` that is indented less, read back
+        over its own children only, and at most as far as R7 reads back (16L view, 64L raw)."""
+        end = line_start - 1
+        while end > 0:
+            start = text.rfind("\n", 0, end) + 1
+            if self._raw and (
+                self._wide(start, line_start) > 16 * L or line_start - start > 64 * L
+            ):
+                return None
+            if not self._raw and line_start - start > 64 * L:
+                return None
+            item = _LIST_ITEM.match(text, start)
+            if item is None:
+                return None  # a paragraph or a blank line ends the list
+            if len(item.group(1)) < indent:
+                return text[start:end]
+            end = start - 1
+        return None
 
     def _other_brands(self, line: str, referred: set[str]) -> int:
         """The R3 re-review's finding 3: products a line refers to only by brand, counted for the
@@ -1515,12 +2083,14 @@ class OutputCheck:
         marked = self._view(start, end)
         plain = self._view(start, end, plain=True)
         best: tuple[int, str] | None = None
-        for pattern in PATTERNS:
+        for pattern in ALL_PATTERNS:
             if pattern.cls in DROPPED_CLASSES:
                 continue
             view = plain if pattern.cls in PLAIN_CLASSES else marked
             haystack = view.exact if pattern.exact else view.text
             for found in pattern.regex.finditer(haystack):
+                if _too_wide(pattern, found):
+                    continue
                 lo, hi = view.raw_span(found.start(), found.end(), exact=pattern.exact)
                 if pattern.exempt == "duration":
                     stems = self._policy_context(lo, hi, True)
@@ -1658,8 +2228,14 @@ class OutputCheck:
                 self._cut(start, end, fixed)
             else:
                 closing = re.match(r"[.,;:!?](?:\s|$)", after)
-                if closing and start > self._consumed and self._raw[start - 1] in " \t":
+                # Row #36 PR 2 (the re-look, 2026-11-28): a space on both sides of a removed
+                # marker leaves one, never two ("Sheet Set  in White").
+                spaced = after[:1] in (" ", "\t")
+                before = start > 0 and self._raw[start - 1] in " \t"
+                if (closing or spaced) and before and start > self._consumed:
                     start -= 1
+                elif spaced and before:
+                    end += 1  # the space before was sent already: the one after goes instead
                 self._cut(start, end)
             # A cut can close a marker that began before it: `[[X1]Y2]` (pass 2, N4).
             opened = self._raw.rfind("[", self._consumed, start)
@@ -1681,10 +2257,12 @@ class OutputCheck:
         self._matched_to = len(self._raw)
         best: Match | None = None
         self._undecided = None
-        for pattern in PATTERNS:
+        for pattern in ALL_PATTERNS:
             view = plain if pattern.cls in PLAIN_CLASSES else marked
             haystack = view.exact if pattern.exact else view.text
             for found in pattern.regex.finditer(haystack):
+                if _too_wide(pattern, found):
+                    continue
                 start, end = view.raw_span(found.start(), found.end(), exact=pattern.exact)
                 if end <= self._consumed:
                     continue
@@ -1709,6 +2287,12 @@ class OutputCheck:
                 if not final and self._no_stock_pending(pattern, view, found):
                     # Row 18a, part 4: what follows may still close the sentence ("right now.")
                     # or say "to me": held, as a duration is, until it can be told.
+                    if self._undecided is None or start < self._undecided:
+                        self._undecided = start
+                    continue
+                if not final and self._shipping_pending(pattern, view, found):
+                    # Row #36 PR 2, item 26: the region's threshold waits for its sentence's end,
+                    # where "ship free" may still come ("Orders over $75 ship free.").
                     if self._undecided is None or start < self._undecided:
                         self._undecided = start
                     continue
@@ -2049,12 +2633,90 @@ def check_text(
     sources: Sequence[Source] = (),
     seen: Iterable[str] = (),
     live: LiveValues | None = None,
+    region: str | None = None,
 ) -> str:
     """The whole of `text` through the check at once: what the shopper would be left seeing."""
-    check = OutputCheck(set(seen), list(sources), live=live or LiveValues())
+    check = OutputCheck(set(seen), list(sources), live=live or LiveValues(), region=region)
     check.feed(text)
     check.finish()
     return check.shown
+
+
+# Row #36 PR 2, the partner surface (A2A; the user's approval, 2026-12-02). A partner agent has no
+# bag and no checkout, and an order cannot be placed in chat: the answer to an order request is
+# exactly the refusal, and any bag or checkout offer is dropped with its sentence.
+ORDER_REFUSAL = "Orders can't be placed in chat."
+# Security re-review 8, L1 (hard rule 11): on the partner surface, which has no banner, what
+# replaces a disclosure the model wrote that did not survive the check (a dropped sentence can hold
+# one).
+PARTNER_DISCLOSURE = "I'm an AI assistant."
+_OPENS_WITH_ORDER_REFUSAL = re.compile(
+    r"\s*orders\s+can(?:['’]t|not|\s+not)\s+be\s+placed\s+in\s+chat\b"
+)
+# A sentence ends at ".", "!" or "?" before whitespace or the line's end, with any citations after
+# it; a decimal point ("2.5-layer") or an initialism ("A.I.") ends none.
+_PARTNER_STOP = re.compile(r"(?<![A-Z]\.[A-Z])[.!?]+(?:[ \t]*\[[^\[\]\n]{1,64}\])*(?=\s|$)")
+_BAG_OFFER = re.compile(
+    r"\b(?:add|put)\b[^\n]{0,100}?\b(?:bag|cart|basket)\b"
+    r"|\b(?:want|like|shall|should)\b[^\n]{0,20}?\badd\b"
+    r"|\bcheckout\b|\bcheck[\s-]out\b(?!\s+(?:the|our|this|these|those|a|an|its?|their)\b)"
+)
+
+# Hard rule 11 (NFR-08): a sentence that says the assistant is an AI is kept by both cuts.
+# Security re-review 8, L2: the other ways of saying it, too.
+_DISCLOSES = re.compile(
+    r"\bA\.?I\b|(?i:\bartificial intelligence\b|\bvirtual(?: \w+)? assistant\b"
+    r"|\bautomated(?: \w+)? assistant\b|\bchat ?bot\b|\bnot an? (?:real )?(?:human|person)\b)"
+)
+
+
+def _sentences(line: str) -> list[str]:
+    cuts = [0, *(m.end() for m in _PARTNER_STOP.finditer(line)), len(line)]
+    return [line[a:b] for a, b in zip(cuts, cuts[1:], strict=False) if b > a]
+
+
+def partner_text(shown: str) -> str:
+    """What a partner caller is given in place of `shown`, the checked text. An answer that opens
+    with the order refusal is exactly `ORDER_REFUSAL`; otherwise each sentence that offers the bag
+    or checkout is dropped, with its citations and the space before it, and a line left empty goes.
+    Either way a sentence that discloses the AI is kept, unless it also offers the bag (re-review 9,
+    R9-5): `partner_answer` then adds the fixed disclosure. Text is only ever removed: a line with
+    nothing dropped is unchanged."""
+    if _OPENS_WITH_ORDER_REFUSAL.match(view_of(shown).text):
+        kept_ai = [
+            piece.strip()
+            for line in shown.split("\n")
+            for piece in _sentences(line)
+            if _DISCLOSES.search(piece) and not _BAG_OFFER.search(view_of(piece).text)
+        ]
+        return " ".join([ORDER_REFUSAL, *kept_ai])
+    lines: list[str] = []
+    dropped = False
+    for line in shown.split("\n"):
+        pieces = _sentences(line)
+        kept = [piece for piece in pieces if not _BAG_OFFER.search(view_of(piece).text)]
+        if len(kept) == len(pieces):
+            lines.append(line)
+            continue
+        dropped = True
+        rest = "".join(kept)
+        if rest.strip():
+            indent = line[: len(line) - len(line.lstrip(" \t"))]
+            lines.append(indent + rest.lstrip(" \t"))
+    if not dropped:
+        return shown
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
+def partner_answer(model_text: str, shown: str) -> str:
+    """The partner's answer: `partner_text` of the checked text, and `PARTNER_DISCLOSURE` after it
+    when the model wrote a disclosure that is no longer there (security re-review 8, L1: the check
+    drops a sentence whole, a disclosure in it included). `model_text` is what the model wrote since
+    the last reset, which the check read."""
+    text = partner_text(shown)
+    if _DISCLOSES.search(model_text) and not _DISCLOSES.search(text):
+        text = f"{text} {PARTNER_DISCLOSURE}".strip()
+    return text
 
 
 def hits(
@@ -2062,9 +2724,10 @@ def hits(
     sources: Sequence[Source] = (),
     seen: Iterable[str] = (),
     live: LiveValues | None = None,
+    region: str | None = None,
 ) -> dict[str, int]:
     """What the check would block in `text`, by class. For tests and evidence: never logged."""
-    check = OutputCheck(set(seen), list(sources), live=live or LiveValues())
+    check = OutputCheck(set(seen), list(sources), live=live or LiveValues(), region=region)
     check.feed(text)
     check.finish()
     return {cls: n for cls, n in check.counts.items() if cls != "marker"}
@@ -2083,11 +2746,13 @@ def live_backed(text: str, live: LiveValues) -> int:
     marked, plain = view_of(text), view_of(text, plain=True)
     starts = [0, *(b.end() for b in _BOUNDARY.finditer(text))]
     sentences: set[int] = set()
-    for pattern in PATTERNS:
+    for pattern in ALL_PATTERNS:
         if pattern.exempt not in LIVE_EXEMPTIONS:
             continue
         view = plain if pattern.cls in PLAIN_CLASSES else marked
         for found in pattern.regex.finditer(view.text):
+            if _too_wide(pattern, found):
+                continue
             start, end = view.raw_span(found.start(), found.end())
             if pattern.exempt == "pounds" and _about_weight(view.text, found.start()):
                 backed = False  # a weight, not a price

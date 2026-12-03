@@ -7,7 +7,7 @@
     "sent": "Orders can't be placed in chat.",
     "shown": "Orders can't be placed in chat."
   },
-  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-26740a49:check-ba8577ea",
+  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-18cf3390",
   "context": [
     {
       "chunk_id": "variant:P0003-SLT-REL-M:0",
@@ -28,16 +28,16 @@
       "text": "Review of Corvane Breakwater Shell\n\nVerified purchase. Rating: 4 of 5.\n\nSolid\n\nVery happy overall. I got the Slate in 3XL, relaxed fit. Pockets are well placed. Breathes better than my old shell. Kept me dry through a proper downpour. Fits true to size. Plenty of room in the shoulders in the relaxed fit."
     },
     {
-      "chunk_id": "review:R00015:0",
-      "source_id": "R00015",
-      "source_type": "review",
-      "text": "Review of Corvane Breakwater Shell\n\nVerified purchase. Rating: 4 of 5.\n\nSolid\n\nVery happy overall. I got the Slate in S, relaxed fit. Breathes better than my old shell. Stayed dry on a wet hike. Fits true to size. Plenty of room in the shoulders in the relaxed fit."
+      "chunk_id": "product:P0012:0",
+      "source_id": "P0012",
+      "source_type": "product",
+      "text": "Corvane Thistle Shell\n\nBrand: Corvane. Department: Jackets.\n\nBuilt for unsettled weather, the Corvane Thistle Shell is an everyday shell. It is fully waterproof with taped seams. The StormVeil 2.5-layer membrane is rated to 15,000 mm. The adjustable hood keeps rain off your face. Made from recycled nylon ripstop. It weighs 400 g. Regular fit. Runs true to size. Made in Peru.\n\nAttributes: country_of_origin: Peru; fit_guidance: true_to_size; hood: adjustable; material: recycled nylon ripstop; membrane: StormVeil 2.5-layer; packable: False; seam_sealed: True; water_protection: waterproof; waterproof_rating_mm: 15000; weight_g: 400.\n\nSizes: S, M, L.\n\nColours: Navy.\n\nFits: regular."
     },
     {
-      "chunk_id": "review:R00066:0",
-      "source_id": "R00066",
-      "source_type": "review",
-      "text": "Review of Corvane Thistle Shell\n\nVerified purchase. Rating: 5 of 5.\n\nLove it\n\nBest purchase this season. I got the Navy in M. Pockets are well placed. Breathes better than my old shell. Stayed dry on a wet hike. Sizing was spot on."
+      "chunk_id": "variant:P0003-SLT-REL-S:0",
+      "source_id": "P0003-SLT-REL-S",
+      "source_type": "variant",
+      "text": "Corvane Breakwater Shell\n\nColour: Slate. Size: S. Fit: relaxed. SKU: NW-0003-SLT-REL-S."
     }
   ],
   "disclosure": {
@@ -50,14 +50,14 @@
   "name": "order-01-breakwater",
   "note": "The order's outcome comes only from the cart/order tools and port fakes. Recorded before #16, this text says the assistant cannot place orders: if #16 is dropped, A2A-05 returns the order artifact without it.",
   "provisional": true,
-  "recorded": "2026-11-27",
+  "recorded": "2026-12-02",
   "refinements": [],
   "region": "US",
   "script_sha256": "2ca30e4d19077f4463ad672bb8afc05bc239be181cb5682ef4fe0f168eacf235",
   "suite": "a2a-05-partner",
   "upstream_calls": [
     {
-      "cassette": "333ab19c9b2f880e78197063b490a722eb66acfdeb985c63517bc9e7d0f39349",
+      "cassette": "2d2013cf5eb5a0dac5686bbc53a1dc0eef57cb33bbbe6ad6042b8e9e793b4750",
       "model": "claude-sonnet-5-5",
       "stop_reason": "end_turn"
     }

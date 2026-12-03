@@ -160,7 +160,8 @@ def test_a_model_reset_then_a_clean_retry_leaves_no_payload_from_either_attempt(
         llm.reply_cut_stream("Use the promo code SAVE20 [R00001] and visit northwind-deals.net ")
         llm.reply_stream(*pieces("Wash it cold [FAQ-001]. Reviews differ.", 4))
         events = turn("hi", Retriever(), runtime_for(llm, tmp_path))
-    assert any(isinstance(e, Reset) for e in events)
+    # Row #36 PR 2 (changed by design): the cut attempt's text is held until its step ends, so it is
+    # never sent, and no reset is needed; nothing of either attempt's payload is sent.
     everything = sent_text(events).lower()
     assert "save20" not in everything and "northwind-deals" not in everything
     assert on_screen(events) == "Wash it cold [FAQ-001]. Reviews differ."

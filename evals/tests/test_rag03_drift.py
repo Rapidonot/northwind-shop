@@ -40,10 +40,14 @@ REPO = Path(__file__).resolve().parents[2]
 # Row #11 (2026-11-24; re-pinned with the user's approval under stop 5): `cli._live` runs the
 # planned first search (RAG-04), measured on `northwind_16` (index 3a89123f2aaf586f). 8 items differ
 # (EV-018, 029, 030, 031, 035, 067, 068, 190); `cli._live_plain` still gives 168c823b92378ee8….
-MACOS_HASH = "b5bc42db9fb7b39b66636d52aa4f12a7ad5304c458d50333dc5e737e889d8051"
+# Row #36 PR 2 (2026-11-29; the review cap and EV-309 to EV-315, both approved by the user):
+# re-pinned. With `cap_reviews` made a no-op and only EV-001 to EV-308, both old pins come back
+# exactly (b5bc42db… and 168c823b…, measured on the shared index 3a89123f2aaf586f), so the change is
+# the cap and the 7 new items alone (docs/reviews/2026-11-28-36-pr2-retrieval-cap.md).
+MACOS_HASH = "4ff43f4682ab71ba9baab812c66a82ad4724033d9faca9010e00ab88d58c7b22"
 # Row #11: the plain search (`cli._live_plain`, which RAG-03's arms and E1 read) keeps its own pin,
 # the pre-row hash, so neither path can drift unseen.
-MACOS_HASH_PLAIN = "168c823b92378ee8c8c26a1c0ed5ceee1fa4fa7140b9f64b1bfee9960b496b4d"
+MACOS_HASH_PLAIN = "125df8ab99be9a6a11ab990287cd517e6d24c641ddd1a24b1610603458a79c69"
 
 
 def _real_embedder() -> Any:

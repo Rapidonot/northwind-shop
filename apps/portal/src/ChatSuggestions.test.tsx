@@ -64,12 +64,13 @@ describe("[SA-01] suggested questions are the recorded ones, word for word", () 
     expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual([...SUGGESTIONS]);
   });
 
-  it("a click sends exactly the question, as the only field", async () => {
+  it("a click sends exactly the question, as a fresh first message", async () => {
     const calls = serve();
     render(<Chat suggestions={SUGGESTIONS} />);
     fireEvent.click(screen.getByRole("button", { name: questions.care }));
     expect(await screen.findByText("Answer 1.")).toBeInTheDocument();
-    expect(chats(calls).map((c) => c.body)).toEqual([{ message: questions.care }]);
+    // Row #36 PR 2, item 11 (by design, plan): a suggestion is a fresh conversation's first message.
+    expect(chats(calls).map((c) => c.body)).toEqual([{ message: questions.care, fresh: true }]);
   });
 });
 
@@ -105,7 +106,7 @@ describe("[SA-01] a suggestion after an answer is a fresh conversation's first m
     expect(screen.getByLabelText("Your question")).toHaveValue("");
     // Byte for byte the request a first message would send: nothing of the earlier turn rides along.
     const [, second] = chats(calls);
-    expect(second?.body).toEqual({ message: questions.product });
+    expect(second?.body).toEqual({ message: questions.product, fresh: true }); // row #36 PR 2, item 11
   });
 
   it("a handoff afterwards sends only the new conversation's turns", async () => {
