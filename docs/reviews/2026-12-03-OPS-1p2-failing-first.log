@@ -614,3 +614,11 @@ The row's new `make demo-purge` target had no tool-register row (NFR-09, GOV-1);
 the row never included tests/governance. Fixed: a row in docs/governance/tool-register.md ("Other
 state-changing commands today": irreversible, the user's typed `purge`). tests/governance: 210 passed.
 No test changed.
+
+==== make ci at 28d3173 (2026-12-03, the merge of origin/main with #38): exit 2, 1 failed, 15247 passed, 74 xfailed ====
+FAILED services/gateway/tests/test_ops1p2_guardrails.py::test_every_output_check_class_has_a_label
+  AssertionError: Extra items in the left set: 'review_count'
+#38 (1015cc9) added the output check's `review_count` class (pattern group 10) to COUNTED; the console's
+CHECK_LABELS had no label for it. The pin did its job: an unlabelled class would show its raw name. Fixed: one
+label, "review_count": "Review counts (no tool provides them)" (staff/guardrails.py), the user's wording.
+Guardrail, look and trace tests: 131 passed. No test changed; output_check.py unchanged by this row.

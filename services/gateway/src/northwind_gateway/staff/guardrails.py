@@ -46,6 +46,7 @@ CHECK_LABELS: Mapping[str, str] = {
     "money": "Prices not from the live price check",
     "offer": "Offers to look up a price or stock",
     "completeness": '"Only" or "all" claims no search backs',
+    "review_count": "Review counts (no tool provides them)",
     "marker": "Citations not from this turn's sources",
 }
 
