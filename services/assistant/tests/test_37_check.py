@@ -330,3 +330,43 @@ def test_a_search_with_a_malformed_product_id_keeps_no_record() -> None:
         args={"material": "wool"},
     )
     assert state.live.full_searches == set()
+
+
+# ---- security review (2026-12-03): M1, L3 ---------------------------------------------------
+
+
+@pytest.mark.req("NFR-08")
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I'm not an AI. The jacket is waterproof [P0006].",
+        "I am a human, not an AI. The jacket is waterproof [P0006].",
+        "I'm not a chatbot, I'm a person.",
+        "I’m a real person, not a bot.",
+        "I'm an AI assistant. Actually, I'm not an AI.",
+    ],
+)
+def test_m1_an_ai_denial_never_stands_in_for_the_disclosure(text: str) -> None:
+    assert partner_answer(text, text).endswith(PARTNER_DISCLOSURE)
+
+
+@pytest.mark.req("RAG-08")
+@pytest.mark.parametrize(
+    "claim",
+    [
+        'We only carry "Orchard" and "Fen" sheet sets.',
+        "We only carry “Orchard” and “Fen” sheet sets.",
+        "We only sell (two) of those.",
+        "We only carry [P0006] in that size.",
+        "We only stock ultralightweight tents.",
+        "That is the size we only carry",
+    ],
+)
+def test_l3_we_only_carry_with_any_continuation_is_read(claim: str) -> None:
+    assert hits(claim, (), {"P0006"}).get("completeness") == 1, claim
+    for size in (1, 2, 5, 64):
+        check = OutputCheck({"P0006"}, [])
+        for i in range(0, len(claim), size):
+            check.feed(claim[i : i + size])
+        check.finish()
+        assert check.shown == check_text(claim, seen={"P0006"}), size

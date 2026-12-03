@@ -262,3 +262,26 @@ def test_a_bad_brand_or_department_leaves_the_name_alone() -> None:
         args={"subcategory": "sheets"},
     )
     assert state.sources == [Source("P0133", "product", "Orchard Sheet Set")]
+
+
+@pytest.mark.req("RAG-09")
+@pytest.mark.parametrize(
+    ("brand", "department"),
+    [
+        ("Corvane 120 USD", "Fleece"),
+        ("Corvane", "Jackets 3 left"),
+        ("Corvane", "Fleece 4111111111111111"),
+    ],
+)
+def test_l1_a_brand_or_department_with_a_digit_leaves_the_name_alone(
+    brand: str, department: str
+) -> None:
+    """Security review L1: the second line follows the name's no-digit rule."""
+    state = ToolState(region="US")
+    record_live(
+        state,
+        PRODUCT_TOOL,
+        is_error=False,
+        text=product_result(brand=brand, department=department),
+    )
+    assert state.sources == [Source("P0035", "product", "Corvane Ridge Fleece Jacket")]

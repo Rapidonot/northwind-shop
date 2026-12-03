@@ -198,3 +198,22 @@ written and went green through a code fix, except where a test's own data had to
   F6 (gate): an answerer ID with no check part passed as a check-only change. Fix: both IDs need the check
      part (a tightening). 1 test green.
 make check after: 8,359 passed, 9 skipped, 46 xfailed; 9 failed + 1 error, all on the batch or freeze list.
+
+## Security review (at ff8dfdb; raw report docs/reviews/2026-12-03-37-security-review.raw.md)
+
+No critical or high; one medium, four lows, all in the diff.
+  M1 (medium, hard rule 11): an AI denial ("I'm not an AI", "I am a human, not an AI", "I'm not a
+     chatbot") matched _SELF_DISCLOSES, so partner_answer appended no disclosure. Fix: _AI_DENIAL; the
+     disclosure is appended unless a self-disclosure is present and no denial is. Before: 4 of 5 new tests
+     failed (the fifth, "I’m a real person, not a bot.", already got the disclosure). After: 5 pass.
+  L1 (low, hardening): a card's brand or department line could hold a digit. Fix: _card_label refuses a
+     digit, as the name does. Before: 3 failed; after: 3 pass.
+  L2 (low): the brand and department line (the user's cosmetic ask) makes a card back two attributes, not
+     only identity. Not changed: a scope question for the user at the batch stop.
+  L3 (low): pattern 7's verbatim fix stopped reading "we only carry" before a quote, bracket, parenthesis,
+     a word of 16+ letters, or at the answer's end. Fix: those continuations added (the stream holds until
+     the deciding character, as before). Before: 6 failed; after: 6 pass, stream equal to whole at 4 sizes.
+  L4 (low, unconfirmed): get_product's card reads the static `regions`, search reads live prices. Checked:
+     the two agree for all 200 products in all 4 regions; they differ only after a live price is removed.
+     Not changed (it would change what get_product reports, which #38's judge reads): PR body and Open items.
+make check after: 9 failed + 1 error, all the batch or freeze list; no other failure.

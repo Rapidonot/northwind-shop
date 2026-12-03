@@ -346,7 +346,9 @@ def _card_label(value: Any) -> str | None:
     if not isinstance(value, str):
         return None
     folded = unicodedata.normalize("NFKC", value).strip()
-    return folded if _ALT_NAME.fullmatch(folded) and "." not in folded else None
+    plain = _ALT_NAME.fullmatch(folded) and "." not in folded
+    # Security review L1: no digit, as a card's name (`_catalog_card`; hard rule 2).
+    return folded if plain and not any(c.isdigit() for c in folded) else None
 
 
 def _product_card(state: ToolState, body: Any) -> None:

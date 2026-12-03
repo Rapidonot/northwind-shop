@@ -358,7 +358,10 @@ _COMPLETENESS = (
     # count, another number, or a word of at most 15 letters) or punctuation must follow, so the
     # stream's match stays open until it arrives and decides as the whole text does.
     rf"{_B0}we{_H}only{_H}(?:carry|sell|stock|have|offer|make|list)"
-    rf"(?:{_H}(?:{_SMALL_COUNT}|\d{{1,4}}|[^\W\d_]{{1,15}}){_B1}|(?=[.!?,;:\n]))",
+    rf"(?:{_H}(?:{_SMALL_COUNT}|\d{{1,4}}|[^\W\d_]{{1,15}}){_B1}|(?=[.!?,;:\n])"
+    # Security review L3: any other continuation the old pattern read: a longer word (its first 15
+    # letters), a quote, bracket or other mark, or the answer's end (held until the stream ends).
+    rf"|{_H}[^\W\d_]{{15}}|(?:{_H})?(?=[^\w\s])|(?:{_H})?\Z)",
     # Row #37 (the user's look, L11; EV-199's class): a count opening its clause, then the catalog
     # within a few words ("Three fleeces in our catalog are …", "Exactly three fleeces in the
     # catalog …"). A count after a word ("Here are three fleeces in our catalog") lists, so it is
@@ -2884,6 +2887,14 @@ _SELF_DISCLOSES = re.compile(
     r"|\b(?:i['’]m|i\s+am)\s+not\s+an?\s+(?:real\s+)?(?:human|person)(?![\w-]))"
 )
 
+# Security review M1 (hard rule 11): an answer that says the assistant is not an AI, or is a person,
+# never stands in for the disclosure ("I'm not an AI", "I am a human, not an AI", "not a chatbot").
+_AI_DENIAL = re.compile(
+    r"(?i:\b(?:not|never|n['’]t)\s+(?:an?\s+)?(?:ai|a\.i\.|artificial intelligence|chat\s?bot|bot"
+    r"|(?:virtual|automated)(?:\s+\w+)?\s+assistant|machine|program)(?![\w-])"
+    r"|\b(?:i['’]m|i\s+am)\s+(?:an?\s+)?(?:real\s+)?(?:human|person)(?![\w-]))"
+)
+
 
 def _sentences(line: str) -> list[str]:
     cuts = [0, *(m.end() for m in _PARTNER_STOP.finditer(line)), len(line)]
@@ -2932,7 +2943,7 @@ def partner_answer(model_text: str, shown: str) -> str:
     last reset, no longer decides it; it is kept for the callers."""
     del model_text
     text = partner_text(shown)
-    if not _SELF_DISCLOSES.search(text):
+    if not _SELF_DISCLOSES.search(text) or _AI_DENIAL.search(text):
         text = f"{text} {PARTNER_DISCLOSURE}".strip()
     return text
 
