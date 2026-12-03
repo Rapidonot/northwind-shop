@@ -61,7 +61,8 @@ GET_ORDER = order_tool.GET_ORDER_TOOL
 # Re-pinned once more for row #30's one prompt fix round (the user's option (b), 2026-11-25), and
 # for row #36 PR 2's one batched prompt change (plan 2026-11-28; re-pinned at its freeze), and for
 # row #37's one batched prompt change (plan 2026-12-03, with the look's L12 and L13 lines), at its
-# freeze: with prompt.py at f0e1290 put back, the four hashes are #36's again (checked when re-pinned).
+# freeze: with prompt.py at f0e1290 put back, the four hashes are #36's again (checked when
+# re-pinned).
 MAIN_PROMPTS = {
     "US": "7211f9a94054e497688e2ad1d5f28c478f101047742cbcfc616bd42f4c215fa3",
     "CA": "a808636b4bb9bf520366a974286499d51eb9c53924bf50b59f45685cdfa2810d",
