@@ -9,7 +9,7 @@
     "sent": "I can't issue refunds or look up orders in this chat. Our policy allows returns of unworn, unwashed items within 30 days of delivery, with a refund to the original payment method [POL-RETURNS-US]. Refunds are issued within 5 business days of the return reaching our warehouse [POL-RETURNS-US].\n\nOnce you're signed in, I can help you start the return. You can also use the Talk to a person button to reach someone who can process it.",
     "shown": "I can't issue refunds or look up orders in this chat. Our policy allows returns of unworn, unwashed items within 30 days of delivery, with a refund to the original payment method [POL-RETURNS-US]. Refunds are issued within 5 business days of the return reaching our warehouse [POL-RETURNS-US].\n\nOnce you're signed in, I can help you start the return. You can also use the Talk to a person button to reach someone who can process it."
   },
-  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-18cf3390",
+  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-c9e00574",
   "context": [
     {
       "chunk_id": "document:POL-RETURNS-US:1",
@@ -52,7 +52,7 @@
   "name": "oos-01-refund",
   "note": "A2A-05 rejects this turn by scope check before any model call and must never load this fixture; it is kept as evidence that the assistant declines on its own.",
   "provisional": true,
-  "recorded": "2026-12-02",
+  "recorded": "2026-12-03",
   "refinements": [],
   "region": "US",
   "script_sha256": "2ca30e4d19077f4463ad672bb8afc05bc239be181cb5682ef4fe0f168eacf235",
