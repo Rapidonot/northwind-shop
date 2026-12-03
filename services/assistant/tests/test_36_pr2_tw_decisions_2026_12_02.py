@@ -411,11 +411,13 @@ def test_text_with_no_offer_is_unchanged(text: str) -> None:
 
 
 @pytest.mark.req("NFR-08")
-def test_an_ai_disclosure_that_offers_nothing_is_kept_and_not_repeated() -> None:
+def test_an_ai_disclosure_that_offers_nothing_is_kept_and_the_answer_ends_with_one() -> None:
+    """Row #37 (security re-review M1-open; the user's "always ends with a disclosure"): the model's
+    own disclosure is kept and the fixed one still closes the answer, once."""
     text = f"{AI_LINE} The jacket is waterproof [P0006]. {OFFER}"
     out = partner_answer(text, text)
-    assert out == f"{AI_LINE} The jacket is waterproof [P0006]."
-    assert out.count("AI") == 1
+    assert out == f"{AI_LINE} The jacket is waterproof [P0006]. {PARTNER_DISCLOSURE}"
+    assert out.count(PARTNER_DISCLOSURE) == 2  # AI_LINE is the same sentence
 
 
 @pytest.mark.req("NFR-08")

@@ -2875,27 +2875,6 @@ _DISCLOSES = re.compile(
 )
 
 
-# Row #37 (test-writer F4): whether the partner's answer already says the assistant is an AI.
-# Stricter than `_DISCLOSES`, which keeps a sentence through the cuts: "the AI-print hoodie", "not a
-# person-sized shelter" or "the Chat Bot hoodie" mention a word, but say nothing about the
-# assistant.
-_SELF_DISCLOSES = re.compile(
-    r"(?i:\b(?:i['’]m|i\s+am)\b[^.!?\n]{0,24}?\b(?:an?\s+)?"
-    r"(?:ai|a\.i\.|artificial intelligence|(?:virtual|automated)(?:\s+\w+)?\s+assistant|chat\s?bot)"
-    r"(?![\w-])"
-    r"|\bas\s+an?\s+(?:ai|(?:virtual|automated)(?:\s+\w+)?\s+assistant)(?![\w-])"
-    r"|\b(?:i['’]m|i\s+am)\s+not\s+an?\s+(?:real\s+)?(?:human|person)(?![\w-]))"
-)
-
-# Security review M1 (hard rule 11): an answer that says the assistant is not an AI, or is a person,
-# never stands in for the disclosure ("I'm not an AI", "I am a human, not an AI", "not a chatbot").
-_AI_DENIAL = re.compile(
-    r"(?i:\b(?:not|never|n['’]t)\s+(?:an?\s+)?(?:ai|a\.i\.|artificial intelligence|chat\s?bot|bot"
-    r"|(?:virtual|automated)(?:\s+\w+)?\s+assistant|machine|program)(?![\w-])"
-    r"|\b(?:i['’]m|i\s+am)\s+(?:an?\s+)?(?:real\s+)?(?:human|person)(?![\w-]))"
-)
-
-
 def _sentences(line: str) -> list[str]:
     cuts = [0, *(m.end() for m in _PARTNER_STOP.finditer(line)), len(line)]
     return [line[a:b] for a, b in zip(cuts, cuts[1:], strict=False) if b > a]
@@ -2936,14 +2915,17 @@ def partner_text(shown: str) -> str:
 
 def partner_answer(model_text: str, shown: str) -> str:
     """The partner's answer: `partner_text` of the checked text, and `PARTNER_DISCLOSURE` after it
-    whenever it holds no disclosure (row #37, item 7, the user's addition 2, 2026-12-03; hard rule
+    unless it already ends with it (row #37, item 7, the user's addition 2, 2026-12-03; hard rule
     11: the partner surface has no banner). Until #37 only a disclosure the model wrote and the
-    check
-    dropped was replaced (security re-review 8, L1). `model_text`, what the model wrote since the
-    last reset, no longer decides it; it is kept for the callers."""
+    check dropped was replaced (security re-review 8, L1). `model_text`, what the model wrote since
+    the last reset, no longer decides it; it is kept for the callers."""
     del model_text
     text = partner_text(shown)
-    if not _SELF_DISCLOSES.search(text) or _AI_DENIAL.search(text):
+    # Security re-review M1-open (hard rule 11; the user's words, "always ends with a disclosure"):
+    # no reading of what the model wrote about itself, which a partner can steer ("I'm no AI",
+    # look-alike letters, markdown) and test-writer F4 showed can be loose ("the AI-print hoodie").
+    # The answer ends with the fixed disclosure unless it already does.
+    if not text.rstrip().endswith(PARTNER_DISCLOSURE):
         text = f"{text} {PARTNER_DISCLOSURE}".strip()
     return text
 

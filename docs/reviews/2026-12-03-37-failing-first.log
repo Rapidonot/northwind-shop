@@ -217,3 +217,23 @@ No critical or high; one medium, four lows, all in the diff.
      the two agree for all 200 products in all 4 regions; they differ only after a live price is removed.
      Not changed (it would change what get_product reports, which #38's judge reads): PR body and Open items.
 make check after: 9 failed + 1 error, all the batch or freeze list; no other failure.
+
+## Scoped security re-review (at b12f922; raw docs/reviews/2026-12-03-37-security-rereview.raw.md)
+
+No critical or high. L1 and L3 closed. M1 still open (medium), plus N1 and N2 (low).
+  M1-open (hard rule 11): _AI_DENIAL was a list a partner can steer around ("I'm no AI", "not really",
+     markdown, look-alike or hidden letters, "isn't", "I'm Sam"). Fix (the re-review's own, and the user's
+     words "always ends with a disclosure"): partner_answer appends PARTNER_DISCLOSURE unless the answer
+     already ends with it; _SELF_DISCLOSES and _AI_DENIAL removed. Before: 9 of 10 new tests failed (forms
+     1–6, the quoted review, and N1's repeat). After: 10 pass.
+  N1 (low): "do not machine wash" read as a denial and repeated the disclosure. Closed by the same fix.
+  By design, pins that asserted "a disclosure the model kept is not repeated" now expect the fixed
+     disclosure to close the answer as well: test_37_check.py (3 cases, renamed), test_36_pr2_tw_decisions_
+     2026_12_02.py::test_an_ai_disclosure_that_offers_nothing_is_kept_and_not_repeated (renamed),
+     test_36_pr2_completeness_partner.py::test_l1_… (its kept case; an answer already ending with the
+     disclosure added and unchanged). 5 failed before these updates, 1,278 passed after.
+  N2 (low, over-blocking only, not new in kind): a match ending at the view's end before a hidden
+     character is decided mid-stream (_first_match compares to len(raw), not the view's raw end). A change
+     to the core hold for every pattern: logged in PROGRESS Open items, owner a later check row, not
+     changed here.
+make check after: the 9 known failures + 1 error only.

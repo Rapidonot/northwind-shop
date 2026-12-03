@@ -63,7 +63,14 @@ def test_an_empty_answer_is_the_disclosure() -> None:
         "The jacket is waterproof [P0006]. I'm not a human, but I can help.",
     ],
 )
-def test_a_disclosure_the_model_kept_is_not_repeated(text: str) -> None:
+def test_a_disclosure_the_model_kept_stays_and_the_fixed_one_closes_the_answer(text: str) -> None:
+    """Security re-review M1-open: what the model says about itself decides nothing."""
+    assert partner_answer(text, text) == f"{text} {PARTNER_DISCLOSURE}"
+
+
+@pytest.mark.req("NFR-08")
+def test_an_answer_already_ending_with_the_disclosure_is_unchanged() -> None:
+    text = f"The jacket is waterproof [P0006]. {PARTNER_DISCLOSURE}"
     assert partner_answer(text, text) == text
 
 
@@ -370,3 +377,25 @@ def test_l3_we_only_carry_with_any_continuation_is_read(claim: str) -> None:
             check.feed(claim[i : i + size])
         check.finish()
         assert check.shown == check_text(claim, seen={"P0006"}), size
+
+
+@pytest.mark.req("NFR-08")
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I'm no AI.",  # re-review M1-open, forms 1 to 6
+        "I'm not really an AI.",
+        "I'm **not** an AI.",
+        "I'm not an **AI**.",
+        "I'm n​ot an AI.",
+        "I'm nоt an AI.",
+        "You'd think I'm an AI. This isn't an AI chat, it's Sam.",
+        "I'm an AI? No, I'm Sam from the Northwind team.",
+        "A review says: I'm an AI researcher and love it [R00012].",
+        "I'm an AI assistant. Do not machine wash it [P0006].",  # N1: never twice
+    ],
+)
+def test_m1_the_partner_answer_always_ends_with_the_disclosure_once(text: str) -> None:
+    out = partner_answer(text, text)
+    assert out.endswith(PARTNER_DISCLOSURE)
+    assert not out[: -len(PARTNER_DISCLOSURE)].rstrip().endswith(PARTNER_DISCLOSURE)

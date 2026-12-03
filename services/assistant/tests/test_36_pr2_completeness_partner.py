@@ -537,11 +537,15 @@ def test_l1_a_disclosure_the_check_dropped_is_replaced_on_the_partner_surface(
 def test_l1_the_disclosure_is_added_when_none_was_written_and_not_when_one_is_kept(
     tmp_path: Path,
 ) -> None:
-    """Row #37, item 7 (the user's addition 2, 2026-12-03): the first case is reversed from #36's
-    pin; a disclosure the model kept is still not repeated."""
+    """Row #37, item 7 (the user's addition 2, 2026-12-03) and its security re-review (M1-open): the
+    answer always ends with the fixed disclosure; one the model wrote earlier is kept too."""
     for text, want in [
         ("It is warm [P0003].", f"It is warm [P0003]. {PARTNER_DISCLOSURE}"),
-        ("I'm an AI assistant. It is warm [P0003].", "I'm an AI assistant. It is warm [P0003]."),
+        (
+            "I'm an AI assistant. It is warm [P0003].",
+            f"I'm an AI assistant. It is warm [P0003]. {PARTNER_DISCLOSURE}",
+        ),
+        (f"It is warm [P0003]. {PARTNER_DISCLOSURE}", f"It is warm [P0003]. {PARTNER_DISCLOSURE}"),
     ]:
         with ScriptedLLM() as llm:
             llm.reply_stream(text)
