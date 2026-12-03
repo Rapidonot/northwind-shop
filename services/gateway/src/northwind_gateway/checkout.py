@@ -330,8 +330,11 @@ class CheckoutDesk:
 
     def __post_init__(self) -> None:
         # The user's decision (2026-12-03): Pay (demo) orders stay in memory, but a restart never
-        # reuses a number the durable audit log already holds. ID allocation only.
-        self._next = max(self._next, _highest_logged(self.sink) + 1)
+        # reuses a number the durable audit log already holds. ID allocation only. A log that
+        # cannot be read refuses demo orders (`can_order`'s FULL) rather than reuse a number
+        # (security re-review 4, L1).
+        highest = _highest_logged(self.sink)
+        self._next = LAST_ORDER_NUMBER + 1 if highest is None else max(self._next, highest + 1)
 
     def can_order(self, shopper: str) -> bool:
         """Security review F4/F5: refused before any confirmation, never a silent drop."""
@@ -422,15 +425,19 @@ class CheckoutDesk:
 _LOGGED_ORDER = re.compile(r"checkout-O(\d{6})", re.ASCII)
 
 
-def _highest_logged(sink: AuditSink) -> int:
+def _highest_logged(sink: AuditSink) -> int | None:
     """The highest Pay (demo) order number in the audit log, from the checkout's own correlation
     IDs (`checkout-O9xxxxx`, written by `place`) only, never from text a visitor typed; 0 when there
-    is none. A log that cannot be read gives 0, so the numbers start as before."""
-    try:
-        events = sink.read_all()
-    except Exception:  # noqa: BLE001 - numbering must never stop the gateway from starting
-        log.warning("checkout: the audit log could not be read for order numbers")
-        return 0
+    is none. None when the log cannot be read, twice: the caller then refuses demo orders."""
+    for attempt in (1, 2):
+        try:
+            events = sink.read_all()
+            break
+        except Exception:  # noqa: BLE001 - numbering must never stop the gateway from starting
+            log.warning("checkout: the audit log could not be read for order numbers (%d)", attempt)
+    else:
+        log.error("checkout: Pay (demo) is refused: the audit log's order numbers are not known")
+        return None
     found = (
         int(m.group(1))
         for e in events

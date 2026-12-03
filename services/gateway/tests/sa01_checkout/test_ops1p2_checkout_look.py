@@ -318,3 +318,64 @@ def test_the_number_comes_from_the_checkouts_own_audit_lines_only(
     _restart()
     assert checkout.checkout_desk().can_order("S0188")
     assert _pay_once(w, A) == "O900001"
+
+
+# --- security re-review 4, L1: an unreadable log never restarts the numbers ---
+
+
+class _Flaky:
+    """An audit sink whose reads fail `failures` times, then return `events`."""
+
+    def __init__(self, failures: int, events: tuple[AuditEvent, ...] = ()) -> None:
+        self.failures, self.events = failures, events
+
+    def append(self, *_: Any, **__: Any) -> None:
+        raise AssertionError("not appended to here")
+
+    def read_all(self) -> tuple[AuditEvent, ...]:
+        if self.failures > 0:
+            self.failures -= 1
+            raise OSError("EMFILE")
+        return self.events
+
+
+def test_a_log_read_that_fails_once_is_read_again() -> None:
+    from northwind_gateway import checkout
+
+    desk = checkout.CheckoutDesk(sink=_Flaky(1, (_event("orders-subagent", "checkout-O900007"),)))  # type: ignore[arg-type]
+    assert desk.can_order("S0188")
+    assert desk._next == 900_008
+
+
+def test_a_log_that_cannot_be_read_refuses_demo_orders_rather_than_reuse_numbers() -> None:
+    from northwind_gateway import checkout
+
+    desk = checkout.CheckoutDesk(sink=_Flaky(2))  # type: ignore[arg-type]
+    assert not desk.can_order("S0188")
+
+
+# --- security re-review 4, L2: "no such tool" only when no agent has it on that server ---
+
+
+def test_a_tool_the_server_has_but_the_assistant_may_not_use_is_called_out_of_scope() -> None:
+    from northwind_common import tool_scopes
+
+    owned = {
+        (server, tool)
+        for agent, servers in tool_scopes.AGENT_TOOLS.items()
+        if agent != "shopper-assistant"
+        for server, tools in servers.items()
+        for tool in tools
+        if server in agent_map.SERVERS
+        and tool not in tool_scopes.allowed_tools("shopper-assistant", server)
+    }
+    assert owned, "no tool outside the Assistant's scope on a mapped server to test with"
+    server, tool = sorted(owned)[0]
+    event = {"kind": "tool_call", "tool": f"mcp__{server}__{tool}", "node": server, "label": tool}
+    step = live.step_of("shopper-chat", event)
+    assert step is not None
+    assert step["label"] == f"{tool} · not in the Shopper Assistant's scope on {server}"
+    [scoping] = [
+        g for g in guardrails.for_trace("shopper-chat", [event]) if g["key"] == "tool_scoping"
+    ]
+    assert f"{tool} (not in the Shopper Assistant's scope on {server})" in scoping["detail"]

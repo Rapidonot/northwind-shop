@@ -139,6 +139,15 @@ def out_of_scope(event: Mapping[str, Any]) -> tuple[str, str] | None:
     return server, tool
 
 
+def why_out_of_scope(server: str, tool: str) -> str:
+    """ "no such tool" only when no agent has the tool on that server; otherwise the scoping refused
+    a tool the server has (security re-review 4, L2)."""
+    owned = any(tool in tool_scopes.allowed_tools(agent, server) for agent in tool_scopes.agents())
+    if owned:
+        return f"not in the Shopper Assistant's scope on {server}"
+    return f"no such tool on {server}"
+
+
 def tool_scoping(events: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     name = "Tool scoping (NFR-01)"
     results = _of(events, "result")
@@ -146,7 +155,7 @@ def tool_scoping(events: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     if not results and not stray:
         return _g("tool_scoping", name, NOT_REPORTED, NO_MODEL_ANSWER)
     denied = [str(n) for e in results for n in e.get("denials") or []]
-    denied += [f"{tool} (no such tool on {server})" for server, tool in stray]
+    denied += [f"{tool} ({why_out_of_scope(server, tool)})" for server, tool in stray]
     if denied:
         return _g("tool_scoping", name, FIRED, "refused: " + ", ".join(denied), len(denied))
     return _g("tool_scoping", name, PASSED, "no tool call refused")

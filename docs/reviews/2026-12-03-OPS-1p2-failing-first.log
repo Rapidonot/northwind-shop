@@ -583,3 +583,13 @@ services/llm-replay/tests/test_ops1p2_tw_mode.py (22) and services/gateway/tests
 67 passed, 1 failed on the code: test_extra_fields_beside_a_valid_mode, assert 'replay' == 'unknown'
 (`{"mode": "replay", "extra": 1}`). Fixed in live_trace.served: the body must be exactly {"mode": ...}.
 Then the four mode and served files: 84 passed.
+
+==== Security re-review 4 (raw: 2026-12-03-OPS-1p2-security-rereview4.raw.md): L1, L2 ====
+On the old code (sa01_checkout/test_ops1p2_checkout_look.py):
+  test_a_log_read_that_fails_once_is_read_again: assert 900001 == 900008
+  test_a_log_that_cannot_be_read_refuses_demo_orders_rather_than_reuse_numbers: assert not True
+  test_a_tool_the_server_has_but_the_assistant_may_not_use_is_called_out_of_scope:
+    'browse_products · no such tool on northwind-catalog' (expected "not in the Shopper Assistant's scope")
+After: the read is tried twice, then Pay (demo) is refused (`_next` past LAST_ORDER_NUMBER, can_order's
+FULL); `guardrails.why_out_of_scope` words the step and Tool scoping. The two files: 35 passed.
+The reviewer's unconfirmed note (dev proxy Host check) is in PROGRESS Open items, owner hardening.

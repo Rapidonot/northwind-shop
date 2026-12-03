@@ -177,7 +177,7 @@ def _not_on_its_server(event: Mapping[str, Any]) -> str | None:
     server and is drawn on the Assistant (the user's replay look: tr-hnznkmcdgxtx seq 16 was
     `mcp__northwind-catalog__retrieve_context`, retrieve_context being northwind-rag's)."""
     found = guardrails.out_of_scope(event)
-    return None if found is None else f"{found[1]} · no such tool on {found[0]}"
+    return None if found is None else f"{found[1]} · {guardrails.why_out_of_scope(*found)}"
 
 
 def _check_summary(event: Mapping[str, Any]) -> tuple[str, str]:
