@@ -11,7 +11,7 @@
     "sent": "The Tidewick Skerry Insulated Jacket uses LoftCore synthetic insulation, which stays warm even when damp [P0021].\n\nIt isn't packable, so it doesn't pack down into its own pocket [P0021]. It weighs 630 g [P0021].\n\nIf packability matters, the Tidewick Thistle Puffer packs into its own pocket and uses 800-fill-power down [P0028]. The Brindlemoor Fen Insulated Jacket also packs into its own pocket and uses 650-fill-power down [P0022].",
     "shown": "The Tidewick Skerry Insulated Jacket uses LoftCore synthetic insulation, which stays warm even when damp [P0021].\n\nIt isn't packable, so it doesn't pack down into its own pocket [P0021]. It weighs 630 g [P0021].\n\nIf packability matters, the Tidewick Thistle Puffer packs into its own pocket and uses 800-fill-power down [P0028]. The Brindlemoor Fen Insulated Jacket also packs into its own pocket and uses 650-fill-power down [P0022]."
   },
-  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-18cf3390",
+  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-c9e00574",
   "context": [
     {
       "chunk_id": "product:P0021:0",
@@ -54,7 +54,7 @@
   "name": "pq-02-skerry-jacket-insulation",
   "note": "A2A-05 replays this text by name; never when assistant_id is not current.",
   "provisional": true,
-  "recorded": "2026-12-02",
+  "recorded": "2026-12-03",
   "refinements": [],
   "region": "US",
   "script_sha256": "2ca30e4d19077f4463ad672bb8afc05bc239be181cb5682ef4fe0f168eacf235",

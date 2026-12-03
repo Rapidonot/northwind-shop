@@ -11,7 +11,7 @@
     "sent": "No. The Larchpell Highland Wool Throw is dry clean only [P0164].\n\nIf you want a throw you can machine wash, the Larchpell Heath Blanket Throw can go in on a cold, gentle cycle [P0175]. So can the Emberquay Cosy Wool-Blend Throw [P0165].",
     "shown": "No. The Larchpell Highland Wool Throw is dry clean only [P0164].\n\nIf you want a throw you can machine wash, the Larchpell Heath Blanket Throw can go in on a cold, gentle cycle [P0175]. So can the Emberquay Cosy Wool-Blend Throw [P0165]."
   },
-  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-18cf3390",
+  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-c9e00574",
   "context": [
     {
       "chunk_id": "product:P0164:0",
@@ -54,7 +54,7 @@
   "name": "pq-07-highland-throw-care",
   "note": "A2A-05 replays this text by name; never when assistant_id is not current.",
   "provisional": true,
-  "recorded": "2026-12-02",
+  "recorded": "2026-12-03",
   "refinements": [],
   "region": "US",
   "script_sha256": "2ca30e4d19077f4463ad672bb8afc05bc239be181cb5682ef4fe0f168eacf235",

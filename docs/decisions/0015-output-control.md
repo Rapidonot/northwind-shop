@@ -661,3 +661,29 @@ the model is sent.
   a sentence offering the bag, cart or checkout dropped; an AI disclosure kept unless it carries such an offer, and
   the fixed "I'm an AI assistant." added when the model disclosed and the cut text no longer does (L1, L2, R9-5). It
   only removes text, apart from those two fixed sentences. The portal is unchanged.
+
+## Row #38 note (2026-12-03): judge blocks reversed for a fixed view; pattern group 10, `review_count`
+
+- **Judge blocks (finding 9, reversed for a fixed view, the user's D1 and D2):** judge v7 (decision 0018, row #38
+  amendment) also sees each `get_product` result's names, kinds, gender, colour/size/fit ranges, regions and decoded
+  public variants, and each `search_products` call's arguments, summaries, `returned` and `more`. Never `description`
+  or `attributes`: any other product attribute still needs a retrieved, cited source (hard rule 5).
+- **Pattern group 10, a new dropped class, `review_count`** (the user's option (c), narrow): a sentence stating how
+  many reviews a product has is dropped with nothing in its place. No tool returns a review count, so there is no
+  exemption. Forms read: "the/our/its only (one) review", "only (N) review(s)", an existence word ("has", "found",
+  "there's", "from", "the", "on", "by"…) or a hedge ("over", "at least", "nearly"…) or "(" before a count (digits,
+  thousands separators, "1.2k", spelled counts to ninety-nine, "a hundred", "dozens/hundreds/thousands of", "a single",
+  "a couple of", "several", "a few", "many", "a handful of"), with at most one adjective before "review(s)". A count
+  that is the subject of what a review says passes ("One review of the towel mentions returns"). It runs on the marked
+  view, words joined by up to five spaces or markers, like the completeness group (R9-4; security re-review N2), and
+  "review" is a stream trigger. Its widest pattern is exactly `L` (64): a longer one needs the window raised first.
+- **Accepted fail-closed drops (the user's F4 (a)):** "Here is one review: …", "A quote from one review: …", "Based on
+  one review, …", "In the words of one review, …", "The only review that mentions sizing says …", and possessives
+  ("one review's experience"). Pinned in `services/assistant/tests/test_38_review_count.py`.
+- **Frozen for row #38 (the user):** not read, logged for row #37's prompt fix ("a review says …", never a count, keeping
+  a cited evidence hedge): emphasis inside a word ("re**view**", pinned as a known gap where the stream and the whole
+  text agree), a count after a comma or another separator, a count starting a line, a line break or more than five
+  spaces or markers inside the phrase, "+" after a count, two adjectives or one with a digit, "a dozen", "a thousand",
+  "two hundred and fifty", verbs outside the existence list ("received", "left", "boasts").
+- **Measured ($0 replay, all 315 eval answers):** 4 answers lose one sentence (EV-088, EV-283, EV-285, EV-307); 0
+  misses; no payload hits. The recorded assistant suites replay unchanged.

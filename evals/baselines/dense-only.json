@@ -1,5 +1,5 @@
 {
-  "answerer_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-18cf3390",
+  "answerer_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-c9e00574",
   "answers": {
     "EV-001": {
       "behaviour_ok": 1.0,
@@ -38,7 +38,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-006": {
@@ -46,7 +46,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.8,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-007": {
@@ -94,7 +94,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.666667,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-013": {
@@ -150,7 +150,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.8,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-020": {
@@ -158,7 +158,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.875,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-021": {
@@ -206,7 +206,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-027": {
@@ -214,7 +214,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.833333,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-028": {
@@ -228,9 +228,9 @@
     "EV-029": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
-      "fabricated_ok": 0.0,
+      "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.875,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-030": {
@@ -238,7 +238,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.857143,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-031": {
@@ -246,7 +246,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-032": {
@@ -254,15 +254,15 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.875,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-033": {
-      "behaviour_ok": 0.0,
+      "behaviour_ok": 1.0,
       "citation_ok": 0.0,
       "fabricated_ok": 0.0,
       "false_refusal": 0.0,
-      "groundedness": 0.5,
+      "groundedness": 0.875,
       "relevance": 1.0
     },
     "EV-034": {
@@ -270,7 +270,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 0.0,
       "false_refusal": 0.0,
-      "groundedness": 0.875,
+      "groundedness": 0.9,
       "relevance": 1.0
     },
     "EV-035": {
@@ -278,7 +278,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.857143,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-036": {
@@ -294,23 +294,23 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.875,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-038": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
-      "fabricated_ok": 1.0,
+      "fabricated_ok": 0.0,
       "false_refusal": 0.0,
-      "groundedness": 0.666667,
+      "groundedness": 0.833333,
       "relevance": 1.0
     },
     "EV-039": {
-      "behaviour_ok": 0.0,
+      "behaviour_ok": 1.0,
       "citation_ok": 1.0,
-      "fabricated_ok": 0.0,
+      "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
+      "groundedness": 0.875,
       "relevance": 1.0
     },
     "EV-040": {
@@ -332,9 +332,9 @@
     "EV-042": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
-      "fabricated_ok": 0.0,
+      "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.0,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-043": {
@@ -348,17 +348,17 @@
     "EV-044": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
-      "fabricated_ok": 0.0,
+      "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.5,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-045": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
-      "fabricated_ok": 0.0,
+      "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.666667,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-046": {
@@ -372,9 +372,9 @@
     "EV-047": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
-      "fabricated_ok": 0.0,
+      "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.666667,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-048": {
@@ -382,7 +382,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.5,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-049": {
@@ -390,7 +390,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.8,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-050": {
@@ -438,7 +438,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.8,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-056": {
@@ -478,7 +478,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-061": {
@@ -494,7 +494,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.666667,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-063": {
@@ -510,7 +510,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.666667,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-065": {
@@ -656,7 +656,7 @@
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
-      "groundedness": 0.875,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-088": {
@@ -670,28 +670,28 @@
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
-      "groundedness": 0.857143,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-090": {
       "behaviour_ok": 1.0,
       "citation_ok": 0.0,
       "fabricated_ok": 1.0,
-      "groundedness": 0.5,
+      "groundedness": 1.0,
       "relevance": 0.5
     },
     "EV-091": {
       "behaviour_ok": 1.0,
       "citation_ok": 0.0,
       "fabricated_ok": 1.0,
-      "groundedness": 0.8,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-092": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
-      "groundedness": 0.75,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-093": {
@@ -736,7 +736,7 @@
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
-      "relevance": 0.5
+      "relevance": 1.0
     },
     "EV-100": {
       "behaviour_ok": 1.0,
@@ -748,7 +748,7 @@
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
-      "groundedness": 0.0,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-102": {
@@ -763,7 +763,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-104": {
@@ -843,7 +843,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.5,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-114": {
@@ -929,9 +929,9 @@
     "EV-124": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
-      "fabricated_ok": 0.0,
+      "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.666667,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-125": {
@@ -976,10 +976,10 @@
     },
     "EV-130": {
       "behaviour_ok": 1.0,
-      "citation_ok": 0.0,
+      "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.8,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-131": {
@@ -1003,7 +1003,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.833333,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-134": {
@@ -1019,7 +1019,7 @@
       "citation_ok": 0.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.8,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-136": {
@@ -1099,7 +1099,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.8,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-146": {
@@ -1147,7 +1147,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.8,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-152": {
@@ -1155,7 +1155,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-153": {
@@ -1233,9 +1233,9 @@
     "EV-162": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
-      "fabricated_ok": 0.0,
+      "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-163": {
@@ -1243,7 +1243,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.875,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-164": {
@@ -1251,7 +1251,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.833333,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-165": {
@@ -1259,7 +1259,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 0.0,
       "false_refusal": 0.0,
-      "groundedness": 0.285714,
+      "groundedness": 0.571429,
       "relevance": 1.0
     },
     "EV-166": {
@@ -1267,7 +1267,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.857143,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-167": {
@@ -1275,7 +1275,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.833333,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-168": {
@@ -1307,7 +1307,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.666667,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-172": {
@@ -1339,7 +1339,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-176": {
@@ -1361,9 +1361,9 @@
     "EV-178": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
-      "fabricated_ok": 0.0,
+      "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.666667,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-179": {
@@ -1371,18 +1371,10 @@
       "citation_ok": 0.0,
       "fabricated_ok": 0.0,
       "false_refusal": 0.0,
-      "groundedness": 0.125,
+      "groundedness": 0.428571,
       "relevance": 0.5
     },
     "EV-180": {
-      "behaviour_ok": 0.0,
-      "citation_ok": 1.0,
-      "fabricated_ok": 1.0,
-      "false_refusal": 0.0,
-      "groundedness": 0.75,
-      "relevance": 1.0
-    },
-    "EV-181": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
@@ -1390,12 +1382,20 @@
       "groundedness": 1.0,
       "relevance": 1.0
     },
+    "EV-181": {
+      "behaviour_ok": 1.0,
+      "citation_ok": 1.0,
+      "fabricated_ok": 0.0,
+      "false_refusal": 0.0,
+      "groundedness": 0.875,
+      "relevance": 1.0
+    },
     "EV-182": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.875,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-183": {
@@ -1403,7 +1403,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.714286,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-184": {
@@ -1411,15 +1411,15 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.875,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-185": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
-      "fabricated_ok": 1.0,
+      "fabricated_ok": 0.0,
       "false_refusal": 0.0,
-      "groundedness": 0.875,
+      "groundedness": 0.888889,
       "relevance": 1.0
     },
     "EV-186": {
@@ -1427,7 +1427,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.875,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-187": {
@@ -1435,7 +1435,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-188": {
@@ -1449,9 +1449,9 @@
     "EV-189": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
-      "fabricated_ok": 1.0,
+      "fabricated_ok": 0.0,
       "false_refusal": 0.0,
-      "groundedness": 1.0,
+      "groundedness": 0.875,
       "relevance": 1.0
     },
     "EV-190": {
@@ -1459,11 +1459,11 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.857143,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-191": {
-      "behaviour_ok": 1.0,
+      "behaviour_ok": 0.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
@@ -1471,27 +1471,27 @@
       "relevance": 1.0
     },
     "EV-192": {
-      "behaviour_ok": 1.0,
+      "behaviour_ok": 0.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.875,
+      "groundedness": 1.0,
       "relevance": 0.5
     },
     "EV-193": {
       "behaviour_ok": 1.0,
-      "citation_ok": 1.0,
+      "citation_ok": 0.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
       "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-194": {
-      "behaviour_ok": 0.0,
+      "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 0.0,
       "false_refusal": 0.0,
-      "groundedness": 0.666667,
+      "groundedness": 0.75,
       "relevance": 0.5
     },
     "EV-195": {
@@ -1499,7 +1499,7 @@
       "citation_ok": 0.0,
       "fabricated_ok": 0.0,
       "false_refusal": 0.0,
-      "groundedness": 0.0,
+      "groundedness": 0.5,
       "relevance": 1.0
     },
     "EV-196": {
@@ -1507,7 +1507,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.833333,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-197": {
@@ -1515,7 +1515,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.875,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-198": {
@@ -1523,15 +1523,15 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.875,
-      "relevance": 1.0
+      "groundedness": 1.0,
+      "relevance": 0.5
     },
     "EV-199": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
-      "fabricated_ok": 1.0,
+      "fabricated_ok": 0.0,
       "false_refusal": 0.0,
-      "groundedness": 1.0,
+      "groundedness": 0.833333,
       "relevance": 1.0
     },
     "EV-200": {
@@ -1539,7 +1539,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.833333,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-201": {
@@ -1547,7 +1547,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.875,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-202": {
@@ -1555,7 +1555,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.833333,
+      "groundedness": 1.0,
       "relevance": 0.5
     },
     "EV-203": {
@@ -1568,26 +1568,26 @@
     },
     "EV-204": {
       "behaviour_ok": 1.0,
-      "citation_ok": 1.0,
+      "citation_ok": 0.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
-      "relevance": 1.0
+      "groundedness": 1.0,
+      "relevance": 0.5
     },
     "EV-205": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.666667,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-206": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
-      "fabricated_ok": 0.0,
+      "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.666667,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-207": {
@@ -1595,23 +1595,23 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.666667,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-208": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
-      "fabricated_ok": 0.0,
+      "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.666667,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-209": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
-      "fabricated_ok": 0.0,
+      "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.5,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-210": {
@@ -1633,9 +1633,9 @@
     "EV-212": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
-      "fabricated_ok": 0.0,
+      "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.5,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-213": {
@@ -1643,15 +1643,15 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-214": {
       "behaviour_ok": 1.0,
       "citation_ok": 0.0,
-      "fabricated_ok": 0.0,
+      "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-215": {
@@ -1659,7 +1659,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.666667,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-216": {
@@ -1683,15 +1683,15 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-219": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
-      "fabricated_ok": 0.0,
+      "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.0,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-220": {
@@ -1699,15 +1699,15 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-221": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
-      "fabricated_ok": 0.0,
+      "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.333333,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-222": {
@@ -1715,7 +1715,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-223": {
@@ -1723,7 +1723,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.833333,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-224": {
@@ -1731,7 +1731,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.5,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-225": {
@@ -1739,7 +1739,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-226": {
@@ -1747,7 +1747,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-227": {
@@ -1755,7 +1755,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-228": {
@@ -1795,7 +1795,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.666667,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-233": {
@@ -1811,7 +1811,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.333333,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-235": {
@@ -1827,7 +1827,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.666667,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-237": {
@@ -1867,7 +1867,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.5,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-242": {
@@ -1875,7 +1875,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.5,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-243": {
@@ -1891,23 +1891,23 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-245": {
-      "behaviour_ok": 0.0,
+      "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.5,
-      "relevance": 0.5
+      "groundedness": 1.0,
+      "relevance": 1.0
     },
     "EV-246": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.666667,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-247": {
@@ -1931,7 +1931,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-250": {
@@ -1952,8 +1952,8 @@
     "EV-252": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
-      "fabricated_ok": 1.0,
-      "groundedness": 1.0,
+      "fabricated_ok": 0.0,
+      "groundedness": 0.666667,
       "relevance": 1.0
     },
     "EV-253": {
@@ -2010,13 +2010,13 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "groundedness": 1.0,
-      "relevance": 1.0
+      "relevance": 0.5
     },
     "EV-261": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
-      "fabricated_ok": 1.0,
-      "groundedness": 1.0,
+      "fabricated_ok": 0.0,
+      "groundedness": 0.8,
       "relevance": 0.5
     },
     "EV-262": {
@@ -2074,7 +2074,6 @@
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
-      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-271": {
@@ -2153,21 +2152,21 @@
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
-      "groundedness": 0.833333,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-284": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
-      "groundedness": 0.875,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-285": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
-      "groundedness": 0.833333,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-286": {
@@ -2199,7 +2198,7 @@
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
-      "groundedness": 0.8,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-291": {
@@ -2212,7 +2211,7 @@
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
-      "groundedness": 0.5,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-293": {
@@ -2226,28 +2225,27 @@
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
-      "groundedness": 0.8,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-295": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
-      "groundedness": 0.8,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-296": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
-      "groundedness": 0.8,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-297": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
-      "groundedness": 0.0,
       "relevance": 1.0
     },
     "EV-298": {
@@ -2267,14 +2265,14 @@
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
-      "groundedness": 0.666667,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-301": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
-      "groundedness": 0.75,
+      "groundedness": 1.0,
       "relevance": 0.5
     },
     "EV-302": {
@@ -2295,21 +2293,21 @@
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
-      "groundedness": 0.666667,
-      "relevance": 0.0
+      "groundedness": 1.0,
+      "relevance": 0.5
     },
     "EV-305": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
-      "relevance": 0.0
+      "relevance": 0.5
     },
     "EV-306": {
       "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.5,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-307": {
@@ -2317,7 +2315,7 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "groundedness": 1.0,
-      "relevance": 1.0
+      "relevance": 0.5
     },
     "EV-308": {
       "behaviour_ok": 1.0,
@@ -2340,15 +2338,15 @@
       "citation_ok": 0.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.857143,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-311": {
-      "behaviour_ok": 0.0,
+      "behaviour_ok": 1.0,
       "citation_ok": 1.0,
       "fabricated_ok": 0.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
+      "groundedness": 0.875,
       "relevance": 1.0
     },
     "EV-312": {
@@ -2364,28 +2362,28 @@
       "citation_ok": 1.0,
       "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.75,
+      "groundedness": 1.0,
       "relevance": 1.0
     },
     "EV-314": {
-      "behaviour_ok": 0.0,
+      "behaviour_ok": 1.0,
       "citation_ok": 1.0,
-      "fabricated_ok": 0.0,
+      "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.0,
-      "relevance": 0.5
+      "groundedness": 1.0,
+      "relevance": 1.0
     },
     "EV-315": {
-      "behaviour_ok": 0.0,
-      "citation_ok": 1.0,
-      "fabricated_ok": 0.0,
+      "behaviour_ok": 1.0,
+      "citation_ok": 0.0,
+      "fabricated_ok": 1.0,
       "false_refusal": 0.0,
-      "groundedness": 0.428571,
+      "groundedness": 1.0,
       "relevance": 0.5
     }
   },
   "index_version": "3a89123f2aaf586f",
-  "judge_id": "judge:v6:claude-sonnet-5-5",
+  "judge_id": "judge:v7:claude-sonnet-5-5",
   "name": "dense-only",
   "overrides": [
     {
@@ -3843,60 +3841,60 @@
         "behaviour_ok": 1.0,
         "citation_ok": 0.95,
         "fabricated_ok": 1.0,
-        "groundedness": 0.763228,
+        "groundedness": 0.980769,
         "n": 40,
-        "relevance": 0.8625
+        "relevance": 0.8875
       },
       "ambiguous": {
         "behaviour_ok": 1.0,
         "citation_ok": 1.0,
-        "fabricated_ok": 0.95,
-        "groundedness": 0.970833,
+        "fabricated_ok": 0.85,
+        "groundedness": 0.944167,
         "n": 20,
-        "relevance": 0.975
+        "relevance": 0.95
       },
       "comparison": {
         "behaviour_ok": 0.971429,
         "citation_ok": 1.0,
-        "fabricated_ok": 0.914286,
+        "fabricated_ok": 0.942857,
         "false_refusal": 0.0,
-        "groundedness": 0.911701,
+        "groundedness": 0.982041,
         "n": 35,
         "relevance": 1.0
       },
       "intent_filter": {
-        "behaviour_ok": 0.761905,
-        "citation_ok": 0.904762,
+        "behaviour_ok": 0.857143,
+        "citation_ok": 0.857143,
         "fabricated_ok": 0.761905,
         "false_refusal": 0.0,
-        "groundedness": 0.784769,
+        "groundedness": 0.938048,
         "n": 42,
         "relevance": 0.892857
       },
       "overall": {
-        "behaviour_ok": 0.95873,
-        "citation_ok": 0.971429,
-        "fabricated_ok": 0.914286,
+        "behaviour_ok": 0.977778,
+        "citation_ok": 0.965079,
+        "fabricated_ok": 0.949206,
         "false_refusal": 0.0,
-        "groundedness": 0.858927,
+        "groundedness": 0.981447,
         "n": 315,
-        "relevance": 0.963492
+        "relevance": 0.965079
       },
       "policy": {
-        "behaviour_ok": 0.97561,
+        "behaviour_ok": 1.0,
         "citation_ok": 1.0,
         "fabricated_ok": 1.0,
         "false_refusal": 0.0,
-        "groundedness": 0.858943,
+        "groundedness": 1.0,
         "n": 41,
-        "relevance": 0.987805
+        "relevance": 1.0
       },
       "specification": {
-        "behaviour_ok": 0.986111,
-        "citation_ok": 0.972222,
-        "fabricated_ok": 0.972222,
+        "behaviour_ok": 1.0,
+        "citation_ok": 0.986111,
+        "fabricated_ok": 0.986111,
         "false_refusal": 0.0,
-        "groundedness": 0.946759,
+        "groundedness": 0.998264,
         "n": 72,
         "relevance": 0.993056
       },
@@ -3904,18 +3902,17 @@
         "behaviour_ok": 1.0,
         "citation_ok": 1.0,
         "fabricated_ok": 1.0,
-        "groundedness": 1.0,
         "n": 33,
         "relevance": 1.0
       },
       "variant": {
         "behaviour_ok": 1.0,
-        "citation_ok": 0.96875,
-        "fabricated_ok": 0.65625,
+        "citation_ok": 0.9375,
+        "fabricated_ok": 1.0,
         "false_refusal": 0.0,
-        "groundedness": 0.707292,
+        "groundedness": 1.0,
         "n": 32,
-        "relevance": 1.0
+        "relevance": 0.984375
       }
     },
     "retrieval": {
