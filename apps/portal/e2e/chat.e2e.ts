@@ -109,15 +109,26 @@ test.describe("[SA-05] row 36 PR 2: earlier turns stay on screen", () => {
     };
     const gap = () => box.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
     const overflow = () => box.evaluate((el) => el.scrollHeight - el.clientHeight);
+    const top = () => box.evaluate((el) => el.scrollTop);
+    // Row #36 PR 2 (the full suite under load, 2026-12-03): a smooth scroll to the latest turn can
+    // still be running once it is within 80 px, so each scroll position is read once it holds still.
+    const settled = async () => {
+      const before = await top();
+      await page.waitForTimeout(150);
+      return before === (await top());
+    };
     for (let n = 1; n <= 8 && (await overflow()) <= 200; n++) await ask(`Row 36 PR 2: scroll question ${n}.`);
     expect(await overflow()).toBeGreaterThan(200);
     await expect.poll(gap).toBeLessThanOrEqual(80);
+    await expect.poll(settled).toBe(true);
     await expect(panel.getByRole("button", { name: "Jump to latest" })).toHaveCount(0);
 
     await box.evaluate((el) => el.scrollTo({ top: 0, behavior: "auto" }));
+    await expect.poll(top).toBe(0);
     await expect(panel.getByRole("button", { name: "Jump to latest" })).toBeVisible();
     await ask("Row 36 PR 2: asked while scrolled up.");
-    expect(await box.evaluate((el) => el.scrollTop)).toBeLessThan(5);
+    await expect.poll(settled).toBe(true);
+    expect(await top()).toBeLessThan(5);
 
     await panel.getByRole("button", { name: "Jump to latest" }).click();
     await expect.poll(gap).toBeLessThanOrEqual(80);
