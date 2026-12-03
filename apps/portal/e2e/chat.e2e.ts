@@ -56,7 +56,12 @@ test.describe("[SA-01] row 36: the chat's links, numbers, formatting and input b
     await page.getByRole("button", { name: "Send" }).click();
     expect(await (await reply).text()).toMatch(/^event: done$/m);
     const answer = page.getByTestId("answer");
-    await expect(answer.locator("strong").first()).toBeVisible();
+    // Bold is asserted on the scripted run only: this same test under `make e2e-scripted` (CI's
+    // browser job, step "Playwright smoke test on a canned model"), whose canned answer
+    // `FORMATTED` holds "**Canned**". The recorded answer to `questions.injection`
+    // (assistant-smoke, re-recorded by row #36 PR 2's window 2) has a list and no bold (the user's
+    // stop-5 decision, 2026-12-03). Both runs keep "a list item renders" and "no raw **".
+    if (scripted) await expect(answer.locator("strong").first()).toBeVisible();
     await expect(answer.getByRole("listitem").first()).toBeVisible();
     await expect(answer).not.toContainText("**");
   });
