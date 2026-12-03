@@ -174,3 +174,27 @@ Footnote order (cosmetic, not changed): within each group the order already matc
   follow first mention); "2 before 1" and "reviews after products" come from the portal drawing product
   cards as a group above the source list. Only merging the two (a layout change) fixes it: logged as an
   open item for the user's decision.
+
+## test-writer pass (after the look's fixes, at 19e6df3)
+
+7 files, 786 tests (test_37_tw_*.py): 774 passed, 12 failed = 6 findings. Each failing test was kept as
+written and went green through a code fix, except where a test's own data had to change for a fix (noted).
+  F1 (medium, R9-1): stream and whole disagreed at the 2L reach (a backed claim dropped in the stream at
+     sizes 1–2 when its sentence's stop arrived as the 129th view character). Cause: the stream measured
+     to the end of the raw text, which held the stop before its following space; the whole text measured
+     to the stop. Fix: measure to a pending stop (_PENDING_STOP). 2 tests green.
+  F2 (low): a dropped indented bullet left its indent in the stream only. Fix: the line form's indent is
+     a lookbehind (_LINE_START), not in the match, and it reads a line start where the stream's view
+     begins at the line. 1 test green.
+  F3 (low, over-blocking): "One review, from a hiker, says …", "Three reviews: all say …" were dropped.
+     Fix: the line form's clause end leaves out "," and ":". 3 tests green.
+  F4 (hard rule 11): partner_answer took "the AI-print hoodie", "not a person-sized shelter", "the Chat Bot
+     hoodie" as a disclosure and appended none. Fix: _SELF_DISCLOSES (the assistant says it is an AI). 3
+     tests green.
+  F5 (hard rule 2, hardening): a search card's name could hold a figure ("Quarry Jacket 99.99 USD"). Fix: a
+     search or get_product card's name holds no digit (no catalog name has one); the stock refusal's
+     alternatives keep row #16's rule (#36's pins unchanged). Test data changed for it: the cap tests in
+     test_37_tw_cards.py and test_37_search_cards.py named products "Jacket <n>"; now letters. 2 tests green.
+  F6 (gate): an answerer ID with no check part passed as a check-only change. Fix: both IDs need the check
+     part (a tightening). 1 test green.
+make check after: 8,359 passed, 9 skipped, 46 xfailed; 9 failed + 1 error, all on the batch or freeze list.

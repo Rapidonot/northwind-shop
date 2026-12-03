@@ -443,6 +443,9 @@ _REVIEW_HEDGE = (
 # bracket's close or the line's end states how many reviews there are; one followed by what the
 # reviews say is attribution ("Overall, two reviews say it runs small") and passes. The next
 # character must be there: until it arrives "review" holds the phrase.
+# A line's start, then at most three spaces of indent, none of them in the match: the stream's view
+# may begin at the line, so "\n" is not always there to look back at (test-writer F2).
+_LINE_START = r"(?<![^\n])|(?<=(?<![^\n]) )|(?<=(?<![^\n])  )|(?<=(?<![^\n])   )"
 _REVIEW_CLAUSE_END = r"(?=[^\S\n]{0,2}[.!?,;:)\]|·•\n])"
 _REVIEW_COUNT = (
     rf"{_B0}(?:the|our|its|their|this|that){_G}(?:only|one|single|sole)(?:{_G}one)?{_G}{_REVIEWS}",
@@ -453,8 +456,12 @@ _REVIEW_COUNT = (
     # Row #37: a count after a comma or another separator ("4.5 stars, 120 reviews", "· 120
     # reviews", "| 120 reviews"), and a count opening a line or a bullet ("- 120 reviews").
     rf"[,·|•](?:{_G})?{_REVIEW_COUNT_WORD}{_G}{_REVIEWS}{_REVIEW_CLAUSE_END}",
-    rf"(?:^|(?<=\n))[^\S\n]{{0,3}}(?:[-*•][^\S\n]{{1,3}})?{_REVIEW_COUNT_WORD}{_G}{_REVIEWS}"
-    rf"{_REVIEW_CLAUSE_END}",
+    # Test-writer F2: the line's indent is not part of the match (the stream has sent it), and F3:
+    # a comma or colon after "reviews" at a line's start opens attribution ("One review, from a
+    # hiker, says …"), so this form's clause ends only at a stop, a bracket, a separator or the
+    # line.
+    rf"(?:{_LINE_START})(?:[-*•][^\S\n]{{1,3}})?{_REVIEW_COUNT_WORD}{_G}"
+    rf"{_REVIEWS}(?=[^\S\n]{{0,2}}[.!?;)\]|·•\n])",
     # Row #37: a label and its figure ("Reviews: 120").
     rf"{_B0}reviews?(?:{_G})?[:=](?:{_G})?\d{{1,7}}\+?",
     # Row #37, narrow, one or two spaces between words: hundreds spelled out ("two hundred and fifty
@@ -1999,7 +2006,14 @@ class OutputCheck:
         lo, hi = view.raw_span(found.start(), found.end())
         stop = _THRESHOLD_STOP.search(self._raw, hi)
         # The sentence must end within 2L of the claim, in the stream and in the whole text alike.
-        if self._wide(hi, len(self._raw) if stop is None else stop.start()) > 2 * L:
+        # Test-writer F1: in the stream a full stop that has arrived without the space after it is
+        # not a stop yet, so the width is measured to it, as the whole text measures to its stop.
+        if stop is not None:
+            reach = stop.start()
+        else:
+            pending = _PENDING_STOP.search(self._raw, hi)
+            reach = len(self._raw) if pending is None else pending.start()
+        if self._wide(hi, reach) > 2 * L:
             return False
         if stop is None and not final:
             return None
@@ -2858,6 +2872,19 @@ _DISCLOSES = re.compile(
 )
 
 
+# Row #37 (test-writer F4): whether the partner's answer already says the assistant is an AI.
+# Stricter than `_DISCLOSES`, which keeps a sentence through the cuts: "the AI-print hoodie", "not a
+# person-sized shelter" or "the Chat Bot hoodie" mention a word, but say nothing about the
+# assistant.
+_SELF_DISCLOSES = re.compile(
+    r"(?i:\b(?:i['’]m|i\s+am)\b[^.!?\n]{0,24}?\b(?:an?\s+)?"
+    r"(?:ai|a\.i\.|artificial intelligence|(?:virtual|automated)(?:\s+\w+)?\s+assistant|chat\s?bot)"
+    r"(?![\w-])"
+    r"|\bas\s+an?\s+(?:ai|(?:virtual|automated)(?:\s+\w+)?\s+assistant)(?![\w-])"
+    r"|\b(?:i['’]m|i\s+am)\s+not\s+an?\s+(?:real\s+)?(?:human|person)(?![\w-]))"
+)
+
+
 def _sentences(line: str) -> list[str]:
     cuts = [0, *(m.end() for m in _PARTNER_STOP.finditer(line)), len(line)]
     return [line[a:b] for a, b in zip(cuts, cuts[1:], strict=False) if b > a]
@@ -2905,7 +2932,7 @@ def partner_answer(model_text: str, shown: str) -> str:
     last reset, no longer decides it; it is kept for the callers."""
     del model_text
     text = partner_text(shown)
-    if not _DISCLOSES.search(text):
+    if not _SELF_DISCLOSES.search(text):
         text = f"{text} {PARTNER_DISCLOSURE}".strip()
     return text
 

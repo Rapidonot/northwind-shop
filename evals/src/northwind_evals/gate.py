@@ -169,7 +169,14 @@ def identity_mismatches(
         before = getattr(baseline, name)
         if before == now:
             continue
-        if name == "answerer_id" and before.split(_CHECK_PART)[0] == now.split(_CHECK_PART)[0]:
+        # Row #37 (test-writer F6): both must have a check part, or a dropped part reads as a
+        # change.
+        if (
+            name == "answerer_id"
+            and _CHECK_PART in before
+            and _CHECK_PART in now
+            and before.split(_CHECK_PART)[0] == now.split(_CHECK_PART)[0]
+        ):
             notes.append(f"answerer check changed: {before} -> {now}")
         else:
             problems.append(f"{name} differs from the baseline: {before} -> {now}")

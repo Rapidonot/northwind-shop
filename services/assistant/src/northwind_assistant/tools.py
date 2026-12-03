@@ -213,7 +213,7 @@ def _search_cards(state: ToolState, products: Any) -> None:
     cards: list[Source] = []
     for product in products[:MAX_SEARCH_CARDS]:
         card = (
-            _name_card(
+            _catalog_card(
                 product.get("product_id"),
                 product.get("name"),
                 product.get("brand"),
@@ -330,6 +330,17 @@ def _name_card(product: Any, name: Any, brand: Any = None, department: Any = Non
     return Source(product, "product", text)
 
 
+def _catalog_card(
+    product: Any, name: Any, brand: Any = None, department: Any = None
+) -> Source | None:
+    """Row #37 (test-writer F5): a search's or `get_product`'s card, whose name holds no digit at
+    all, so it can carry no price or stock figure (no catalog name has one; hard rule 2). The
+    stock refusal's alternatives keep row #16's `_name_card` as it was."""
+    if isinstance(name, str) and any(c.isdigit() for c in unicodedata.normalize("NFKC", name)):
+        return None
+    return _name_card(product, name, brand, department)
+
+
 def _card_label(value: Any) -> str | None:
     """A brand or department fit for a card's second line: one plain line, no full stop."""
     if not isinstance(value, str):
@@ -348,7 +359,7 @@ def _product_card(state: ToolState, body: Any) -> None:
     regions = body.get("regions")
     if not (isinstance(regions, list) and state.region in regions):
         return
-    card = _name_card(
+    card = _catalog_card(
         body.get("product_id"), body.get("name"), body.get("brand"), body.get("department")
     )
     if card is not None:

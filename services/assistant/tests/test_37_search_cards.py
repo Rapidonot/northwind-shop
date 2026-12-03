@@ -135,7 +135,10 @@ def test_nothing_but_a_labelled_search_success_gives_cards(
 
 
 def test_at_most_twenty_cards() -> None:
-    products = [{"product_id": f"P{n:04d}", "name": f"Jacket {n}"} for n in range(1, 31)]
+    products = [
+        {"product_id": f"P{n:04d}", "name": f"Jacket {chr(65 + n % 26)}{chr(65 + n // 26)}"}
+        for n in range(1, 31)
+    ]
     text = label({"products": products, "returned": 30, "more": False})
     state = searched(text)
     assert len(state.sources) == 20 and state.seen == {f"P{n:04d}" for n in range(1, 21)}
