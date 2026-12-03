@@ -385,7 +385,8 @@ def test_a_handoff_shows_only_the_guardrails_that_apply() -> None:
         "card",
         "handoff_trigger",
     ]
-    assert [g["key"] for g in guardrails.for_trace("pay-demo", [])] == ["card"]
+    # The console sweep, item 8: no lone "not reported" card row; the one-payment guard instead.
+    assert [g["key"] for g in guardrails.for_trace("pay-demo", [])] == ["one_payment"]
 
 
 # --- 5. the Handoffs view's time ------------------------------------------------------------------

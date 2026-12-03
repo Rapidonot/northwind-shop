@@ -121,13 +121,13 @@
       72
     ],
     "checkout-hold": [
-      332,
+      444,
       446,
       124,
       72
     ],
     "checkout-fraud": [
-      472,
+      332,
       446,
       96,
       72
@@ -473,7 +473,7 @@
       ],
       "label": null
     },
-    "checkout-validate->checkout-hold": {
+    "checkout-validate->checkout-fraud": {
       "points": [
         [
           316,
@@ -486,20 +486,20 @@
       ],
       "label": null
     },
-    "checkout-hold->checkout-fraud": {
+    "checkout-fraud->checkout-hold": {
       "points": [
         [
-          456,
+          428,
           482
         ],
         [
-          472,
+          444,
           482
         ]
       ],
       "label": null
     },
-    "checkout-fraud->checkout-authorize": {
+    "checkout-hold->checkout-authorize": {
       "points": [
         [
           568,

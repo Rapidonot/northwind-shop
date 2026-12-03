@@ -134,8 +134,8 @@ Window A's row #37 will change the output check and the prompt in one batch, so 
     proxy that answers `{"mode": …}` before any credential check, key load, ledger, log, cassette or upstream call (a
     scripted test server answers "scripted" without spending a canned reply). The answer is stored on the trace's
     start event as `served`: live or replay; anything else is unknown, never replay (no answer within 0.5 s, record
-    mode, which replays what it has and spends on the rest, or a scripted model). A trace with no model call has no
-    `served` label. The portal labels from that field only: live is "Live cost" and "Live timing", noting that every
+    mode, which replays what it has and spends on the rest, or a scripted model). A trace with no model call is
+    served `no_model` and its badge says "No model call" (the console sweep, item 6; it was null, shown "Live"). The portal labels from that field only: live is "Live cost" and "Live timing", noting that every
     live call outside the runner goes through the runner (`runner.proxy_config`), so the timing includes its buffering;
     replay is as before; unknown says neither. The list's note is worked out from the traces present and never claims
     replay over a live trace. A trace stored before this has no `served` and shows unknown.
@@ -147,6 +147,39 @@ Window A's row #37 will change the output check and the prompt in one batch, so 
       the steps and the source-labelling guardrail read them; nothing displays the text.
     - Orders: a seeded `stock_out` and Pay (demo)'s `out_of_stock` are both labelled "Out of stock", the shop's
       wording, so they are one chip (part 1's advisor re-review finding 4). Orders pagination stays "won't do for now".
+15. **Replay paced by step, and the checkout as the code runs it (the user's replay look and console sweep,
+    2026-12-03).**
+    - Time belongs to the step doing the work. A model call's step starts when the event before it happened (the
+      request went out then; the response arrives whole), and so does an agent's first audited action (the Care
+      agent's run, which the desk handed over at once). Each step carries `duration_ms`: to the next step's start, the
+      last to the trace's end, none while it runs.
+    - The replay paces by step: each step stays on screen for its duration, kept between 250 ms and 1.5 s at 1× and
+      divided by the speed, and the step's real duration is its text ("Model call · 2.8 s · answered").
+    - A tool call to a tool its server does not have (`mcp__northwind-catalog__retrieve_context`, refused by the CLI)
+      is a failed step on the Shopper Assistant, "retrieve_context · no such tool on northwind-catalog": it reached no
+      server, so it is drawn on neither catalog nor rag.
+    - The Pay (demo) lane follows `checkout.place`: validate, fraud, then the hold (`authorize_payment` claims the
+      order and reserves its stock before it authorizes), authorize, commit, capture, confirm. The map's edges, the
+      layout, the sample trace and `system.json` changed with it, pinned by a real traced Pay walking the arrows.
+    - The checkout's reads (`order.get`, `catalog.stock`, `catalog.price`) before fraud are the one Validate step;
+      after it they are status reads and no step, except that a failed one is folded into the step before it.
+    - Agent activity shows the web checkout's actor (`orders-subagent` with a `checkout-` correlation) as
+      "checkout (code)"; the audit log keeps the name it was written with.
+    - Pay (demo)'s guardrails: "One payment per order", from the `order.claim_payment` audit events (passed,
+      fired on `claimed_by_another_run`, didn't run when no payment was attempted). The card row shows only when the
+      card check reported (a refusal). The order limit and the portal control run in `pay` before the confirmation
+      and emit no event, so they are not shown (`pay`'s body is pinned unchanged).
+    - The sidebar and header counts and the open page are re-read with each view and every 5 s. Care's
+      `agent.tool_use` reads "Tool call". The sample chat searches first, before the model, as a real chat does.
+    - Tool scoping also fires for a call to a tool outside the Assistant's scope on its server: the CLI refuses it
+      before any server sees it, and it is not in the run's `permission_denials` (tr-hnznkmcdgxtx had `denials: []`).
+      The step and the guardrail read the same rule (`guardrails.out_of_scope`).
+    - Pay (demo) orders stay in memory (the user's answer), but a restart never reuses an order number: the desk's
+      counter starts above the highest `checkout-O9xxxxx` correlation in the durable audit log, read once at
+      start. Only the checkout's own correlation IDs are read, never visitor text; payment logic is unchanged.
+    - Every box that holds visitor or model text (trace card, title, question, answer box) wraps anywhere and may
+      shrink: a 270-character unbroken word had widened the list to 2,219 px and a 390 px page by 690 px.
+    - `served` takes the proxy's answer only when it is exactly `{"mode": "live"}` or `{"mode": "replay"}`.
 
 ## Consequences
 - The sandbox cannot write `~/northwind-demo-store/`. A gateway started from the sandbox therefore records nothing

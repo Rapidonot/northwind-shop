@@ -7,6 +7,9 @@ import type { Loaded, Loader, Overview, StaffViews, ViewName } from "./types";
 import { ActivityViewPage, HandoffsViewPage, OrdersViewPage, OverviewView, StockViewPage } from "./views";
 
 export const CONSOLE_NOTICE = "Demo console · read-only";
+/** The sidebar's and header's counts, and the open page, are re-read with each view and this often,
+ * so a badge never lags its page (the user's console sweep, items 9 and 10). */
+export const BADGE_REFRESH_MS = 5000;
 export const SIDEBAR_NOTE = "Read-only demo console: there are no staff actions here, and no staff sign-in.";
 
 const NAV: { view: ViewName; label: string }[] = [
@@ -50,6 +53,32 @@ function Body<V extends ViewName>({ view, data }: { view: V; data: StaffViews[V]
 
 export function StaffConsole({ view, overview, load }: { view: ViewName; overview: Overview; load: Loader }) {
   const [state, setState] = useState<{ view: ViewName; loaded: Loaded<StaffViews[ViewName]> }>({ view, loaded: { kind: "loading" } });
+  const [counts, setCounts] = useState<Overview>(overview);
+
+  useEffect(() => {
+    let live = true;
+    const refresh = () => {
+      void load("overview").then((data) => {
+        if (live && data !== null) setCounts(data as Overview);
+      });
+    };
+    // The open page is re-read on the same tick, so its totals and the header's never come from
+    // different moments (item 10: "Total orders: 1,000" beside "Orders 1,001"). The map has its own
+    // live stream. A failed re-read keeps the page it has.
+    const reread = () => {
+      refresh();
+      if (view === "system") return;
+      void load(view).then((data) => {
+        if (live && data !== null) setState({ view, loaded: { kind: "ready", data } });
+      });
+    };
+    refresh();
+    const timer = setInterval(reread, BADGE_REFRESH_MS);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [view, load]);
 
   useEffect(() => {
     let live = true;
@@ -68,7 +97,7 @@ export function StaffConsole({ view, overview, load }: { view: ViewName; overvie
       <div className="staff-topbar">
         <p className="staff-notice">{CONSOLE_NOTICE}</p>
         <p className="muted">
-          Catalog {count(overview.catalog.products)} · Variants {count(overview.catalog.variants)} · Orders {count(overview.catalog.orders)}
+          Catalog {count(counts.catalog.products)} · Variants {count(counts.catalog.variants)} · Orders {count(counts.catalog.orders)}
         </p>
       </div>
       <header className="staff-masthead">
@@ -80,7 +109,7 @@ export function StaffConsole({ view, overview, load }: { view: ViewName; overvie
         <nav className="staff-nav" aria-label="Staff console">
           <ul>
             {NAV.map((item) => {
-              const n = badge(item.view, overview);
+              const n = badge(item.view, counts);
               return (
                 <li key={item.view}>
                   <a href={staffHref(item.view)} aria-current={item.view === view ? "page" : undefined}>

@@ -1585,6 +1585,18 @@ p {
   cursor: pointer;
 }
 
+/* The user's console sweep, item 13 (2026-12-03): a visitor's message can be one long unbroken word, which
+   widened its card, the whole list and, on a phone, the page. Every box that holds visitor or model text
+   wraps anywhere and may shrink below its content. */
+.staff .trace-card,
+.staff .trace-title,
+.staff .trace-question,
+.staff .answer-box,
+.staff .trace-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .staff .trace-card.is-selected {
   border: 2px solid var(--ink);
   background: var(--tile);

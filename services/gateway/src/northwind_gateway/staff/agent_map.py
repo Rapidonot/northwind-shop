@@ -285,12 +285,14 @@ FLOW: tuple[EdgeSpec, ...] = (
     EdgeSpec(
         "pay-demo", "checkout-validate", (Evidence(f"{GW}.checkout", f"{BE}.agents.orders_place"),)
     ),
+    # The code's order (the user's checkout look, 2026-12-03): `place` runs validate, then fraud,
+    # then `authorize_payment`, which claims the order and reserves its stock before authorizing.
     EdgeSpec(
-        "checkout-validate", "checkout-hold", (Evidence(f"{GW}.checkout", f"{BE}.inventory"),)
+        "checkout-validate", "checkout-fraud", (Evidence(f"{GW}.checkout", f"{BE}.fakes.fraud"),)
     ),
-    EdgeSpec("checkout-hold", "checkout-fraud", (Evidence(f"{GW}.checkout", f"{BE}.fakes.fraud"),)),
+    EdgeSpec("checkout-fraud", "checkout-hold", (Evidence(f"{GW}.checkout", f"{BE}.inventory"),)),
     EdgeSpec(
-        "checkout-fraud", "checkout-authorize", (Evidence(f"{GW}.checkout", f"{BE}.fakes.payment"),)
+        "checkout-hold", "checkout-authorize", (Evidence(f"{GW}.checkout", f"{BE}.fakes.payment"),)
     ),
     EdgeSpec(
         "checkout-authorize", "checkout-commit", (Evidence(f"{GW}.checkout", f"{BE}.inventory"),)

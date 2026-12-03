@@ -126,6 +126,15 @@ The proxy now rewrites one thing in a model request: the order of `tool_result` 
 - **Miss reports.** `miss_diff` compares a miss with the same test's cassettes first, so it is reported in
   seconds rather than minutes.
 
+## Amendment 2026-12-03 (OPS-1 part 2, decision 0029 §13): one read-only route before the credential check
+
+The rule above ("the proxy rejects any request whose only credential is not exactly that placeholder") has one
+exception: `GET /_northwind/mode` answers `{"mode": …}` before the credential check. It reads only the proxy's own
+mode, and loads no key, writes no ledger line, log line or cassette, and makes no upstream call; any other method or
+path still needs the placeholder. The gateway asks it once per traced chat or handoff, so the staff console can say
+whether that trace's calls were live or replayed. Details and its tests: decision 0029 §13,
+`services/llm-replay/tests/test_ops1p2_mode.py`.
+
 ## Open items
 
 None.

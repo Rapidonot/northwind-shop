@@ -23,6 +23,8 @@ from collections.abc import Mapping, Sequence
 from typing import Any, Literal
 
 from northwind_assistant.output_check import COUNTED
+from northwind_common import tool_scopes
+from northwind_gateway.staff import agent_map
 
 State = Literal["fired", "passed", "didnt_run", "not_reported"]
 FIRED: State = "fired"
@@ -118,12 +120,33 @@ def source_labels(
     return _g("source_labels", name, PASSED, f"{total} sources, each in its label")
 
 
+SHOPPER_ASSISTANT = "shopper-assistant"
+
+
+def out_of_scope(event: Mapping[str, Any]) -> tuple[str, str] | None:
+    """(server, tool) for a tool call to a tool outside the Shopper Assistant's scope on that
+    server, else None. The CLI refuses such a call before any server sees it, and it is not in the
+    run's `permission_denials` (tr-hnznkmcdgxtx seq 16: `mcp__northwind-catalog__retrieve_context`
+    with `denials: []`), so it is read from the call itself."""
+    if event.get("kind") != "tool_call":
+        return None
+    parts = str(event.get("tool", "")).split("__")
+    if len(parts) != 3 or parts[0] != "mcp" or parts[1] not in agent_map.SERVERS:
+        return None
+    server, tool = parts[1], parts[2]
+    if tool in tool_scopes.allowed_tools(SHOPPER_ASSISTANT, server):
+        return None
+    return server, tool
+
+
 def tool_scoping(events: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     name = "Tool scoping (NFR-01)"
     results = _of(events, "result")
-    if not results:
+    stray = [found for e in events if (found := out_of_scope(e)) is not None]
+    if not results and not stray:
         return _g("tool_scoping", name, NOT_REPORTED, NO_MODEL_ANSWER)
     denied = [str(n) for e in results for n in e.get("denials") or []]
+    denied += [f"{tool} (no such tool on {server})" for server, tool in stray]
     if denied:
         return _g("tool_scoping", name, FIRED, "refused: " + ", ".join(denied), len(denied))
     return _g("tool_scoping", name, PASSED, "no tool call refused")
@@ -219,10 +242,11 @@ def what_answered(events: Sequence[Mapping[str, Any]]) -> str | None:
 # The event kinds each guardrail is read from (a `check:<class>` key reads the `check` event).
 KINDS_OF: Mapping[str, frozenset[str]] = {
     "card": frozenset({"card_check"}),
+    "one_payment": frozenset({"audit"}),
     "handoff_trigger": frozenset({"handoff_trigger"}),
     "query_understanding": frozenset({"qu", "qu_narrowed"}),
     "source_labels": frozenset({"search"}),
-    "tool_scoping": frozenset({"result"}),
+    "tool_scoping": frozenset({"result", "tool_call"}),
     "classifier": frozenset({"model_call"}),
     "check": frozenset({"check"}),
 }
@@ -294,4 +318,26 @@ def _for_trace(entry: str, events: Sequence[Mapping[str, Any]]) -> list[dict[str
         if start.get("trigger") == "message":
             return [card_check(events), handoff_trigger(events)]
         return [card_check(events)]
-    return [card_check(events)]
+    # Pay (demo), the user's checkout look, item 8: the hard-rule-9 guard that emits an event, and
+    # the card row only when the card check reported (a refusal). The order limit and the portal
+    # control run in `pay` before the confirmation and emit nothing, so they are not shown.
+    card = [card_check(events)] if _of(events, "card_check") else []
+    return [*card, one_payment(events)]
+
+
+CLAIMED_ELSEWHERE = "claimed_by_another_run"
+
+
+def one_payment(events: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """One payment per order (hard rule 9): `authorize_payment` claims the order before it
+    authorizes (`order.claim_payment`, a compare-and-set), and a run that does not own the claim
+    never authorizes; it escalates."""
+    name = "One payment per order"
+    claims = [e for e in _of(events, "audit") if e.get("action") == "order.claim_payment"]
+    if not claims:
+        return _g("one_payment", name, DIDNT_RUN, "no payment was attempted")
+    if any(e.get("code") == CLAIMED_ELSEWHERE for e in claims):
+        return _g("one_payment", name, FIRED, "another run holds this order's payment; escalated")
+    if all(e.get("ok") is True for e in claims):
+        return _g("one_payment", name, PASSED, "this run claimed the order's one payment")
+    return _g("one_payment", name, NOT_REPORTED, "the claim failed")

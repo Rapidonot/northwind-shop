@@ -73,7 +73,8 @@ async def served(where: AgentRuntime | str | None = None) -> str | None:
         async with httpx2.AsyncClient(timeout=MODE_SECONDS, trust_env=False) as client:
             reply = await client.get(url)
         body = reply.json() if reply.status_code == 200 else None
-        mode = body.get("mode") if isinstance(body, dict) else None
+        # The whole answer is the mode; anything beside it is not the proxy's answer (test-writer).
+        mode = body.get("mode") if isinstance(body, dict) and body.keys() == {"mode"} else None
     except Exception as error:  # noqa: BLE001 - an unanswered question is "unknown", never a failure
         log.info("proxy mode not known: %s", type(error).__name__)
         return UNKNOWN

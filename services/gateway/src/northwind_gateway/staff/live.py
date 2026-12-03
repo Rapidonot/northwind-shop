@@ -44,6 +44,7 @@ ENTRY_KIND = {
     "staff-request": ("staff", "Backend staff request"),
 }
 REFUSED_CHAT = "Message refused: card data"
+ASSISTANT = "shopper-assistant"
 START_LABEL = {
     "shopper-chat": "The shopper asks",
     "talk-to-person": "The shopper presses Talk to a person",
@@ -54,6 +55,8 @@ START_BY_TRIGGER = {("talk-to-person", "message"): "The chat's handoff trigger a
 AUDIT_NODES: Mapping[str, Mapping[str, str]] = {
     "pay-demo": {
         "order.get": "checkout-validate",
+        "catalog.stock": "checkout-validate",
+        "catalog.price": "checkout-validate",
         "order.address_on_file": "checkout-validate",
         "inventory.reserve": "checkout-hold",
         "fraud.assess": "checkout-fraud",
@@ -63,11 +66,19 @@ AUDIT_NODES: Mapping[str, Mapping[str, str]] = {
         "order.confirm": "checkout-confirm",
     },
 }
+# Reads, not steps of their own (the user's checkout look, 2026-12-03): before fraud they are the
+# one Validate step; after it they are status reads (each handler reads the order again), so only a
+# failed one is shown, folded into the step before it.
+READS: Mapping[str, frozenset[str]] = {
+    "pay-demo": frozenset({"order.get", "catalog.stock", "catalog.price"}),
+}
+VALIDATE = "checkout-validate"
 # Audited actions by their actor, on the lane that shows them: each Care agent action, on a handoff.
 ACTOR_NODES: Mapping[str, Mapping[str, str]] = {
     "talk-to-person": {"care-subagent": "care-subagent"},
 }
 ACTION_LABEL: Mapping[str, str] = {
+    "agent.tool_use": "Tool call",
     "agent.run": "Run",
     "care.summary_run": "Summary",
 }
@@ -126,6 +137,8 @@ def step_of(entry: str, event: Mapping[str, Any]) -> dict[str, Any] | None:
         }
         if entry in ACTOR_NODES:
             step["merge"] = True  # one agent's actions in a row are one step with each result
+        if action in READS.get(entry, ()):
+            step["read"] = name
         return step
     node = event.get("node")
     if not isinstance(node, str) or not node:
@@ -145,6 +158,10 @@ def step_of(entry: str, event: Mapping[str, Any]) -> dict[str, Any] | None:
         label = "Ran with no answer text"
     elif kind == "model_call":  # an older trace, from before `model_start`
         label = "Model call"
+    elif kind == "tool_call":
+        stray = _not_on_its_server(event)
+        if stray is not None:
+            node, label, status, ai = ASSISTANT, stray, "failed", ASSISTANT in AI_NODES
     elif kind == "result":  # a fact the guardrails read; a step only when the run failed
         if not event.get("is_error"):
             return None
@@ -152,6 +169,15 @@ def step_of(entry: str, event: Mapping[str, Any]) -> dict[str, Any] | None:
     if not label:
         return None  # an event with no label is a fact, not a step (fix 2 of the user's look)
     return {"node": node, "label": str(label), "status": status, "ai": ai}
+
+
+def _not_on_its_server(event: Mapping[str, Any]) -> str | None:
+    """A call to a tool its server does not have, as the label it is shown with; else None. The
+    model can name any tool; the CLI refuses one outside the Assistant's scope, so it reaches no
+    server and is drawn on the Assistant (the user's replay look: tr-hnznkmcdgxtx seq 16 was
+    `mcp__northwind-catalog__retrieve_context`, retrieve_context being northwind-rag's)."""
+    found = guardrails.out_of_scope(event)
+    return None if found is None else f"{found[1]} · no such tool on {found[0]}"
 
 
 def _check_summary(event: Mapping[str, Any]) -> tuple[str, str]:
@@ -179,7 +205,9 @@ def steps_of(entry: str, events: Sequence[Mapping[str, Any]]) -> list[dict[str, 
     # The user's live look, item 4: this model turn's tool-call steps by box and tool, so repeated
     # identical calls are one step ("get_price ×8"). A new model call starts a new turn.
     turn_tools: dict[tuple[str, str], dict[str, Any]] = {}
+    went_out: int | None = None  # the time of the event before this one
     for event in events:
+        before, went_out = went_out, int(event.get("t_ms", 0))
         kind = event.get("kind")
         if kind == "model_call" and open_call is not None:
             open_call["detail"], open_call["status"] = _model_summary(event)
@@ -193,6 +221,8 @@ def steps_of(entry: str, events: Sequence[Mapping[str, Any]]) -> list[dict[str, 
             continue
         step = {**step, "t_ms": int(event.get("t_ms", 0)), "seq": event.get("seq")}
         last = steps[-1] if steps else None
+        if "read" in step and _folded_read(entry, steps, step):
+            continue
         if (
             step.pop("merge", False)
             and last is not None
@@ -204,6 +234,10 @@ def steps_of(entry: str, events: Sequence[Mapping[str, Any]]) -> list[dict[str, 
             continue
         if kind == "audit" and entry in ACTOR_NODES:
             step["merged_from"] = step["node"]
+            # An agent's first audited action arrives after its model call; it was handed the work
+            # when the event before it happened, so the wait is the agent's, not the step before
+            # (the user's console sweep, item 1: "Handoff desk · 9.8 s" was the Care agent's).
+            _starts_when_handed_over(step, steps, before)
         if kind == "tool_call":
             same = turn_tools.get((step["node"], step["label"]))
             if same is not None:
@@ -214,6 +248,11 @@ def steps_of(entry: str, events: Sequence[Mapping[str, Any]]) -> list[dict[str, 
             step["tool_label"] = step["label"]
             turn_tools[(step["node"], step["label"])] = step
         if kind == "model_start":
+            # The call went out when the event before it happened (a tool result handed back, or
+            # the first search done); `message_start` comes when the response arrives, and a replay
+            # or the runner hands over the whole response at once. The wait is the model's: its
+            # step starts there (the user's replay look, 2026-12-03).
+            _starts_when_handed_over(step, steps, before)
             turn_tools = {}
             open_call = step
         elif kind == "model_call":
@@ -226,9 +265,54 @@ def steps_of(entry: str, events: Sequence[Mapping[str, Any]]) -> list[dict[str, 
             continue
         steps.append(step)
     for step in steps:
-        for working in ("merged_from", "tool_label", "repeats"):
+        for working in ("merged_from", "tool_label", "repeats", "read", "reads", "fails"):
             step.pop(working, None)
+    _durations(steps, events)
     return steps
+
+
+def _starts_when_handed_over(
+    step: dict[str, Any], steps: Sequence[Mapping[str, Any]], before: int | None
+) -> None:
+    """A model's or an agent's step starts when the event before it happened, never before the
+    step before it (so the replay never runs backwards)."""
+    if before is not None and steps:
+        step["t_ms"] = max(int(steps[-1]["t_ms"]), min(before, int(step["t_ms"])))
+
+
+def _folded_read(entry: str, steps: list[dict[str, Any]], read: dict[str, Any]) -> bool:
+    """True when a read is not a step of its own. Before the checkout leaves Validate, reads in a
+    row are one Validate step: each action named once, any failure kept, the worst status. After
+    it, an ok read is no step and a failed one is folded into the step before it, never hidden."""
+    last = steps[-1] if steps else None
+    failed = read["status"] != "ok"
+    if last is None or last["node"] not in (entry, VALIDATE):
+        if last is not None and failed:
+            last["label"] = f"{last['label']} · {read['label']}"
+            last["status"] = max(last["status"], read["status"], key=WORST.index)
+        return True
+    into = last if "reads" in last else read
+    if into is read:
+        read["reads"], read["fails"] = [], []
+    if read["read"] not in into["reads"]:
+        into["reads"].append(read["read"])
+    if failed:
+        into["fails"].append(read["label"])
+    into["status"] = max(into["status"], read["status"], key=WORST.index)
+    into["label"] = " · ".join(into["reads"]) + ": " + ("; ".join(into["fails"]) or "ok")
+    return into is not read
+
+
+def _durations(steps: list[dict[str, Any]], events: Sequence[Mapping[str, Any]]) -> None:
+    """Each step's real duration: to the next step's start, the last to the trace's end. None while
+    the trace runs. Shown as text, and the replay's pace (capped there, never here)."""
+    end = next((e for e in events if e.get("kind") == "end"), None)
+    finish = None if end is None else end.get("total_ms", end.get("t_ms"))
+    for here, after in zip(steps, [*steps[1:], None], strict=True):
+        until = after["t_ms"] if after is not None else finish
+        here["duration_ms"] = (
+            max(0, int(until) - int(here["t_ms"])) if isinstance(until, int | float) else None
+        )
 
 
 def _before_the_answer(steps: list[dict[str, Any]], check: dict[str, Any]) -> None:
@@ -280,12 +364,16 @@ def _timing(events: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     return {"first_word_ms": first, "total_ms": end}
 
 
-def _served(start: Mapping[str, Any], no_ai: bool) -> str | None:
+NO_MODEL = "no_model"
+
+
+def _served(start: Mapping[str, Any], no_ai: bool) -> str:
     """How the trace's model calls were served, as its proxy said at the start (the user's live
     look, item 1): live or replay; anything else, or a trace from before the question was asked, is
-    unknown, never replay. None: no model call on this trace."""
+    unknown, never replay. `no_model`: no model call on this trace, so nothing was served (the
+    user's checkout look, item 3: never null, never a "Live" badge)."""
     if no_ai:
-        return None
+        return NO_MODEL
     value = start.get("served")
     return value if value in ("live", "replay") else "unknown"
 

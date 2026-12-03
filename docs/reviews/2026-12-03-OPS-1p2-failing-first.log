@@ -489,3 +489,97 @@ Tests removed with the feature, by the user's decision (they tested only the rem
   staff.live.test.tsx: "explains the answer with source cards ..." (replaced by the absence test above)
   staff.tw.test.tsx: the markup test no longer opens the Why tab or plants a `why` block; it now also opens Cost & speed.
   test_ops1p2_live.py: the chat's `why` assertion is now `"why" not in chat`.
+
+==== The user's replay look and console sweep (2026-12-03): items 1-12 ====
+
+-- Items 1 and 3, a model's or an agent's time, and the stray tool (gateway, test_ops1p2_look2.py) --
+New tests on the old code:
+  test_a_model_calls_time_is_its_own_from_the_call_going_out: assert 5545 == 2731
+  test_every_step_carries_its_real_duration_to_the_next_step_or_the_end: KeyError 'duration_ms'
+  test_a_tool_the_server_does_not_have_is_not_drawn_on_that_server: the step was on northwind-catalog
+  test_the_care_agents_time_is_its_own_from_the_desk_handing_over: assert 9776 == 0
+After: a model call's step, and an agent's first audited action (Care), start when the event before
+them happened (`_starts_when_handed_over`), never before the step before; each step carries
+`duration_ms`. Item 3: the model called mcp__northwind-catalog__retrieve_context, a tool the catalog
+server does not have; the CLI refused it (error true), so it reached no server. It is now a failed
+step on the Shopper Assistant, "retrieve_context · no such tool on northwind-catalog", never on
+catalog and never on rag (rag was not called).
+
+-- Item 2, pacing by step (portal, staff.live.test.tsx) --
+New test on the old code:
+  × paces by step: a long model call is capped at 1.5 s at 1×, and its real time is shown
+    (MAX_MS 3000; stepText not exported)
+  × waits each step's recorded gap ... now expecting MAX_MS for the 2000 ms gap
+After MAX_MS 1500, `gapBefore` from the step's `duration_ms`, `stepText` with the duration:
+"plays slower still at 0.1×" pinned the old cap (2 s gap shown for 20 s); by the user's spec (at most
+1.5 s at 1×) it now expects 15 s. Its other checks are unchanged. Vitest 579 passed.
+
+-- Items 4-8, the Pay (demo) checkout (gateway, sa01_checkout/test_ops1p2_checkout_look.py) --
+New file on the old code: 11 failed, 1 passed (the backend order agent keeps its name):
+  test_the_map_draws_the_checkout_in_the_codes_order: no arrow checkout-validate -> checkout-fraud
+  test_a_real_pay_is_a_walk_along_the_maps_arrows_in_the_codes_order: nodes were
+    [pay-demo, validate, validate, fraud, validate, hold, authorize, validate, commit, capture,
+     validate, confirm, validate, validate]
+  test_a_paid_trace_has_one_validate_step_and_ends_on_confirm: assert 7 == 1
+  test_the_reads_before_fraud_are_the_one_validate_step, test_a_failed_read_after_validation_is_not_hidden,
+  test_a_failed_validation_read_fails_the_validate_step: one step per read
+  test_a_trace_with_no_model_call_is_served_no_model: assert None == 'no_model'
+  test_the_web_checkouts_actor_reads_as_code_in_agent_activity: 'orders-subagent'
+  test_a_paid_checkout_shows_the_one_payment_guard_passed_and_no_lone_card_row: [('card', 'not_reported')]
+  test_a_claim_another_run_holds_is_the_one_payment_guard_fired, test_a_card_refused_pay_shows_the_card_row_and_no_payment
+After: 12 passed. The map's checkout edges, layout slots and routes (fraud and the hold swapped), the
+sample checkout and system.json follow the code's order. mapLayout.test.ts's spec positions for the two
+swapped boxes follow the user's item 4.
+Changed by the user's item 6: test_ops1p2_served.py's "no served label" test (served None) now expects
+"no_model", for a trace whose proxy said replay and one that said live.
+Portal, on the old code:
+  × a trace with no model call says so, never Live (badge was "Live")
+  × a list with live and replayed traces ... (servedNote over a "no_model" trace)
+
+-- Item 9, live sidebar badges; item 10, the page re-read with them (portal, staff.test.tsx) --
+On the old code:
+  × keeps the sidebar badges live: re-read with each view, and every few seconds (badge stayed 4)
+  × re-reads the open page with the header, so the Orders total and the header's count agree
+Item 10's gateway check passed on the old code: after a real Pay, /api/staff/orders and
+/api/staff/overview both count the order (test_a_paid_order_is_in_the_orders_totals_and_the_header_count).
+The user's 1,000 vs 1,001: the running gateway (GET /api/staff/orders and /overview on :8000) now says
+1,000 in both, with no O9 order. It had restarted after the Pay: Pay (demo) orders live only in the
+gateway's memory while their traces and audit lines are durable, so the header (read before the restart)
+and the page (after it) disagreed. The portal fix makes them agree; keeping Pay (demo) orders across a
+restart is a scope question for the user (the next Pay after a restart is numbered O900001 again).
+
+-- Items 11 and 12 --
+  test_care_steps_read_as_text_not_raw_action_names: 'agent.tool_use: ok · Run: ok · Summary: ok'
+  test_the_sample_chat_searches_first_before_the_model_as_a_real_chat_does: on the committed sample the
+    first four nodes were [shopper-chat, query-understanding, northwind-catalog, shopper-assistant]
+
+==== The user's answers (2026-12-03): restart numbering, item 3's guardrail, item 13, F5, F6; test-writer ====
+
+-- Item 3: Tool scoping fires for the refused call (test_ops1p2_look2.py) --
+On the old code: test_a_call_to_a_tool_its_server_does_not_have_fires_tool_scoping: assert 'passed' == 'fired'
+(tr-hnznkmcdgxtx's result had denials: []). After `guardrails.out_of_scope`, read by the step and the
+guardrail: passes; the guardrail and look files 105 passed. A withheld tool_call line now makes Tool
+scoping "not reported" unless it fired (KINDS_OF, N11's rule).
+
+-- Restart numbering (sa01_checkout/test_ops1p2_checkout_look.py) --
+On the old code: test_after_a_restart_the_next_pay_gets_a_new_number: assert 'O900001' == 'O900002'.
+test_the_number_comes_from_the_checkouts_own_audit_lines_only passed on the old code (a guard: a typed
+"O999999" in a trace line must not move the counter). After `CheckoutDesk.__post_init__` seeds `_next`
+from the audit log's `checkout-O9xxxxx` correlations: both pass; sa01_checkout 271 passed.
+
+-- Item 13 (staff.live.test.tsx) --
+On the old code: × a visitor's long unbroken word wraps inside its card, title and answer box
+  AssertionError: trace-card: overflow-wrap: anywhere: expected false to be true
+After the theme.css rule (min-width: 0; overflow-wrap: anywhere on the card, title, question, answer box
+and text): Vitest 583 passed. No 390 px recheck: phone layout is won't-do (the user's decision, 2026-12-03).
+
+-- Changed by the item 8 change: two pins that Pay (demo) shows only the card row --
+test_ops1p2_guardrails.py::test_other_entry_points_show_only_the_card_check now expects the card row
+(it reported) and one_payment "didn't run"; test_ops1p2_look.py::test_a_handoff_shows_only_the_guardrails_that_apply
+expects ["one_payment"] for an empty Pay trace. The talk-to-person assertions are unchanged.
+
+-- test-writer (advisor-reviewer F1, step 1) --
+services/llm-replay/tests/test_ops1p2_tw_mode.py (22) and services/gateway/tests/test_ops1p2_tw_served.py (46):
+67 passed, 1 failed on the code: test_extra_fields_beside_a_valid_mode, assert 'replay' == 'unknown'
+(`{"mode": "replay", "extra": 1}`). Fixed in live_trace.served: the body must be exactly {"mode": ...}.
+Then the four mode and served files: 84 passed.

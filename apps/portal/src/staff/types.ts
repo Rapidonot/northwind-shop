@@ -205,6 +205,8 @@ export interface LiveStep extends TraceStep {
   status: StepStatus;
   detail?: string;
   ai: boolean;
+  /** Its real duration: to the next step's start, the last to the trace's end; null while it runs. */
+  duration_ms?: number | null;
 }
 
 export type GuardrailState = "fired" | "passed" | "didnt_run" | "not_reported";
@@ -252,7 +254,7 @@ export interface TraceTiming {
 
 /** How a trace's model calls were served, as the proxy its calls went to said at the trace's start
  * (the user's live look, item 1). Never inferred: no answer is "unknown", never "replay". */
-export type Served = "live" | "replay" | "unknown";
+export type Served = "live" | "replay" | "unknown" | "no_model";
 
 export interface LiveTrace {
   id: string;
@@ -264,8 +266,8 @@ export interface LiveTrace {
   outcome: Outcome | "running" | "aborted";
   complete: boolean;
   no_ai: boolean;
-  /** null: no model call on this trace. */
-  served: Served | null;
+  /** "no_model": no model call on this trace (the user's checkout look, item 6: never null). */
+  served: Served;
   sample: false;
   message: string | null;
   answer: string | null;

@@ -55,9 +55,12 @@ function isLive(trace: LiveTrace | SampleTrace): trace is LiveTrace {
 
 const title = (byId: Map<string, MapNode>, node: string) => byId.get(node)?.title ?? node;
 
-function stepText(step: TraceStep | LiveStep): string {
+/** "Model call · 2.8 s · answered": the label, the step's real duration when the gateway sent one,
+ * then its detail (the user's replay look, 2026-12-03). */
+export function stepText(step: TraceStep | LiveStep): string {
+  const took = "duration_ms" in step && typeof step.duration_ms === "number" ? ` · ${duration(step.duration_ms)}` : "";
   const detail = "detail" in step && step.detail ? ` · ${step.detail}` : "";
-  return `${step.label}${detail}`;
+  return `${step.label}${took}${detail}`;
 }
 
 function StepStatusPill({ step }: { step: TraceStep | LiveStep }) {
@@ -271,10 +274,11 @@ function tokens(n: number | null | undefined): string {
 }
 
 // The user's live look (2026-12-03), item 1: every label comes from the trace's own `served`.
-export const SERVED_BADGE: Record<Served, string> = { live: "Live", replay: "Replay", unknown: "Live or replay: not known" };
-const COST_LABEL: Record<Served, string> = { live: "Live cost", replay: "Recorded cost", unknown: "Cost" };
-const TIMING_LABEL: Record<Served, string> = { live: "Live timing", replay: "Replay timing", unknown: "Timing" };
+export const SERVED_BADGE: Record<Served, string> = { live: "Live", replay: "Replay", unknown: "Live or replay: not known", no_model: "No model call" };
+const COST_LABEL: Record<Served, string> = { live: "Live cost", replay: "Recorded cost", unknown: "Cost", no_model: "Cost" };
+const TIMING_LABEL: Record<Served, string> = { live: "Live timing", replay: "Replay timing", unknown: "Timing", no_model: "Timing" };
 const COST_NOTE: Record<Served, string> = {
+  no_model: "No model call on this request.",
   live: "Live calls: what they spent. In dev-scratch every call goes through the runner, so live timing includes the runner's buffering.",
   replay: "The recorded calls' own figures; replay spends nothing. Replay timing is the replay's, not a live model's speed.",
   unknown: "The proxy did not say whether these calls were live or replayed, so these figures are labelled neither.",
@@ -283,7 +287,7 @@ const COST_NOTE: Record<Served, string> = {
 /** The list's note on how its traces' model calls were served: never a replay claim over a live
  * trace. Empty when no trace in the list made a model call. */
 export function servedNote(traces: LiveTrace[]): string {
-  const modes = new Set(traces.map((t) => t.served).filter((s): s is Served => s !== null));
+  const modes = new Set(traces.map((t) => t.served).filter((s) => s !== "no_model"));
   if (modes.size === 0) return "";
   if (modes.size > 1) return "These traces' model calls were not all served the same way (some live and some replayed, or not known): each trace's Cost & speed says which.";
   const [only] = [...modes];
@@ -303,12 +307,12 @@ export function CostAndSpeed({ trace }: { trace: LiveTrace }) {
           </p>
         ) : (
           <>
-            <Tile label={COST_LABEL[trace.served ?? "unknown"]} value={usd(usage.cost_usd)} />
+            <Tile label={COST_LABEL[trace.served]} value={usd(usage.cost_usd)} />
             <Tile label="Prompt cache hit rate" value={usage.cache_hit_rate == null ? "not reported" : `${Math.round(usage.cache_hit_rate * 100)}%`} />
           </>
         )}
         <div className="cost-tile cost-tile-wide">
-          <span className="muted">{trace.served === null ? "Timing" : TIMING_LABEL[trace.served]}</span>
+          <span className="muted">{TIMING_LABEL[trace.served]}</span>
           <b className="mono">
             first word {duration(timing.first_word_ms)} · total {duration(timing.total_ms)}
           </b>
@@ -316,7 +320,7 @@ export function CostAndSpeed({ trace }: { trace: LiveTrace }) {
       </div>
       {usage !== null && (
         <>
-          <p className="muted">{COST_NOTE[trace.served ?? "unknown"]}</p>
+          <p className="muted">{COST_NOTE[trace.served]}</p>
           <table className="cost-table">
             <thead>
               <tr>
@@ -398,7 +402,7 @@ export function TraceDetail({
           {trace.no_ai && <span className="pill pill-strong">No AI on this path</span>}
           {isLive(trace) ? (
             <>
-              <span className="trace-source mono">{trace.served === null ? "Live" : SERVED_BADGE[trace.served]}</span>
+              <span className="trace-source mono">{SERVED_BADGE[trace.served]}</span>
               <LiveOutcome trace={trace} />
             </>
           ) : (

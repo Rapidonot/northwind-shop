@@ -133,8 +133,10 @@ def test_labels_come_from_the_stored_field_never_from_llm_mode(
         assert "recorded" not in (one["usage"] or {}) and "replay" not in one["timing"]
 
 
-def test_a_trace_with_no_model_call_has_no_served_label() -> None:
-    assert _chat("replay", model=False)["served"] is None
+def test_a_trace_with_no_model_call_is_served_no_model_never_null() -> None:
+    """The user's checkout look, item 6 (2026-12-03): "No model call", whatever the proxy said."""
+    assert _chat("replay", model=False)["served"] == "no_model"
+    assert _chat("live", model=False)["served"] == "no_model"
 
 
 def test_the_traces_view_has_no_process_wide_live_flag(store_on: Path) -> None:

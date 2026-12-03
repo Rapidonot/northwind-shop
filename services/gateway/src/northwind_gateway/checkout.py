@@ -328,6 +328,11 @@ class CheckoutDesk:
     _locks: dict[str, asyncio.Lock] = field(default_factory=dict)
     _guard: threading.Lock = field(default_factory=threading.Lock)
 
+    def __post_init__(self) -> None:
+        # The user's decision (2026-12-03): Pay (demo) orders stay in memory, but a restart never
+        # reuses a number the durable audit log already holds. ID allocation only.
+        self._next = max(self._next, _highest_logged(self.sink) + 1)
+
     def can_order(self, shopper: str) -> bool:
         """Security review F4/F5: refused before any confirmation, never a silent drop."""
         with self._guard:
@@ -412,6 +417,26 @@ class CheckoutDesk:
             body = found.to_envelope()
             return {"short": body["short"], "substitutes": body["substitutes"]}
         return None
+
+
+_LOGGED_ORDER = re.compile(r"checkout-O(\d{6})", re.ASCII)
+
+
+def _highest_logged(sink: AuditSink) -> int:
+    """The highest Pay (demo) order number in the audit log, from the checkout's own correlation
+    IDs (`checkout-O9xxxxx`, written by `place`) only, never from text a visitor typed; 0 when there
+    is none. A log that cannot be read gives 0, so the numbers start as before."""
+    try:
+        events = sink.read_all()
+    except Exception:  # noqa: BLE001 - numbering must never stop the gateway from starting
+        log.warning("checkout: the audit log could not be read for order numbers")
+        return 0
+    found = (
+        int(m.group(1))
+        for e in events
+        if (m := _LOGGED_ORDER.fullmatch(e.correlation_id)) is not None
+    )
+    return max((n for n in found if FIRST_ORDER_NUMBER <= n <= LAST_ORDER_NUMBER), default=0)
 
 
 @cache

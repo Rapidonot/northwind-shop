@@ -6,7 +6,7 @@ import { Root } from "../App";
 import { href, parseHash } from "../router";
 import { FIXTURE } from "./fixtures";
 import { count, KIND_LABEL, REASONS } from "./format";
-import { CONSOLE_NOTICE, StaffConsole } from "./StaffConsole";
+import { BADGE_REFRESH_MS, CONSOLE_NOTICE, StaffConsole } from "./StaffConsole";
 import { STAFF_UNAVAILABLE } from "./StaffGate";
 import type { Loader, StaffViews, ViewName } from "./types";
 
@@ -103,6 +103,50 @@ describe("[OPS-1] the console's chrome", () => {
     expect(within(nav).getByRole("link", { name: /Orders & escalations/ })).toHaveTextContent(String(FIXTURE.overview.orders.escalated));
     expect(within(nav).getByRole("link", { name: /Handoffs/ })).toHaveTextContent(String(FIXTURE.overview.handoffs.open));
     expect(screen.getByText(/Orders 1,000/)).toBeInTheDocument();
+  });
+
+  it("keeps the sidebar badges live: re-read with each view, and every few seconds (the user's console sweep, item 9)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const base = FIXTURE.overview;
+      let open = base.handoffs.open + 1;
+      const fresh: Loader = <V extends ViewName>(v: V) =>
+        Promise.resolve((v === "overview" ? { ...base, handoffs: { ...base.handoffs, open } } : FIXTURE[v]) as StaffViews[V]);
+      render(<StaffConsole view="handoffs" overview={base} load={fresh} />);
+      const nav = screen.getByRole("navigation", { name: "Staff console" });
+      const link = () => within(nav).getByRole("link", { name: /Handoffs/ });
+      await waitFor(() => expect(link()).toHaveTextContent(String(base.handoffs.open + 1)));
+      open += 1;
+      await vi.advanceTimersByTimeAsync(BADGE_REFRESH_MS);
+      await waitFor(() => expect(link()).toHaveTextContent(String(base.handoffs.open + 2)));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("re-reads the open page with the header, so the Orders total and the header's count agree (the user's console sweep, item 10)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const base = FIXTURE.overview;
+      let total = FIXTURE.orders.counts.total;
+      const fresh: Loader = <V extends ViewName>(v: V) =>
+        Promise.resolve(
+          (v === "overview"
+            ? { ...base, catalog: { ...base.catalog, orders: total } }
+            : v === "orders"
+              ? { ...FIXTURE.orders, counts: { ...FIXTURE.orders.counts, total } }
+              : FIXTURE[v]) as StaffViews[V],
+        );
+      render(<StaffConsole view="orders" overview={base} load={fresh} />);
+      const stat = () => [...document.querySelectorAll(".stat")].find((el) => el.textContent?.startsWith("Total orders"));
+      await waitFor(() => expect(stat()).toHaveTextContent(`Total orders: ${count(total)}`));
+      total += 1;
+      await vi.advanceTimersByTimeAsync(BADGE_REFRESH_MS);
+      await waitFor(() => expect(screen.getByText(`Orders ${count(total)}`, { exact: false })).toBeInTheDocument());
+      await waitFor(() => expect(stat()).toHaveTextContent(`Total orders: ${count(total)}`));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says so when a view cannot be read, instead of showing an empty view", async () => {

@@ -130,7 +130,8 @@ def test_the_filters_and_the_spend_cap_are_not_reported_in_pr1() -> None:
 
 def test_other_entry_points_show_only_the_card_check() -> None:
     items = guardrails.for_trace("pay-demo", [_ev("card_check", refused=False)])
-    assert [(g["key"], g["state"]) for g in items] == [("card", PASSED)]
+    # The console sweep, item 8: Pay (demo) also shows its one-payment guard (none attempted).
+    assert [(g["key"], g["state"]) for g in items] == [("card", PASSED), ("one_payment", DIDNT_RUN)]
 
 
 # --- one assembled chat trace ---------------------------------------------------------------

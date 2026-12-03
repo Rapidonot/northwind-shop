@@ -5,13 +5,15 @@
 // - Replay, from the player bar under the map: speed, pause, step and step dots; the current card,
 //   box and guardrails follow the step shown, and the map and the player stay on screen together.
 // - Guardrails, and cost and speed: tabs ("Why this answer" removed, the user's decision 2026-12-03), as the gateway reported them, labelled.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentSystem, FLASH_MS } from "./AgentSystem";
 import { FIXTURE } from "./fixtures";
 import { MAX_MS, MIN_MS, SAMPLE_GAP_MS, gapBefore } from "./playback";
 import { STREAM_URL } from "./staffApi";
-import { guardrailCount, guardrailNode, Guardrails, servedNote, STATE_LABEL } from "./TraceDetail";
+import { guardrailCount, guardrailNode, Guardrails, servedNote, STATE_LABEL, stepText } from "./TraceDetail";
 import type { Guardrail, LiveTrace, StreamItem, TracesView } from "./types";
 
 const CHAT: LiveTrace = {
@@ -276,6 +278,34 @@ describe("[OPS-1] inspect a trace: the lists and one trace's detail", () => {
     expect(cost).not.toHaveTextContent(/Recorded|Replay|replay spends nothing/);
   });
 
+  it("a trace with no model call says so, never Live (the user's checkout look, item 6)", async () => {
+    const NO_MODEL: LiveTrace = { ...CHAT, no_ai: true, served: "no_model", usage: null };
+    const recorded = await openChat({ ...VIEW, traces: [NO_MODEL] });
+    expect(recorded.querySelector(".trace-source")?.textContent).toBe("No model call");
+    expect(servedNote([NO_MODEL])).toBe("");
+    expect(servedNote([NO_MODEL, { ...CHAT, id: "tr-two", served: "live" }])).toMatch(/Model calls here are live/);
+  });
+
+  it("a visitor's long unbroken word wraps inside its card, title and answer box (the user's console sweep, item 13)", async () => {
+    const word = "x".repeat(300);
+    const LONG: LiveTrace = { ...CHAT, title: word, message: word, answer: `Answer ${word}` };
+    stubGateway({ ...VIEW, traces: [LONG] });
+    render(<AgentSystem view={FIXTURE.system} />);
+    const recorded = await screen.findByRole("region", { name: "Recorded requests" });
+    const card = recorded.querySelector(".trace-card")!;
+    expect(card.querySelector(".trace-title")?.textContent).toBe(word);
+    fireEvent.click(card);
+    for (const cls of ["trace-question", "answer-box", "trace-text"]) expect(recorded.querySelector(`.${cls}`), cls).not.toBeNull();
+    const holders = ["trace-card", "trace-title", "trace-question", "answer-box", "trace-text"];
+    const css = readFileSync(join(import.meta.dirname, "..", "theme.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selectors: (m[1] ?? "").split(",").map((x) => x.trim()), body: m[2] ?? "" }));
+    for (const cls of holders) {
+      const own = rules.filter((r) => r.selectors.some((sel) => new RegExp(`\\.${cls}$`).test(sel)));
+      expect(own.some((r) => /overflow-wrap:\s*anywhere/.test(r.body)), `${cls}: overflow-wrap: anywhere`).toBe(true);
+      expect(own.some((r) => /min-width:\s*0/.test(r.body)), `${cls}: min-width: 0`).toBe(true);
+    }
+  });
+
   it("never says replay when the proxy did not say: unknown is labelled unknown", async () => {
     const UNKNOWN_CHAT: LiveTrace = { ...CHAT, served: "unknown" };
     const recorded = await openChat({ ...VIEW, traces: [UNKNOWN_CHAT] });
@@ -295,7 +325,7 @@ describe("[OPS-1] inspect a trace: the lists and one trace's detail", () => {
     expect(blurb).toMatch(/some live and some replayed/);
     expect(servedNote([{ ...CHAT, served: "replay" }])).toMatch(/replayed from recordings/);
     expect(servedNote([{ ...CHAT, served: "live" }])).toMatch(/live/);
-    expect(servedNote([{ ...CHAT, served: null }])).toBe("");
+    expect(servedNote([{ ...CHAT, served: "no_model" }])).toBe("");
   });
 
   it("shows each guardrail's own state under summary chips, never passed for not reported", async () => {
@@ -368,9 +398,26 @@ describe("[OPS-1] replay: speed, pause and step", () => {
     expect(gapBefore(steps, 2, 1)).toBe(300);
     expect(gapBefore(steps, 2, 0.5)).toBe(600);
     expect(gapBefore(steps, 2, 0.25)).toBe(1200);
-    expect(gapBefore(steps, 3, 1)).toBe(2000);
+    expect(gapBefore(steps, 3, 1)).toBe(MAX_MS); // 2 s, over the cap (the user's replay look)
     expect(gapBefore([{ node: "a", t_ms: 0 }, { node: "b", t_ms: 60_000 }], 1, 1)).toBe(MAX_MS);
     expect(gapBefore([{ node: "a" }, { node: "b" }], 1, 0.5)).toBe(SAMPLE_GAP_MS / 0.5);
+  });
+
+  // The user's replay look (2026-12-03): at 0.1× a 2.8 s model call froze the map for ~30 s on the
+  // box before it. Replay is paced by step: each step's on-screen time is capped at 1.5 s at 1×,
+  // scaled by speed, and the real duration is shown as text on the step.
+  it("paces by step: a long model call is capped at 1.5 s at 1×, and its real time is shown", () => {
+    expect(MAX_MS).toBe(1500);
+    const steps = [
+      { node: "northwind-rag", t_ms: 60, duration_ms: 0 },
+      { node: "shopper-assistant", t_ms: 60, duration_ms: 2814 },
+      { node: "answer", t_ms: 2874, duration_ms: 10 },
+    ];
+    expect(gapBefore(steps, 2, 1)).toBe(1500); // the model step's 2.8 s, capped
+    expect(gapBefore(steps, 2, 0.1)).toBe(15_000); // slow, never the 28 s it took
+    expect(gapBefore(steps, 1, 1)).toBe(MIN_MS); // the step before holds no time
+    expect(stepText({ node: "shopper-assistant", label: "Model call", detail: "answered", t_ms: 60, seq: 4, status: "ok", ai: true, duration_ms: 2814 })).toBe("Model call · 2.8 s · answered");
+    expect(stepText({ node: "answer", label: "The cited answer", t_ms: 1, seq: 9, status: "ok", ai: false, duration_ms: null })).toBe("The cited answer");
   });
 
   it("plays step by step on the map and the list, pauses, and steps back and forward", async () => {
@@ -501,7 +548,7 @@ describe("[OPS-1] replay: speed, pause and step", () => {
     expect(activeNode()).toBe("shopper-chat");
     act(() => vi.advanceTimersByTime(1));
     expect(activeNode()).toBe("query-understanding");
-    expect(gapBefore(CHAT.steps, 3, 0.1)).toBe(20_000); // 2 s recorded, shown for 20 s
+    expect(gapBefore(CHAT.steps, 3, 0.1)).toBe(15_000); // 2 s recorded, capped at 1.5 s (the user's replay look): 15 s
   });
 
   it("replays a sample trace too, evenly spaced", async () => {

@@ -353,10 +353,24 @@ def _detail(outcome: Mapping[str, Any] | None) -> str:
     return ""
 
 
+# The web checkout runs `orders_place`'s step functions in code under that agent's audit name, with
+# no model (gateway `checkout.place`, correlation `checkout-<order>`). Shown as code, so a "No AI on
+# this path" checkout has no agent-sounding actor (the user's checkout look, item 4). The log keeps
+# the name it was written with.
+CHECKOUT_CORRELATION = "checkout-"
+CHECKOUT_ACTOR = "checkout (code)"
+
+
+def _actor(e: AuditEvent) -> str:
+    if e.actor == "orders-subagent" and e.correlation_id.startswith(CHECKOUT_CORRELATION):
+        return CHECKOUT_ACTOR
+    return e.actor
+
+
 def _row(e: AuditEvent) -> dict[str, Any]:
     return {
         "time": _iso_text(e.at),
-        "actor": e.actor,
+        "actor": _actor(e),
         "action": e.action,
         "ref": _ref(e),
         "outcome": outcome_of(e.outcome),

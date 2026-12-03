@@ -79,8 +79,9 @@ describe("[OPS-1] the layout table is the reviewer's measured spec", () => {
     "case-queue": [952, 328, 174, 74],
     "pay-demo": [16, 446, 176, 72],
     "checkout-validate": [216, 446, 100, 72],
-    "checkout-hold": [332, 446, 124, 72],
-    "checkout-fraud": [472, 446, 96, 72],
+    // Fraud before the hold: the code's order (the user's checkout look, 2026-12-03).
+    "checkout-fraud": [332, 446, 96, 72],
+    "checkout-hold": [444, 446, 124, 72],
     "checkout-authorize": [584, 446, 120, 72],
     "checkout-commit": [720, 446, 122, 72],
     "checkout-capture": [858, 446, 120, 72],

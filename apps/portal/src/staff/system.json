@@ -446,18 +446,18 @@
       },
       {
         "from": "checkout-validate",
-        "to": "checkout-hold",
-        "label": null,
-        "dashed": false
-      },
-      {
-        "from": "checkout-hold",
         "to": "checkout-fraud",
         "label": null,
         "dashed": false
       },
       {
         "from": "checkout-fraud",
+        "to": "checkout-hold",
+        "label": null,
+        "dashed": false
+      },
+      {
+        "from": "checkout-hold",
         "to": "checkout-authorize",
         "label": null,
         "dashed": false
@@ -558,16 +558,12 @@
           "label": "Rules read a size filter (L) and an availability filter"
         },
         {
-          "node": "northwind-catalog",
-          "label": "eligible_products: which products have L in stock, IDs only"
+          "node": "northwind-rag",
+          "label": "First search, before the model: the jacket's specs and care guide"
         },
         {
           "node": "shopper-assistant",
-          "label": "Plans its tool calls"
-        },
-        {
-          "node": "northwind-rag",
-          "label": "retrieve_context: the jacket's specs and care guide"
+          "label": "Answers from the first search; plans its tool calls"
         },
         {
           "node": "northwind-catalog",
@@ -666,12 +662,12 @@
           "label": "Digest matches; total under the order limit"
         },
         {
-          "node": "checkout-hold",
-          "label": "Stock held"
-        },
-        {
           "node": "checkout-fraud",
           "label": "Low risk"
+        },
+        {
+          "node": "checkout-hold",
+          "label": "Stock held"
         },
         {
           "node": "checkout-authorize",
