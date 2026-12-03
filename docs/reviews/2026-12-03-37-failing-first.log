@@ -268,3 +268,14 @@ department line (identity). Footnotes: log for a later portal row.
   The raw second re-review's two code fences lost their `python` tag (ruff format reformats Python fences in
   Markdown); noted in the file; nothing else changed.
 make check after: the known batch and freeze list only.
+
+## Third scoped security re-review (at 3e28eb2; raw docs/reviews/2026-12-03-37-security-rereview-3.raw.md)
+
+No critical, high or medium. M1, M1-open and M1-rest closed: every partner answer ends with the fixed
+disclosure on every turn.py path.
+  N2-rest (low): the 16-character cap let a longer run of hidden characters decide a match early. Fix:
+  _only_hidden_after compares view widths (_vlen), no cap. Before: 12 of 24 failed (runs of 17 and 40).
+  After: 24 pass. Two literal U+200B characters in test strings (test_37_check.py, test_37_tw_check.py) were
+  replaced with the "​" escape (same string; no raw strings involved).
+  N2-siblings (low, before #37, partly unconfirmed): logged in Open items, owner the next output-check row.
+  The note on test_37_check.py's N1 case: the comment and the test name corrected.

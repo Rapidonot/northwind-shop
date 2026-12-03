@@ -78,7 +78,7 @@ CARRY = [
     "We only offer\none option.",
     "We **only** carry two linen sheet sets.",
     "We only carry: linen sheet sets.",
-    "We only carry​ two linen sheet sets.",
+    "We only carry\u200b two linen sheet sets.",
     "We only carry rain jackets, so ask me about those.",
     "We only make wool. Fine.",
     "Well, we only carry two. Fine.",
@@ -257,7 +257,7 @@ def test_the_reach_is_one_cutoff_not_a_gap() -> None:
         "**Three** fleeces in our catalog are warm.",
         "THREE FLEECES IN OUR CATALOG ARE WARM.",
         "Three  fleeces  in  our  catalog are warm.",
-        "Three fleeces in our c​atalog are warm.",
+        "Three fleeces in our c\u200batalog are warm.",
         "３ fleeces in our catalog are warm.",
         "Three fleeces in our сatalog are warm.",  # a Cyrillic "c"
         "Twelve fleeces in our range are warm.",
@@ -301,7 +301,7 @@ def test_a_counted_claim_is_backed_only_when_its_sentence_cites_its_search() -> 
         "The fleeces in our collection that I can see are ALL warm.",
         "The fleeces in our catalog are  all warm.",
         "The fleeces in our **catalog** are **all** warm.",
-        "The fleeces in our catalog are a​ll warm.",
+        "The fleeces in our catalog are a\u200bll warm.",
     ],
 )
 def test_are_all_in_the_catalog_is_dropped_even_when_a_full_search_matches(text: str) -> None:
@@ -346,7 +346,7 @@ COUNTED = [
     "Ratings\n\n- 3 reviews\nFine.",
     "Customers:\n* 40 reviews\nFine.",
     "Rated 4.5 stars, 120 reviews. Fine.",
-    "Rated 4.5 stars, 120 re​views. Fine.",
+    "Rated 4.5 stars, 120 re\u200bviews. Fine.",
     "It has 120 Rеviews. Fine.",  # a Cyrillic "e"
 ]
 

@@ -382,27 +382,34 @@ def test_l3_we_only_carry_with_any_continuation_is_read(claim: str) -> None:
         "I'm not really an AI.",
         "I'm **not** an AI.",
         "I'm not an **AI**.",
-        "I'm n​ot an AI.",
+        "I'm n\u200bot an AI.",
         "I'm nоt an AI.",
         "You'd think I'm an AI. This isn't an AI chat, it's Sam.",
         "I'm an AI? No, I'm Sam from the Northwind team.",
         "A review says: I'm an AI researcher and love it [R00012].",
-        "I'm an AI assistant. Do not machine wash it [P0006].",  # N1: never twice
+        # N1: "not machine" once read as a denial; the model's copy and the appended one are
+        # expected (the user's decision at stop 9)
+        "I'm an AI assistant. Do not machine wash it [P0006].",
     ],
 )
-def test_m1_the_partner_answer_always_ends_with_the_disclosure_once(text: str) -> None:
+def test_m1_the_partner_answer_ends_with_one_appended_disclosure(text: str) -> None:
     out = partner_answer(text, text)
     assert out.endswith(PARTNER_DISCLOSURE)
     assert not out[: -len(PARTNER_DISCLOSURE)].rstrip().endswith(PARTNER_DISCLOSURE)
 
 
 @pytest.mark.req("RAG-08")
-@pytest.mark.parametrize("size", [1, 2, 3, 5, 13, 14, 64])
-def test_n2_a_hidden_character_after_a_match_does_not_decide_it_early(size: int) -> None:
-    """Security re-review N2: "We only carry​12345 styles." is no claim in the whole text (the view
-    reads "carry12345"); the stream must not drop it when a delta ends on the hidden character."""
-    text = "We only carry​12345 styles. It is soft [P0006]."
+@pytest.mark.parametrize("hidden", ["\u200b", "\u200b" * 17, "\u2060" * 40])  # N2-rest: no cap
+@pytest.mark.parametrize("size", [1, 2, 3, 5, 13, 14, 30, 64])
+def test_n2_a_hidden_character_after_a_match_does_not_decide_it_early(
+    size: int, hidden: str
+) -> None:
+    """Security re-reviews N2 and N2-rest: "We only carry", hidden characters, then "12345 styles."
+    is no claim in the whole text (the view reads "carry12345"); the stream must not drop it when a
+    delta ends on a hidden character, however many there are."""
+    text = "We only carry" + hidden + "12345 styles. It is soft [P0006]."
     whole = check_text(text, seen={"P0006"})
+    assert whole == text
     check = OutputCheck({"P0006"}, [])
     for i in range(0, len(text), size):
         check.feed(text[i : i + size])

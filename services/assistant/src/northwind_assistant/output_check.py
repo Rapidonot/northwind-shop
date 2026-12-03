@@ -1992,9 +1992,9 @@ class OutputCheck:
         return _THRESHOLD_STOP.search(rest) is None and len(rest) <= 2 * L
 
     def _only_hidden_after(self, end: int) -> bool:
-        """Row #37 (security re-review N2): raw[end:] is short and folds to nothing in the view."""
-        rest = self._raw[end:]
-        return len(rest) <= 16 and not view_of(rest).text and not view_of(rest, plain=True).text
+        """Row #37 (security re-reviews N2, N2-rest): raw[end:] folds to nothing in the view,
+        however long. `_vlen` counts the marked view, and the plain view is a subset of it."""
+        return self._vlen[len(self._raw)] == self._vlen[end]
 
     def _completeness_backed(self, view: View, found: re.Match[str], final: bool) -> bool | None:
         """Row #37 (R9-1, the user's D5, "same sentence", 2026-12-03): whether a completeness claim
