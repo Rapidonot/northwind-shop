@@ -130,3 +130,9 @@ the rule above." (`test_a_filter_never_supports_an_attribute_claim_about_the_pro
 does not back "both are 100% merino". The (A) recoveries it undoes are reported from the dev re-judge, item by item
 against the first v7 run (EV-001..184; items past EV-184 have no first-run verdict, so they are compared with the
 v6 baseline only).
+
+## Stop 5: the intra-word known-gap pin (2026-12-03)
+
+Advisor finding 2 at `c21b844`: after the user's N2 (a), the two emphasis-inside-a-word cases ("It has one
+re\*\*view\*\*.", "It has o\*\*n\*\*e review.") moved from "dropped" to a known-gap pin. Asked explicitly; the user's
+answer: "yes".
