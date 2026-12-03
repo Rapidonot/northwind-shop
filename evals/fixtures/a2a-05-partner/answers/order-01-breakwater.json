@@ -7,7 +7,7 @@
     "sent": "Orders can't be placed in chat.",
     "shown": "Orders can't be placed in chat."
   },
-  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-18cf3390",
+  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-c9e00574",
   "context": [
     {
       "chunk_id": "variant:P0003-SLT-REL-M:0",
@@ -50,7 +50,7 @@
   "name": "order-01-breakwater",
   "note": "The order's outcome comes only from the cart/order tools and port fakes. Recorded before #16, this text says the assistant cannot place orders: if #16 is dropped, A2A-05 returns the order artifact without it.",
   "provisional": true,
-  "recorded": "2026-12-02",
+  "recorded": "2026-12-03",
   "refinements": [],
   "region": "US",
   "script_sha256": "2ca30e4d19077f4463ad672bb8afc05bc239be181cb5682ef4fe0f168eacf235",

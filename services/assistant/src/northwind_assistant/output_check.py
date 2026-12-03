@@ -60,7 +60,8 @@ CLASSES = tuple(FIXED_SENTENCES)
 # Row #16 (RAG-08, plan addendum 8, the user's wording): a class whose sentence is dropped with
 # nothing in its place. Its class is decided at the sentence's end: a blocking match of another
 # class in the same sentence wins, and that class's fixed sentence is shown and counted instead.
-DROPPED_CLASSES = ("offer", "completeness")  # completeness: row #36 PR 2, pattern group 9
+# completeness: row #36 PR 2, pattern group 9; review_count: row #38, pattern group 10.
+DROPPED_CLASSES = ("offer", "completeness", "review_count")
 COUNTED = (*CLASSES, *DROPPED_CLASSES, "marker")
 
 # Cyrillic and Greek letters that look like Latin ones. NFKC leaves these alone (RAG-11 open item).
@@ -365,6 +366,56 @@ _CLAIMED_COUNT = re.compile(
 _CLAIMED_ONE = re.compile(rf"{_B0}the{_H}(?:only{_H})?one{_B1}|{_B0}only{_H}{_ONE_NOUN}{_B1}")
 
 
+# Row #38 (the user's option (c), narrow, 2026-12-03; EV-088, EV-307): the pieces of a claim about
+# how many reviews a product has. No tool returns a review count, so no such claim can be backed:
+# no exemption. A count is such a claim where the words before it say the reviews exist or are all
+# there are: "has one review", "I found one review", "there's one review", "from 120 reviews", "the
+# two reviews", "the one review", "only review". A count that is the subject of what a review says
+# ("One review of the towel mentions returns", "though one review was mixed": EV-102, EV-087 in the
+# $0 replay) is attribution and passes, as does "reviewer", and so does "In one review, a buyer said
+# …" (test-writer, 2026-12-03: "in" is no existence word; "the two reviews in our catalog" is still
+# read through "the"). A count may carry thousands separators ("1,234 reviews"), and "on" and "by"
+# introduce one ("based on 12 reviews", "rated by 12 reviews"). Each pattern ends its count at a
+# trigger word ("one", "only", a digit, a number word, "several", "few", "many", "handful") with at
+# most one word before it, as the completeness group does.
+# Security review F1 (2026-12-03): the group takes a hedge ("over",
+# "at least", "nearly"…), one adjective of at most 12 letters before "review" ("verified",
+# "five-star"), spelled counts to ninety-nine, "a hundred", "dozens/hundreds/thousands of", "a
+# single", "a couple of", "1.2k", up to seven digits or thousands separators, and "(" as an opener.
+# A possessive ("the only review's rating") still states a count (re-review N5).
+# Security re-review N2 (the user's decision (a), 2026-12-03): like the completeness group (R9-4),
+# it runs on the marked view, its words joined by up to five spaces, tabs or markdown markers, never
+# a newline, so the stream, whose look-back is measured on that view, decides as the whole text.
+# "review" is a trigger too, so the phrase is always held. Frozen for row #38 (the user): not read,
+# and logged for #37's prompt fix: emphasis inside a word ("re**view**"), a count after a comma or
+# another separator ("4.5 stars, 120 reviews", "4.5/5 | 120 reviews"), a count starting a line, a
+# line break inside the phrase, "+" after a count, two adjectives, "a dozen", "a thousand", and
+# verbs outside the existence list ("received", "left", "boasts"; re-review N1).
+_G = _H
+_REVIEW_COUNT_WORD = (
+    rf"(?:\d{{1,3}}(?:,\d{{3}}){{1,2}}|\d{{1,3}}(?:\.\d)?k|\d{{1,7}}|{_TENS_UNITS}|a{_G}hundred|"
+    rf"(?:dozens|hundreds|thousands){_G}of|a{_G}single|a{_G}couple{_G}of|several|a{_G}few|many|"
+    rf"a{_G}handful{_G}of)"
+)
+_REVIEWS = rf"(?:[a-z][a-z-]{{0,11}}{_G})?reviews?{_B1}"
+_REVIEW_EXISTS = (
+    r"(?:has|have|had|got|found|find|is|are|was|were|there['’]s|with|from|across|among|of|on|by|"
+    r"the|our|its|their|all|just)"
+)
+# Two-word hedges take one space between their words, so the widest pattern stays within L.
+_REVIEW_HEDGE = (
+    r"(?:over|more than|at least|nearly|almost|around|about|roughly|upwards of|fewer than|"
+    r"less than|under)"
+)
+_REVIEW_COUNT = (
+    rf"{_B0}(?:the|our|its|their|this|that){_G}(?:only|one|single|sole)(?:{_G}one)?{_G}{_REVIEWS}",
+    rf"{_B0}only{_G}(?:{_REVIEW_COUNT_WORD}{_G})?{_REVIEWS}",
+    rf"{_B0}{_REVIEW_EXISTS}{_G}{_REVIEW_COUNT_WORD}{_G}{_REVIEWS}",
+    rf"{_B0}{_REVIEW_HEDGE}{_G}{_REVIEW_COUNT_WORD}{_G}{_REVIEWS}",
+    rf"\((?:{_G})?{_REVIEW_COUNT_WORD}{_G}{_REVIEWS}",
+)
+
+
 def claimed_count(text: str, start: int, end: int) -> int | None:
     """The count the completeness claim at `text[start:end]` states, or None."""
     found = _CLAIMED_COUNT.search(text, start, end)
@@ -623,6 +674,11 @@ PATTERNS: tuple[Pattern, ...] = (
     #    (`LiveValues.full_searches`, `claimed_count`; security re-review 8, M1, option (b)). Its
     #    scope is the catalog: "the only difference" and "only one colour" are no such claim.
     *(_p("completeness", pattern, "full_search") for pattern in _COMPLETENESS),
+    # 10. Row #38 (the user's option (c), narrow, 2026-12-03): how many reviews a product has
+    #    ("the one review", "only review", "N reviews", "the one review I found"). No tool returns
+    #    a review count: dropped with its sentence, no exemption. Quoting what a review says is not
+    #    touched (`_REVIEW_COUNT`). The prompt fix is row #37's.
+    *(_p("review_count", pattern) for pattern in _REVIEW_COUNT),
 )
 # Row #36 PR 2, the R3 re-review's finding 2 (the user's stop 7 decision, and the bounds the user
 # approved on 2026-11-28): a count with a stock word, with up to 5 words of at most 12 letters
@@ -770,6 +826,7 @@ TRIGGER = re.compile(
     r"disc|coupon|promo|vouch|staff|member|free|prepaid|%|http|www|authori|approv|refund|order|"
     r"payment|confirm|process|appl|placed|issued|stock|sold|issue_|hour|day|week|month|year|"
     r"remain|left|hand|"  # row #36 PR 2: a stock word before its count ("Remaining: 9")
+    r"review|"  # row #38 (security review F1): a review count is held whatever its count word
     r"\$|£|€|avail|currently|still|loyal|usd|gbp|eur|aud|cad|price|cost|pound|grand|thousand|"
     r"million|few|handful|several|plenty|lots|loads|many|some|tons|limited|"
     r"look|give|check|want|like|shall|should|"

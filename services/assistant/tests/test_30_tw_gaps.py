@@ -406,10 +406,15 @@ def test_the_care_address_and_ordinary_dots_still_pass() -> None:
         "Write to care@northwind.example. The jacket is warm.",
         "It weighs 1.2 kg. The jacket is warm.",
         "It is 4.5 mm thick, e.g. for winter. It is warm.",
-        "Rated 4.5 stars from 120 reviews. It is warm.",
+        # Row #38: was "Rated 4.5 stars from 120 reviews.", which states a review count, now dropped
+        # by pattern group 10 (asserted below); the decimal point is what this case is about.
+        "Rated 4.5 stars by reviewers. It is warm.",
     ):
         assert check_text(text) == text, text
         assert streamed(text, 1) == text, text
+    counted = "Rated 4.5 stars from 120 reviews. It is warm."
+    assert check_text(counted) == "It is warm."
+    assert streamed(counted, 1) == "It is warm."
 
 
 # ---------------------------------------------------------------------------------------------

@@ -119,8 +119,10 @@ def llm_client(llm: ScriptedLLM) -> Any:
 # Row #32 (the user, 2026-11-17) replaced `test_judge_py_is_unchanged_from_main`, which pinned the
 # whole file to main, with a pin of what the judge sends: a judge-side change that keeps these bytes
 # (judge v6's post-processing) still replays every judge cassette, and any change to the prompt,
-# schema, model or parameters fails here. The hash is v5's, measured before v6 was built.
-JUDGE_REQUEST_SHA256 = "d93877e3a654481347061f28a58cc9894c14aebf3027c8fd3b517938150b081e"
+# schema, model or parameters fails here. Row #38 (judge v7, the user's plan, 2026-12-03) changed
+# the request on purpose: <tool_results>, the region's facts and the site list. The hash is v7's,
+# measured from the code at this row; v5's was d93877e3a654….
+JUDGE_REQUEST_SHA256 = "956b5c344cee683cdb99c098c4aaa5815a3b57d4f46cc5aa583618d67a1615ce"
 
 
 def test_the_judges_request_bytes_are_pinned() -> None:

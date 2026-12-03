@@ -1,0 +1,97 @@
+# Row #38: the session's fail-first log (2026-12-03)
+
+Each block: the command and the state it ran against (where the session recorded one), the failing run, then the run after the change. The first two blocks predate the per-command headers (advisor finding 9): the first is test_38_judge_v7.py against a stub tool_blocks_of on 19980e4 plus the judge diff; the second is the completeness rubric test; the third is test_38_b_pins.py before any batch recording. Two tests in the first block were later renamed and keep their assertions (the get_product view test; test_facts_hold_only… is now test_the_items_regions_threshold_is_session_context_not_material).
+
+```
+FAILED evals/tests/test_38_judge_v7.py::test_get_product_view_keeps_ranges_and_decodes_variants_but_drops_description_and_attributes
+FAILED evals/tests/test_38_judge_v7.py::test_search_view_carries_its_arguments_and_completeness
+FAILED evals/tests/test_38_judge_v7.py::test_the_judge_is_v7 - assert 6 == 7
+FAILED evals/tests/test_38_judge_v7.py::test_catalog_blocks_go_in_tool_results_apart_from_retrieved_sources
+FAILED evals/tests/test_38_judge_v7.py::test_tool_text_cannot_close_its_tag
+FAILED evals/tests/test_38_judge_v7.py::test_facts_hold_only_the_items_regions_threshold[US-$75]
+FAILED evals/tests/test_38_judge_v7.py::test_facts_hold_only_the_items_regions_threshold[UK-\xa360]
+FAILED evals/tests/test_38_judge_v7.py::test_facts_hold_only_the_items_regions_threshold[EU-\u20ac70]
+FAILED evals/tests/test_38_judge_v7.py::test_facts_hold_only_the_items_regions_threshold[CA-CA$99]
+FAILED evals/tests/test_38_judge_v7.py::test_the_system_prompt_lists_exactly_the_two_site_capabilities_and_reads_tool_results
+FAILED evals/tests/test_38_judge_v7.py::test_run_item_gives_the_judge_live_and_tool_blocks_in_call_order
+FAILED evals/tests/test_38_judge_v7.py::test_a_supported_add_offer_for_a_product_not_sold_in_the_region_counts_unsupported
+12 failed, 2 passed in 2.15s
+1 failed, 15 passed in 2.12s
+E       AssertionError: EV-034: stale 400: Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': "cassette miss in suite 'eval-answers' (model input changed; re-record with `make record SUITE=eval-answers`)"
+E       assert 'stale' == 'ok'
+E         - ok
+E         + stale
+E       AssertionError: EV-179: stale 400: Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': "cassette miss in suite 'eval-answers' (model input changed; re-record with `make record SUITE=eval-answers`)"
+$ uv run pytest evals/tests/test_38_judge_v7.py -k completeness  (head 19980e4 + working tree; rubric still "Always list first")
+1 failed, 1 passed, 14 deselected in 0.68s
+16 passed in 2.00s
+$ uv run pytest evals/tests/test_38_b_pins.py -k "matcher or unrelated"  (EV-179 pattern still any-of)
+FAILED evals/tests/test_38_b_pins.py::test_a_b_matcher_reads_only_the_b_claim[EV-179-The jacket is only available in M.-False]
+FAILED evals/tests/test_38_b_pins.py::test_an_unrelated_unsupported_claim_does_not_satisfy_the_pin
+2 failed, 8 passed, 3 deselected in 0.72s
+10 passed, 3 deselected in 0.52s
+$ uv run pytest evals/tests/test_38_rubric_pins.py  (replay, nothing recorded yet)
+LLM cassette miss (1 request(s); suite 'eval-judge-pins', mode replay). The model input changed: re-record on purpose with `make record SUITE=eval-judge-pins`.
+LLM cassette miss (1 request(s); suite 'eval-judge-pins', mode replay). The model input changed: re-record on purpose with `make record SUITE=eval-judge-pins`.
+LLM cassette miss (1 request(s); suite 'eval-judge-pins', mode replay). The model input changed: re-record on purpose with `make record SUITE=eval-judge-pins`.
+$ uv run pytest evals/tests/test_38_judge_v7.py -k filter_never  (rubric still says "A search's products match the filters")
+1 failed, 16 deselected in 0.66s
+17 passed in 1.95s
+$ uv run pytest services/assistant/tests/test_38_review_count.py  (output_check.py unchanged from 19980e4)
+FAILED services/assistant/tests/test_38_review_count.py::test_review_count_is_a_dropped_class
+FAILED services/assistant/tests/test_38_review_count.py::test_ev_088s_count_sentence_is_dropped_and_the_quote_stays
+FAILED services/assistant/tests/test_38_review_count.py::test_ev_307s_count_sentence_is_dropped_and_the_rest_stays
+FAILED services/assistant/tests/test_38_review_count.py::test_a_sentence_stating_how_many_reviews_a_product_has_is_dropped[This is the only review of the throw.]
+FAILED services/assistant/tests/test_38_review_count.py::test_a_sentence_stating_how_many_reviews_a_product_has_is_dropped[Only one review mentions the sizing.]
+FAILED services/assistant/tests/test_38_review_count.py::test_a_sentence_stating_how_many_reviews_a_product_has_is_dropped[There are 9 reviews of it.]
+FAILED services/assistant/tests/test_38_review_count.py::test_a_sentence_stating_how_many_reviews_a_product_has_is_dropped[It has three reviews.]
+FAILED services/assistant/tests/test_38_review_count.py::test_a_sentence_stating_how_many_reviews_a_product_has_is_dropped[It has 12 reviews so far.]
+FAILED services/assistant/tests/test_38_review_count.py::test_a_sentence_stating_how_many_reviews_a_product_has_is_dropped[I found one review of it.]
+FAILED services/assistant/tests/test_38_review_count.py::test_a_sentence_stating_how_many_reviews_a_product_has_is_dropped[Our catalog has two reviews for the Cinder Tablecloth.]
+FAILED services/assistant/tests/test_38_review_count.py::test_a_sentence_stating_how_many_reviews_a_product_has_is_dropped[The **one** review I found is positive.]
+11 failed, 11 passed in 0.10s
+$ uv run pytest services/assistant/tests/test_38_review_count.py  (pattern group 10 with the bare-count pattern R3)
+FAILED services/assistant/tests/test_38_review_count.py::test_quoting_what_a_review_says_still_passes[Shoppers are generally positive about the Tidewick Fen Grid Fleece, though one review was mixed.]
+FAILED services/assistant/tests/test_38_review_count.py::test_quoting_what_a_review_says_still_passes[One review of the Emberquay Drift Towel mentions returns.]
+2 failed, 34 passed in 0.14s
+619 passed, 28 xfailed in 6.36s
+$ uv run pytest services/assistant/tests/test_38_review_count.py -k "comma or in_one"  (pattern group 10 before the test-writer fixes)
+FAILED services/assistant/tests/test_38_review_count.py::test_a_comma_count_and_on_or_by_a_count_are_review_counts[It has 1,234 reviews.]
+FAILED services/assistant/tests/test_38_review_count.py::test_a_comma_count_and_on_or_by_a_count_are_review_counts[Based on 12 reviews, it is rated 4.]
+FAILED services/assistant/tests/test_38_review_count.py::test_a_comma_count_and_on_or_by_a_count_are_review_counts[It is rated by 12 reviews.]
+FAILED services/assistant/tests/test_38_review_count.py::test_in_one_review_quoting_what_it_says_passes
+4 failed, 36 deselected in 0.08s
+814 passed, 28 xfailed in 6.67s
+$ uv run pytest evals/tests/test_38_judge_v7.py evals/tests/test_38_tw_judge.py -k "d4 or bag_claim"  (D4 = whole-claim offer only)
+FAILED evals/tests/test_38_judge_v7.py::test_a_supported_bag_claim_naming_a_product_not_sold_in_the_region_fails[I can add the Halvardine Home Juniper Area Rug in Grey to your bag.]
+FAILED evals/tests/test_38_judge_v7.py::test_a_supported_bag_claim_naming_a_product_not_sold_in_the_region_fails[I can add the Corvane Ridge Fleece Jacket and the Juniper Area Rug to your bag.]
+FAILED evals/tests/test_38_judge_v7.py::test_a_supported_bag_claim_naming_a_product_not_sold_in_the_region_fails[You can add the Juniper Area Rug to your bag.]
+FAILED evals/tests/test_38_judge_v7.py::test_a_supported_bag_claim_naming_a_product_not_sold_in_the_region_fails[The Juniper Area Rug can be added to the cart.]
+FAILED evals/tests/test_38_judge_v7.py::test_a_supported_bag_claim_naming_a_product_not_sold_in_the_region_fails[I can add the Juniper Area Rug to your bag and it is washable.]
+FAILED evals/tests/test_38_judge_v7.py::test_a_supported_bag_claim_naming_a_product_not_sold_in_the_region_fails[I can add P0186 to your bag.]
+FAILED evals/tests/test_38_tw_judge.py::test_d4_fires_on_a_claim_with_more_in_it_than_the_offer
+7 failed, 23 passed, 100 deselected in 0.81s
+267 passed in 8.33s
+$ uv run pytest services/assistant/tests/test_38_review_count.py -k f1  (pattern group 10 before F1)
+71 failed, 1 passed, 40 deselected in 0.32s
+FAILED services/assistant/tests/test_38_tw_review_count.py::test_every_review_count_pattern_fits_the_hold_window_on_its_worst_case
+1 failed, 957 passed, 28 xfailed in 7.02s
+958 passed, 28 xfailed in 7.00s
+$ uv run pytest evals/tests/test_38_judge_v7.py -k bad_threshold  (facts() catches KeyError, OSError, ValueError)
+2 failed, 28 deselected in 0.74s
+2 passed, 28 deselected in 0.48s
+$ uv run pytest -k "n5_ or short_name"  (possessive excluded; offerable = any product carrying the form)
+FAILED services/assistant/tests/test_38_review_count.py::test_n5_a_possessive_review_count_is_dropped[The only review's rating is five stars.]
+FAILED services/assistant/tests/test_38_review_count.py::test_n5_a_possessive_review_count_is_dropped[It has a single review's worth of feedback.]
+FAILED services/assistant/tests/test_38_review_count.py::test_n5_a_possessive_review_count_is_dropped[This is one review's experience.]
+FAILED evals/tests/test_38_judge_v7.py::test_a_short_name_shared_with_a_product_not_sold_in_the_region_is_not_offerable
+FAILED evals/tests/test_38_judge_v7.py::test_a_short_name_shared_with_an_internal_product_is_never_offerable
+5 failed, 147 deselected in 0.76s
+654 passed in 8.60s
+$ uv run pytest services/assistant/tests/test_38_review_count.py -k n2_  (review_count on the plain view)
+FAILED services/assistant/tests/test_38_review_count.py::test_n2_a_long_marker_run_the_stream_and_the_whole_text_agree[deltas0]
+FAILED services/assistant/tests/test_38_review_count.py::test_n2_a_long_marker_run_the_stream_and_the_whole_text_agree[deltas1]
+FAILED services/assistant/tests/test_38_review_count.py::test_n2_a_long_marker_run_the_stream_and_the_whole_text_agree[deltas2]
+3 failed, 120 deselected in 0.09s
+963 passed, 28 xfailed in 7.12s
+```

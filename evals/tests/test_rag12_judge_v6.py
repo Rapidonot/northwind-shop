@@ -79,7 +79,8 @@ class Fixed:
 
 
 def test_the_judge_is_v6() -> None:
-    assert JUDGE_VERSION == 6
+    # Row #38: v7 keeps v6's M1 and A-narrow, which every test below still pins.
+    assert JUDGE_VERSION == 7
 
 
 # ---- M1: re-kinding ---------------------------------------------------------------------------
