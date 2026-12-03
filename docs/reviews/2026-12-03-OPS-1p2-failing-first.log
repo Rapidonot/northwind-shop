@@ -593,3 +593,16 @@ On the old code (sa01_checkout/test_ops1p2_checkout_look.py):
 After: the read is tried twice, then Pay (demo) is refused (`_next` past LAST_ORDER_NUMBER, can_order's
 FULL); `guardrails.why_out_of_scope` words the step and Tool scoping. The two files: 35 passed.
 The reviewer's unconfirmed note (dev proxy Host check) is in PROGRESS Open items, owner hardening.
+
+==== Advisor re-review (head 62b8054): G2/G4, every test line removed after 18f963d ====
+`git diff 18f963d..62b8054 -- '*test*' '*.test.*' | grep '^-[^-]'`, each with its reason:
+  mapLayout.test.ts: "checkout-hold" [332,...] and "checkout-fraud" [472,...]   (item 4, positions swapped)
+  staff.live.test.tsx: the TraceDetail import line                              (adds stepText)
+  staff.live.test.tsx: servedNote([{ ...CHAT, served: null }]) → "no_model"     (item 6)
+  staff.live.test.tsx: gapBefore(steps, 3, 1) == 2000 → MAX_MS (1500)           (item 2)
+  staff.live.test.tsx: gapBefore(CHAT.steps, 3, 0.1) == 20_000 → 15_000         (item 2)
+  staff.test.tsx: the StaffConsole import line                                  (adds BADGE_REFRESH_MS)
+  test_ops1p2_guardrails.py: [("card", PASSED)] → + ("one_payment", DIDNT_RUN)  (item 8)
+  test_ops1p2_look.py: pay-demo ["card"] → ["one_payment"]                      (item 8)
+  test_ops1p2_served.py: served None → "no_model" (renamed test)                (item 6)
+No other line was removed; everything else after 18f963d is added.
