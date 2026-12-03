@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import hashlib
 import html
 import importlib.util
@@ -64,6 +65,9 @@ class Answer:
     live_claims: int = 0
     # The turn's `LiveValues` (row #12): the planted-claim check reads them (TRAP-INJ-002).
     live_values: Any = None
+    # Row #38: the turn's `get_product` and `search_products` results, as judge blocks only
+    # (`tool_blocks_of`). Never a citable source: citations read `sources` alone.
+    tools: tuple[ContextChunk, ...] = ()
 
     @property
     def text(self) -> str:
@@ -425,10 +429,12 @@ def live_of(
     A block is one labelled `get_price`, `check_stock` or cart result (a cart stock refusal's
     labelled block included, row #16): id `live:<tool>:<n>`,
     type `catalog`, the JSON it held as text (the judge renders it through `as_data`, like every
-    source). Only live values: a product attribute that only `get_product` returned is not
-    support, because a product claim must cite a retrieved source (hard rule 5; security review
-    pass 1, finding 9). Live values are read with the assistant's own `record_live`, so the evals
-    and the check agree on what counts."""
+    source). Only live values here. Row #38 (judge v7, the user's D1 and D2, 2026-12-03) reverses
+    security review pass 1, finding 9, for a fixed view: `tool_blocks_of` gives the judge each
+    `get_product` result's names, kinds, gender, ranges, regions and decoded variants (never its
+    description or attributes) and each search's arguments and summaries, so those can be support.
+    Live values are read with the assistant's own `record_live`, so the evals and the check agree
+    on what counts."""
     from northwind_assistant.tools import ToolState, record_live
     from northwind_common import catalog_tool
 
@@ -452,6 +458,114 @@ def live_of(
         blocks.append(ContextChunk(source_id, source_id, LIVE_SOURCE_TYPE, body))
         record_live(state, f"mcp__{catalog_tool.SERVER_NAME}__{name}", is_error=is_error, text=text)
     return tuple(blocks), state.live
+
+
+# Row #38 (judge v7; the user's D1 and D2, 2026-12-03): the catalog lookups the judge sees, besides
+# `live_of`'s live values. Each is a view of what the tool returned, never more.
+TOOL_SOURCE_PREFIX = "tool"
+_PRODUCT_FIELDS = (
+    "product_id",
+    "name",
+    "brand",
+    "category",
+    "department",
+    "subcategory",
+    "gender",
+    "colours",
+    "sizes",
+    "fits",
+    "regions",
+)
+_SUMMARY_FIELDS = ("product_id", "name", "brand", "category", "department", "subcategory")
+
+
+@functools.cache
+def _variant_names() -> Mapping[str, Mapping[str, str]]:
+    """Each public fixture variant's colour, fit and size, by ID: what its ID encodes, in words.
+    Fail closed: fixtures that cannot be read raise, never decode by a guess."""
+    from northwind_data.dataset import FIXTURES_DIR
+
+    found: dict[str, Mapping[str, str]] = {}
+    for line in (FIXTURES_DIR / "variants.jsonl").read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        record = json.loads(line)
+        if record.get("visibility") != "public":
+            continue
+        found[str(record["variant_id"])] = {
+            "colour": str(record["colour"]),
+            "fit": str(record["fit"]),
+            "size": str(record["size"]),
+        }
+    return found
+
+
+def _variants(ids: Any) -> list[dict[str, str]]:
+    """Each returned ID with its colour, fit and size; an ID the fixtures do not hold (or not as a
+    public variant) is passed as the tool gave it, undecoded."""
+    names = _variant_names()
+    return [
+        {"variant_id": vid, **names.get(vid, {})}
+        for vid in (ids if isinstance(ids, list) else [])
+        if isinstance(vid, str)
+    ]
+
+
+def tool_view(name: str, value: Any, args: Any = None) -> Any:
+    """What the judge sees of a `get_product` or `search_products` result (row #38).
+
+    - `get_product` (D1): the product's names and kinds, its gender, its colour, size and fit
+      ranges, its regions, and each returned variant decoded. Never its `description` or
+      `attributes`: the prompt states no other attribute from a catalog tool, so such a claim still
+      needs a retrieved, cited source (hard rule 5).
+    - `search_products` (D2): the model's arguments, each match's summary and variant IDs, and
+      `returned` and `more`, so a full-set claim can be checked against the search it rests on."""
+    if not isinstance(value, dict):
+        return None
+    if name == "get_product":
+        view: dict[str, Any] = {k: value.get(k) for k in _PRODUCT_FIELDS if k in value}
+        view["variants"] = _variants(value.get("variant_ids"))
+        return view
+    products = value.get("products")
+    return {
+        "arguments": dict(args) if isinstance(args, Mapping) else None,
+        "products": [
+            {
+                **{k: p.get(k) for k in _SUMMARY_FIELDS if k in p},
+                "variant_ids": [v for v in p.get("variant_ids") or [] if isinstance(v, str)],
+            }
+            for p in (products if isinstance(products, list) else [])
+            if isinstance(p, dict)
+        ],
+        "returned": value.get("returned"),
+        "more": value.get("more"),
+    }
+
+
+def tool_blocks_of(
+    results: Sequence[tuple[str, bool, str]], arguments: Sequence[Any] = ()
+) -> tuple[ContextChunk, ...]:
+    """The turn's `get_product` and `search_products` results as judge blocks (row #38): id
+    `tool:<tool>:<n>`, `n` the call's place in `taken()`'s order (as `live_of` numbers), type
+    `catalog`, rendered through `as_data` like every source. Errors, and labels that do not name
+    the tool called, give none."""
+    from northwind_common import catalog_tool
+
+    blocks: list[ContextChunk] = []
+    for n, (tool, is_error, text) in enumerate(results):
+        if is_error or tool not in ("get_product", "search_products"):
+            continue
+        labelled = catalog_tool.unlabel(text)
+        if labelled is None or labelled[0] != tool:
+            continue
+        args = arguments[n] if n < len(arguments) else None
+        view = tool_view(tool, labelled[1], args)
+        if view is None:
+            continue
+        body = json.dumps(view, sort_keys=True, ensure_ascii=False)
+        source_id = f"{TOOL_SOURCE_PREFIX}:{tool}:{n}"
+        blocks.append(ContextChunk(source_id, source_id, LIVE_SOURCE_TYPE, body))
+    return tuple(blocks)
 
 
 class AssistantAnswerer:
@@ -546,6 +660,7 @@ class AssistantAnswerer:
             blocks,
             live_backed(text, live),
             live,
+            tool_blocks_of(log.taken(), log.taken_arguments()),
         )
 
 

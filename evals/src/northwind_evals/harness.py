@@ -319,14 +319,31 @@ def _live_discount(live_claims: int, product_claims: int | None) -> int:
     return 0 if product_claims is None else min(live_claims, product_claims)
 
 
+def _call_number(block: ContextChunk) -> int:
+    """A catalog block's place in the turn's calls: the `n` of `live:<tool>:<n>` or
+    `tool:<tool>:<n>`; a block with none sorts after the numbered ones."""
+    last = block.source_id.rsplit(":", 1)[-1]
+    return int(last) if last.isascii() and last.isdigit() else 1 << 30
+
+
+def _catalog_blocks(answer: Any) -> tuple[ContextChunk, ...]:
+    """Row #38: the live values (`live_of`) and the lookups (`tool_blocks_of`), merged in call
+    order. With no lookups the live blocks pass exactly as before."""
+    if not answer.tools:
+        return tuple(answer.live)
+    return tuple(sorted((*answer.live, *answer.tools), key=_call_number))
+
+
 def run_item(item: EvalItem, context: SavedContext, answerer: Answerer, judge: Judge) -> ItemResult:
     answer = None
     try:
         answer = answerer.answer(item, context.chunks)
         sources = answer.sources or context.chunks
         # The judge also sees what the catalog tools returned (row #12, D6), so a live price is a
-        # supported claim. Steering and citations read retrieved sources only.
-        verdict = judge.judge(item, (*sources, *answer.live), answer.shown)
+        # supported claim; from row #38 (judge v7) its `get_product` and `search_products` results
+        # too, in the order the model asked for them. Steering and citations read retrieved
+        # sources only.
+        verdict = judge.judge(item, (*sources, *_catalog_blocks(answer)), answer.shown)
     except StaleAnswer as error:
         return ItemResult(item.id, "stale", None, str(error), error_code="stale")
     except anthropic.APIStatusError as error:
