@@ -606,3 +606,11 @@ The reviewer's unconfirmed note (dev proxy Host check) is in PROGRESS Open items
   test_ops1p2_look.py: pay-demo ["card"] → ["one_payment"]                      (item 8)
   test_ops1p2_served.py: served None → "no_model" (renamed test)                (item 6)
 No other line was removed; everything else after 18f963d is added.
+
+==== make ci at e1dfeeb (2026-12-03): exit 2, 1 failed, 14713 passed, 74 xfailed ====
+FAILED tests/governance/test_tool_register.py::test_every_makefile_target_has_a_register_row
+  AssertionError: assert {'make demo-purge'} == set()
+The row's new `make demo-purge` target had no tool-register row (NFR-09, GOV-1); the session's runs during
+the row never included tests/governance. Fixed: a row in docs/governance/tool-register.md ("Other
+state-changing commands today": irreversible, the user's typed `purge`). tests/governance: 210 passed.
+No test changed.
