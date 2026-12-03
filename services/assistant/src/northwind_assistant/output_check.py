@@ -2922,19 +2922,16 @@ def partner_text(shown: str) -> str:
 
 
 def partner_answer(model_text: str, shown: str) -> str:
-    """The partner's answer: `partner_text` of the checked text, and `PARTNER_DISCLOSURE` after it
-    unless it already ends with it (row #37, item 7, the user's addition 2, 2026-12-03; hard rule
+    """The partner's answer: `partner_text` of the checked text, and `PARTNER_DISCLOSURE` after it,
+    always (row #37, item 7, the user's addition 2, 2026-12-03; hard rule
     11: the partner surface has no banner). Until #37 only a disclosure the model wrote and the
     check dropped was replaced (security re-review 8, L1). `model_text`, what the model wrote since
     the last reset, no longer decides it; it is kept for the callers."""
     del model_text
-    text = partner_text(shown)
-    # Security re-review M1-open (hard rule 11; the user's words, "always ends with a disclosure"):
-    # no reading of what the model wrote about itself, which a partner can steer ("I'm no AI",
-    # look-alike letters, markdown) and test-writer F4 showed can be loose ("the AI-print hoodie").
-    # The answer ends with the fixed disclosure unless it already does.
-    if not text.rstrip().endswith(PARTNER_DISCLOSURE):
-        text = f"{text} {PARTNER_DISCLOSURE}".strip()
+    # The user's decision at stop 9 (2026-12-03), after two fix attempts that a partner could steer
+    # around (security re-reviews M1-open, M1-rest): the fixed disclosure is always appended; an
+    # answer that already ends with it shows it twice.
+    text = f"{partner_text(shown)} {PARTNER_DISCLOSURE}".strip()
     return text
 
 

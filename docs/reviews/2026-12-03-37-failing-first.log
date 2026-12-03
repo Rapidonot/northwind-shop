@@ -251,3 +251,20 @@ longer sentence ending in the disclosure's words ("It's not true that I'm an AI 
 appended. L-a (low): an earlier denial stands beside the closing disclosure. L-b (low, unconfirmed): no
 partner server renders the text yet; the appended line could fall inside an unclosed `<!--` or fence.
 M1 has now had two fix attempts that did not close it: stop 9, the user's choice (not fixed yet).
+
+## Stop 9 and the user's decisions (2026-12-03)
+
+The user: "Always append. It's the second failed fix on hard rule 11, so remove the cause rather than
+detect better. A duplicate disclosure on the partner channel is acceptable." L2: keep the brand and
+department line (identity). Footnotes: log for a later portal row.
+  M1 (third and last fix): partner_answer always appends PARTNER_DISCLOSURE. Before: test_m1_rest_… 3 of 4
+  failed ("It's not true that I'm an AI assistant." alone and after the order refusal, and the text already
+  ending with it). After: 4 pass.
+  Pins updated by design (they assumed a reading of the model's own words, now removed):
+  test_37_tw_partner.py (one disclosure → ends with it after partner_text; "stable when run again" → each run
+  appends one; the shown text's own disclosure decides nothing), test_36_pr2_completeness_partner.py::test_l1_…
+  (the already-ending case now shows it twice); test_37_check.py's "already ending is unchanged" removed (now
+  covered by test_m1_rest_…). 8 failed before these updates; 1,288 passed after.
+  The raw second re-review's two code fences lost their `python` tag (ruff format reformats Python fences in
+  Markdown); noted in the file; nothing else changed.
+make check after: the known batch and freeze list only.

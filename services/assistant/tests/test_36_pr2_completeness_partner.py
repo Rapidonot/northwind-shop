@@ -545,7 +545,11 @@ def test_l1_the_disclosure_is_added_when_none_was_written_and_not_when_one_is_ke
             "I'm an AI assistant. It is warm [P0003].",
             f"I'm an AI assistant. It is warm [P0003]. {PARTNER_DISCLOSURE}",
         ),
-        (f"It is warm [P0003]. {PARTNER_DISCLOSURE}", f"It is warm [P0003]. {PARTNER_DISCLOSURE}"),
+        # The user's decision at stop 9 (2026-12-03): always appended, a duplicate accepted.
+        (
+            f"It is warm [P0003]. {PARTNER_DISCLOSURE}",
+            f"It is warm [P0003]. {PARTNER_DISCLOSURE} {PARTNER_DISCLOSURE}",
+        ),
     ]:
         with ScriptedLLM() as llm:
             llm.reply_stream(text)

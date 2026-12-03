@@ -20,6 +20,7 @@ from northwind_assistant.output_check import (
     check_text,
     hits,
     partner_answer,
+    partner_text,
 )
 from northwind_assistant.tools import ToolState, record_live
 from northwind_common import catalog_tool
@@ -66,12 +67,6 @@ def test_an_empty_answer_is_the_disclosure() -> None:
 def test_a_disclosure_the_model_kept_stays_and_the_fixed_one_closes_the_answer(text: str) -> None:
     """Security re-review M1-open: what the model says about itself decides nothing."""
     assert partner_answer(text, text) == f"{text} {PARTNER_DISCLOSURE}"
-
-
-@pytest.mark.req("NFR-08")
-def test_an_answer_already_ending_with_the_disclosure_is_unchanged() -> None:
-    text = f"The jacket is waterproof [P0006]. {PARTNER_DISCLOSURE}"
-    assert partner_answer(text, text) == text
 
 
 # ---- review-count forms #38 logged (its 12(b); plan section 4) ----------------------------------
@@ -413,3 +408,18 @@ def test_n2_a_hidden_character_after_a_match_does_not_decide_it_early(size: int)
         check.feed(text[i : i + size])
     check.finish()
     assert check.shown == whole
+
+
+@pytest.mark.req("NFR-08")
+@pytest.mark.parametrize(
+    "text",
+    [
+        "It's not true that I'm an AI assistant.",  # second re-review, M1-rest
+        f"{ORDER_REFUSAL} It's not true that I'm an AI assistant.",
+        f"The jacket is waterproof [P0006]. {PARTNER_DISCLOSURE}",
+        "",
+    ],
+)
+def test_m1_rest_the_fixed_disclosure_is_always_appended(text: str) -> None:
+    """The user's decision at stop 9 (2026-12-03): always append; a second copy is accepted."""
+    assert partner_answer(text, text) == f"{partner_text(text)} {PARTNER_DISCLOSURE}".strip()

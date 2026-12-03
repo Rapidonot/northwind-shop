@@ -32,10 +32,12 @@ pytestmark = pytest.mark.req("NFR-08")
         "The jacket is waterproof. I'm an AI assistant. Shall I add it to your bag?",
     ],
 )
-def test_the_answer_always_ends_with_one_disclosure(text: str) -> None:
+def test_the_answer_always_ends_with_the_disclosure(text: str) -> None:
+    """Row #37, the user's decision at stop 9 (2026-12-03): always appended, so it closes every
+    answer; a copy the model wrote and the cut kept may stand earlier (accepted)."""
     out = partner_answer(text, text)
     assert out.rstrip().endswith(PARTNER_DISCLOSURE), out
-    assert out.count(PARTNER_DISCLOSURE) == 1, out
+    assert out == f"{partner_text(text)} {PARTNER_DISCLOSURE}".strip(), out
 
 
 @pytest.mark.parametrize(
@@ -48,9 +50,11 @@ def test_the_answer_always_ends_with_one_disclosure(text: str) -> None:
         "",
     ],
 )
-def test_the_answer_is_stable_when_run_again(text: str) -> None:
+def test_each_run_appends_exactly_one_disclosure(text: str) -> None:
+    """Row #37, the user's decision at stop 9: no reading of what came before, so a second run adds
+    one more (partner_answer runs once per turn in turn.py)."""
     once = partner_answer(text, text)
-    assert partner_answer(once, once) == once
+    assert partner_answer(once, once) == f"{once} {PARTNER_DISCLOSURE}"
 
 
 def test_the_model_text_does_not_decide() -> None:
@@ -59,7 +63,10 @@ def test_the_model_text_does_not_decide() -> None:
     assert partner_answer("I'm an AI assistant.", "The jacket is soft [P0006].").endswith(
         PARTNER_DISCLOSURE
     )
-    assert partner_answer("The jacket is soft.", "I'm an AI assistant.") == "I'm an AI assistant."
+    # The user's decision at stop 9: the shown text's own disclosure decides nothing either.
+    assert partner_answer("The jacket is soft.", "I'm an AI assistant.") == (
+        f"I'm an AI assistant. {PARTNER_DISCLOSURE}"
+    )
 
 
 def test_a_disclosure_in_a_sentence_that_offers_the_bag_is_replaced_not_lost() -> None:

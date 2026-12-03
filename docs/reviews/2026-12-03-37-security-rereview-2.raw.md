@@ -10,7 +10,7 @@
 
 ### M1-rest (medium, hard rule 11): the check matches the end of the text, not a whole sentence
 - **Where:** `/Users/rapido/Projects/northwind-shop/services/assistant/src/northwind_assistant/output_check.py:2928`
-  ```python
+  ```
   if not text.rstrip().endswith(PARTNER_DISCLOSURE):
   ```
 - **What is wrong:** `PARTNER_DISCLOSURE` is `"I'm an AI assistant."` (line 2857). `endswith` also accepts that string when it is the end of a longer sentence the model wrote. So a sentence that ends in those exact words, but denies them, counts as the disclosure, and nothing is appended.
@@ -20,7 +20,7 @@
 - **Fix (tightening only):** pick one.
   - Always append, and accept a second copy when the model wrote the sentence itself.
   - Or skip the append only when the disclosure is a whole sentence. That means the text before it, after `rstrip`, is empty or ends in a sentence stop (`[.!?]` with optional citations, as `_PARTNER_STOP` defines it), followed by whitespace. For example:
-    ```python
+    ```
     re.search(r"(?:\A|[.!?](?:[ \t]*\[[^\[\]\n]{1,64}\])*\s+)" + re.escape(PARTNER_DISCLOSURE) + r"\s*\Z", text)
     ```
   - Add tests: "It's not true that I'm an AI assistant." gets the disclosure appended, both alone and after `ORDER_REFUSAL`.
@@ -84,3 +84,5 @@ When the text already ends with the disclosure plus trailing whitespace, for exa
 - `/Users/rapido/Projects/northwind-shop/services/assistant/tests/test_37_check.py`
 - `/Users/rapido/Projects/northwind-shop/services/assistant/tests/test_36_pr2_completeness_partner.py`
 - `/Users/rapido/Projects/northwind-shop/services/assistant/tests/test_36_pr2_tw_decisions_2026_12_02.py`
+
+(Recorder's note: the two code fences above were tagged `python` in the report; the tags were removed so `ruff format`, which formats Python fences in Markdown, leaves the code as the reviewer wrote it. Nothing else was changed.)
