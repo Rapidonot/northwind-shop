@@ -1,0 +1,144 @@
+# Row #37 failing-first log (plan docs/reviews/2026-12-03-37-plan.md)
+
+## Section 2: search_products (D2 text word by word, D3 the caller's region), mcp-catalog
+
+Before the fix (`f0e1290` code, the new test file only):
+  uv run pytest services/mcp-catalog/tests/test_37_search.py
+  14 failed, 12 passed (after two corrections to the test file itself, below)
+  failed: test_ev179_rain_jacket_finds_the_quarry_storm_jacket; test_word_order_case_plural_and_brand
+  [4 cases]; test_the_description_says_name_or_type; test_a_product_not_sold_in_the_region_is_not_returned
+  [4 cases]; test_every_result_is_sold_in_the_callers_region[UK, EU]; test_the_count_and_more_flag_are_
+  after_the_region_filter; (and the no-region test, removed: see below)
+  passed before, by design: test_every_word_must_match, test_a_name_substring_still_matches [4],
+  test_every_result_is_sold_in_the_callers_region[US, CA], test_a_us_caller_still_gets_the_us_only_
+  products, test_an_internal_product_is_still_hidden_from_a_shopper [4] (guards, not the bug)
+
+Test-file corrections before the fix (my own new tests, not existing pins):
+  - a no-region caller: a shopper token needs a region (`mint` refuses), and the only regionless
+    catalog caller (`catalog-subagent`, staff) holds no catalog read tool (permission refusal), so no
+    caller without a region can search; the test was removed and the docstring says so.
+  - the knitwear count: two US/CA-only knitwear products, not one; the test now counts them.
+
+After the fix: test_37_search.py 25 passed; services/mcp-catalog (not integration) 737 passed.
+
+Existing tests changed by design (plan D2/D3; each proven to change for that alone):
+  - test_18_step0_stock.py::test_the_model_visible_tool_list_is_unchanged: re-pinned
+    dfb0c522… -> aa0ae1f4…; with search_products' description and `text` schema line put back, the
+    digest is dfb0c522… again (computed from TOOLS, as the test does).
+  - test_sa01_portal_tools.py::test_the_assistants_catalog_listing_is_unchanged_since_the_base:
+    re-pinned dc53e1b2… -> c15395c7…; with the same two strings put back, dc53e1b2… again (computed
+    through the running server's tools/list, as the test does).
+  - test_36_pr2_tw_search.py DraftCatalog: P0004's 60 invented variants had no price, so D3 read P0004
+    as not sold anywhere; the double now prices them as P0004's first real variant. The assertion is
+    unchanged.
+  - The portal's browse_products shares `_matches`; it keeps the old whole-text name match
+    (`text_words=False`), so test_sa01_portal_tools.py::test_browse_filters_by_department_and_name_text
+    is unchanged and passes.
+  - services/assistant/tests/test_tool_surface.py ATTACHED (and SIGNED_IN_ATTACHED, which shares the
+    entry): search_products re-pinned c24e7447…/839d821b… -> 9daa95c7…/e5cb38b7…; with the two strings
+    put back, c24e7447…/839d821b… again. Failed before the re-pin: test_the_attached_surface_is_frozen,
+    test_the_signed_in_surface_is_frozen (index 7, search_products only).
+
+## Section 1, C3: search-result name-only cards (services/assistant tools.py)
+
+Before the fix: uv run pytest services/assistant/tests/test_37_search_cards.py
+  11 failed, 19 passed. Failed: each card test (one card per product; any well-formed search, 4
+  argument sets; more: true; a text search; name only; at most twenty; an existing source kept; the
+  check keeps a card citation). Passed before, by design: the guards (12 malformed entries, 6 non-
+  search or failed results, and a citation with no search still dropped).
+After: 30 passed. services/assistant (not integration, not e2e, -n auto): 4,269 passed, 45 xfailed
+  once the tool-surface pin above was re-pinned (2 failed before it, both that pin).
+
+C3, the eval side (evals/src answerers.py: search_cards_of, with_search_cards; Answer.sources):
+  Written after the code, so run against the code stashed (`git stash push evals/src/northwind_evals/
+  answerers.py`, then popped, no git errors): evals/tests/test_37_cards_eval.py: collection error
+  (search_cards_of and with_search_cards do not exist). With the code: 8 passed. One test corrected:
+  payload_hits reads no citation marker before or after, so its "before" half was wrong and was removed.
+  Recorded-requests surface pin (test_every_recorded_request_offers_the_frozen_surface) fails for
+  assistant-smoke and assistant-redteam until the batch re-records them (a replay miss, listed).
+
+## Section 1, D1: assistant_id's tools part (evals/src answerers.py)
+
+Before: uv run pytest evals/tests/test_37_assistant_id.py: 6 failed, 4 passed. Failed: the format, the
+four "an edit changes its part alone" cases, the module-bytes test. Passed before, by design: the three
+gate tests (identity_mismatches already fails on any part before `:check-`) and the A2A stale-not-
+malformed test. One fix to the test file itself before the code: Baseline needs `summary`.
+After: 10 passed. integrity.py is unchanged on purpose: its refinement-replacement rule reads the prompt
+part only, and widening it to the tools part would loosen a check (stop 5).
+  - evals/tests/test_rag08b_adapter.py::test_the_assistant_id_names_the_model_prompt_and_check: the format
+    pin updated for the tools part (by design, D1); it failed on parts[4] before the update.
+
+## Section 4: the output check
+
+Pattern 7 (the row's verbatim fix): before, test_36_pr2_tw_decisions_2026_12_02.py -k stream_is_split:
+  4 passed, 1 xfailed (strict: [We only carry two linen sheet sets.-2]). After the fix: XPASS(strict),
+  so 1 failed; the marker removed (STREAM_CLAIMS = CLAIMS), then the file passes in full.
+
+Item 7 (the user's addition 2): the partner answer always ends with a disclosure.
+  Before: test_37_check.py: 6 failed, 3 passed (the 3 "a kept disclosure is not repeated" guards).
+  After: 9 passed. #36 pins updated by design (the old rule "no disclosure when the model wrote none"),
+  each to expect `PARTNER_DISCLOSURE` appended, every other assertion unchanged:
+    test_36_pr2_tw_decisions_2026_12_02.py: test_an_answer_opening_with_the_order_refusal_is_exactly_the_
+    refusal (5 cases; partner_text still exactly the refusal), test_a_sentence_offering_the_bag_cart_or_
+    checkout_is_dropped (5), test_an_offer_on_its_own_line_leaves_no_blank_line, test_text_with_no_offer_
+    is_unchanged (4; partner_text still unchanged), test_no_disclosure_is_added_when_the_model_made_none
+    (renamed test_the_disclosure_is_added_when_the_model_made_none, reversed);
+    test_36_pr2_completeness_partner.py: test_the_partner_gets_one_cut_answer_and_never_the_offer,
+    test_l1_no_disclosure_is_added_when_none_was_written_or_one_is_kept (renamed; first case reversed,
+    the kept-disclosure case unchanged).
+  18 failed before the pin updates, 202 passed after (the three files).
+
+Review-count forms (#38's 12(b)), pattern group 10:
+  Before: test_37_check.py: 200 failed (25 DROPPED_37 forms x hits/drop + 8 delta sizes), 107 passed
+  (attribution kept at every delta size, disclosure tests, and the width test against the old group).
+  After: 307 passed; with test_38_tw_review_count.py and test_38_review_count.py, 687 passed; services/
+  assistant (not integration, not e2e): 4,577 passed, 44 xfailed (one fewer: pattern 7's), 2 failed
+  (the recorded-surface replay misses above).
+  Hold window: my first worst-case list was not the worst. Measured honestly, a second adjective in the
+  general group reached 75 and spelled hundreds 68 (L = 64; #38's group already sat at exactly 64). Both
+  became narrow patterns with one- or two-space gaps (two adjectives: 63; hundreds, no adjective: 53),
+  and "upwards of" / "fewer than" keep one space; the widest of the group is still exactly 64.
+  Added: separator counts ("," "·" "|" "•"), a count opening a line or bullet, "Reviews: 120", "+",
+  "a dozen", "a thousand", spelled hundreds, received/left/earned/gathered/collected/boasts, "more  than",
+  "at  least", "less  than", two adjectives, a digit adjective. Each separator and line form needs the
+  count to end its clause, so attribution ("Overall, two reviews say …") passes (pinned in KEPT_37).
+  Not added: emphasis inside a word ("re**view**", still #38's pinned gap); a line break inside the
+  phrase (never read, by design); a count at the very end of an answer with no punctuation after it
+  (the clause end must be a character, so the stream and the whole text agree).
+
+## Section 3: the prompt (one batched change)
+
+test_37_prompt.py (each rule present, word for word): with prompt.py as at f0e1290, 10 failed; with the
+change, 10 passed (prompt.py copied aside and back, no git command).
+#36 wording pin updated by design: test_36_pr2_prompt.py::test_a_list_question_with_a_condition_uses_the_
+  filtered_search[words2] now names the tightened rule (filters and no text; exactly that search's set).
+To re-pin at the prompt's freeze (#36's precedent), with the revert proof: test_chk06_orders_attached.py
+  MAIN_PROMPTS (US, CA, UK, EU), failing until then.
+
+R9-1 (the user's D5, "same sentence", 2026-12-03): FullSearch records; the claim is held to its sentence's
+end (at most 2L, in the stream and the whole text alike) and passes only if its sentence cites products,
+all from one full search with the claimed count, naming that search's brand filter if it had one.
+  Before (output_check.py and tools.py at f0e1290, stashed and popped, no git errors), with
+  LiveValues(full_searches={1}) after a linen search:
+    'It is the only one in our catalog.' -> KEPT            (case 1 open)
+    'It is the only one in our catalog [P0030].' -> KEPT    (case 1 open, another product)
+    'It is the only one in our catalog [P0173].' -> KEPT    (case 2 open: no brand read)
+  After: test_37_check.py R9-1 section, 65 cases (5 backed x whole and 8 stream sizes, 7 dropped forms,
+  the list after a dropped intro, "these are all" (no form the check reads; unchanged), past 2L, a
+  variant citation, the record's products and brand, a malformed ID): all pass.
+  My own tests corrected before passing: citation_ids takes the text inside the brackets (a bug in my
+  first _cited_products, found by the tests); "our only" and "the only ones" state no count (#36's R9-2),
+  so the backed and case-2 examples use "the only one in our catalog"; a variant ID must be among seen.
+  #36 pins converted by design (39 failed on the record type and on uncited claims; 193 pass after):
+    test_36_pr2_tw_decisions_2026_12_02.py: CLAIMS each cite [P0006] in their own sentence; full() builds
+    FullSearch records; record() returns the records' counts; the emphasised claim and the recorded-
+    full-search claim cite a product of their search. Wrong-count and no-search drops unchanged.
+    test_36_pr2_completeness_partner.py: full() builds records over the file's product IDs; cited() adds
+    a citation of a searched product to an uncited claim; after_search() takes the products the claim
+    cites (EV-031: P0128, EV-196: P0131); searched() returns counts; live_of's record is compared whole.
+  Prompt: the completeness rule now asks for the products named and cited in the same sentence first
+  (test_37_prompt.py pins it).
+
+make check at this point: 7,525 passed, 9 skipped, 46 xfailed; 9 failed + 1 error, all on the batch or
+freeze list (test_37_card_pin (miss; its teardown error is the same miss), test_38_b_pins EV-034/EV-179,
+MAIN_PROMPTS x4, the recorded tool surface x2). services/gateway: 832 passed.

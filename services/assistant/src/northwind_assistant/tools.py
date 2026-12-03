@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Protocol
 
-from northwind_assistant.output_check import LiveValues, Source
+from northwind_assistant.output_check import FullSearch, LiveValues, Source
 from northwind_assistant.rag_client import SearchResult
 from northwind_common import catalog_tool
 from northwind_common.cards import contains_card_data
@@ -193,19 +193,50 @@ def record_live(
             state.live.stock[variant] = on_hand
 
 
+# Row #37, C3: the most search cards one result adds, mcp-catalog's `MAX_LIMIT` for a search.
+MAX_SEARCH_CARDS = 20
+
+
+def _search_cards(state: ToolState, products: Any) -> None:
+    """Row #37, C3 (plan section 1, approved by the user 2026-12-03): each product a search returned
+    becomes a name-only card, so a list answer can cite it and the portal draws it. Its source is
+    its product ID and name only (row #16's alternatives precedent): no attribute, price or stock
+    (hard rule 2). A card backs only the product's identity (the user's addition 1). All or none:
+    one entry that is not a plain product ID and one-line name adds no card at all."""
+    if not isinstance(products, list):
+        return
+    cards: list[Source] = []
+    for product in products[:MAX_SEARCH_CARDS]:
+        card = (
+            _name_card(product.get("product_id"), product.get("name"))
+            if isinstance(product, dict)
+            else None
+        )
+        if card is None:
+            return
+        cards.append(card)
+    _add_cards(state, cards)
+
+
 def _record_search(state: ToolState, body: Any, args: Any) -> None:
-    """Row #36 PR 2 (the output check's pattern group 9; security re-review 8, M1, the user's option
+    """Row #37, C3: first the result's name-only cards (`_search_cards`), whatever the arguments.
+
+    Row #36 PR 2 (the output check's pattern group 9; security re-review 8, M1, the user's option
     (b)): a search that returned its full set for a catalog filter. `args`, what the model asked
     for, needs at least one filter other than `text` and no `text` (a name match is no catalog
     scope); the result needs at least one product, `more: false` and `returned` agreeing with the
-    list. Only its count is kept; nothing from the products reaches the check."""
-    if not isinstance(body, dict) or not isinstance(args, Mapping):
+    list. Row #37 (R9-1, D5): its count, its product IDs and its brand filter are kept
+    (`FullSearch`); nothing else from the products reaches the check."""
+    if not isinstance(body, dict):
+        return
+    _search_cards(state, body.get("products"))
+    if not isinstance(args, Mapping):
         return
     filters = set(args) - {"limit"}
     if "text" in filters or not filters:
         return
     products, returned, more = body.get("products"), body.get("returned"), body.get("more")
-    if (
+    if not (
         more is False
         and isinstance(products, list)
         and products
@@ -213,7 +244,20 @@ def _record_search(state: ToolState, body: Any, args: Any) -> None:
         and not isinstance(returned, bool)
         and returned == len(products)
     ):
-        state.live.full_searches.add(returned)
+        return
+    # Row #37 (R9-1, D5): the record keeps the products and the brand filter too, so a claim is
+    # tied to its search. All or none: a product that is not a plain product ID adds no record.
+    ids = [p.get("product_id") if isinstance(p, dict) else None for p in products]
+    if not all(isinstance(i, str) and _ALT_PRODUCT.fullmatch(i) for i in ids):
+        return
+    brand = args.get("brand")
+    state.live.full_searches.add(
+        FullSearch(
+            returned,
+            frozenset(str(i) for i in ids),
+            brand.strip().casefold() if isinstance(brand, str) and brand.strip() else None,
+        )
+    )
 
 
 def _amount(value: Any) -> Decimal | None:

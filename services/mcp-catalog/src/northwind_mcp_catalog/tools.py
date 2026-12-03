@@ -204,9 +204,46 @@ def _fold(value: str) -> str:
     return value.strip().casefold()
 
 
-def _matches(product: Product, filters: Mapping[str, str]) -> bool:
+def _word_in(word: str, haystack: str) -> bool:
+    """Row #37, D2: a word, or its singular ("jackets", "dresses"), is part of the haystack."""
+    if word in haystack:
+        return True
+    if word.endswith("es") and len(word) > 3 and word[:-2] in haystack:
+        return True
+    return word.endswith("s") and len(word) > 2 and word[:-1] in haystack
+
+
+def _text_matches(product: Product, text: str) -> bool:
+    """Row #37, D2 (EV-179): every word of `text` is part of the product's name, subcategory (`_`
+    read
+    as a space), department or brand. The old whole-text name match is kept: each word of a part of
+    the name is a part of the name."""
+    haystack = " ".join(
+        _fold(value or "").replace("_", " ")
+        for value in (product.name, product.subcategory, product.department, product.brand)
+    )
+    words = text.split()
+    return bool(words) and all(_word_in(word, haystack) for word in words)
+
+
+def _sold_in_region(server: CatalogServer, claims: Claims, product: Product) -> bool:
+    """Row #37, D3 (EV-182, EV-194; RAG-11): sold in the token's region by `get_price`'s rule, a
+    visible variant with a live price there. A caller with no region is not narrowed (none can
+    call `search_products` today)."""
+    region = claims.region
+    if region is None:
+        return True
+    return any(
+        _sees(claims, v.visibility) and server.catalog.price(v.variant_id, region) is not None
+        for v in server.catalog.variants_of(product.product_id)
+    )
+
+
+def _matches(product: Product, filters: Mapping[str, str], *, text_words: bool = False) -> bool:
     """Every filter must match; a field the product does not have (null, as `gender` is for home
-    goods) matches no filter value."""
+    goods) matches no filter value. `text_words` (row #37, D2, `search_products` only): `text` is
+    read word by word over the name and type; otherwise, as the portal's browse reads it, the whole
+    text is part of the name."""
     fields: dict[str, str | None] = {
         "category": product.category,
         "department": product.department,
@@ -217,7 +254,8 @@ def _matches(product: Product, filters: Mapping[str, str]) -> bool:
     lists = {"colour": product.colours, "size": product.sizes, "fit": product.fits}
     for key, wanted in filters.items():
         if key == "text":
-            if wanted not in _fold(product.name):
+            found = _text_matches(product, wanted) if text_words else wanted in _fold(product.name)
+            if not found:
                 return False
         elif key in fields:
             value = fields[key]
@@ -391,7 +429,8 @@ async def search_products(
         p
         for p in server.catalog.products()
         if _sees(claims, p.visibility)
-        and _matches(p, filters)
+        and _matches(p, filters, text_words=True)
+        and _sold_in_region(server, claims, p)
         and _has_attributes(p, wanted)
         and (priced is None or p.product_id in priced)
     ]
@@ -529,8 +568,9 @@ _READ_ONLY = t.ToolAnnotations(read_only_hint=True, open_world_hint=False)
 
 DESCRIPTIONS = {
     SEARCH_PRODUCTS: (
-        "Find products in the Northwind catalog by structured filters: text (part of the product "
-        "name), category, department, subcategory, brand, gender, colour, size, fit; attribute "
+        "Find products sold in the shopper's region by structured filters: text (words from the "
+        "product's name or type; every word must match), category, department, subcategory, "
+        "brand, gender, colour, size, fit; attribute "
         "bounds as <name>_min and <name>_max for weight_g, fill_power, thread_count, gsm, "
         "pocket_depth_in, inseam_in, waterproof_rating_mm and upf; country_of_origin, pile, "
         "water_protection, insulation and fill (exact), material (contained text) and packable "
@@ -575,7 +615,7 @@ DESCRIPTIONS = {
 SCHEMAS = {
     SEARCH_PRODUCTS: _schema(
         {
-            "text": _string("Part of the product name, e.g. 'rain jacket'."),
+            "text": _string("Words from the product's name or type, e.g. 'rain jacket'."),
             "category": _string("e.g. 'apparel' or 'home'."),
             "department": _string("e.g. 'Jackets'."),
             "subcategory": _string("e.g. 'rain_shell'."),

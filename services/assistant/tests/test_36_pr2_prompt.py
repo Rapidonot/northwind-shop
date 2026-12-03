@@ -178,8 +178,11 @@ def test_12_nothing_is_written_between_order_tool_calls() -> None:
     [
         "For a list question with a condition",
         "call search_products with those filters first",
-        'Say "these are all" or that you couldn\'t find any only when a filtered search_products '
-        "returned more: false",
+        # Row #37 (plan section 3, approved 2026-12-03): tightened to the search with those filters
+        # and no text, and to exactly the products it returned.
+        'Say "these are all", "only", "the only one" or "every", or that you couldn\'t find '
+        "any, only right after a search_products with those filters and no text that returned "
+        "more: false",
         'otherwise say "here are some" and offer to show more',
     ],
 )

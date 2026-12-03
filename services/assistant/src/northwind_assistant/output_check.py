@@ -354,7 +354,11 @@ _COMPLETENESS = (
     rf"{_B0}all{_H}{_SMALL_COUNT}{_H}(?:of{_H})?our{_B1}",
     rf"{_B0}all{_H}{_SMALL_COUNT}{_B1}[^.!?\n,;]{{0,20}}?{_B0}{_CATALOG_SCOPE}",
     rf"{_B0}our{_H}only{_B1}",
-    rf"{_B0}we{_H}only{_H}(?:carry|sell|stock|have|offer|make|list){_B1}(?:{_H}{_SMALL_COUNT}{_B1})?",
+    # Row #37 (#36 PR 2's third test-writer pass, the fix written in the row): the next word (a
+    # count, another number, or a word of at most 15 letters) or punctuation must follow, so the
+    # stream's match stays open until it arrives and decides as the whole text does.
+    rf"{_B0}we{_H}only{_H}(?:carry|sell|stock|have|offer|make|list)"
+    rf"(?:{_H}(?:{_SMALL_COUNT}|\d{{1,4}}|[^\W\d_]{{1,15}}){_B1}|(?=[.!?,;:\n]))",
 )
 # The count a completeness claim states (M1), read inside the match only: a count after "only",
 # "all" or the verb; else 1 for "the one", "the only one" or "only option/match/choice/product/
@@ -392,28 +396,77 @@ _CLAIMED_ONE = re.compile(rf"{_B0}the{_H}(?:only{_H})?one{_B1}|{_B0}only{_H}{_ON
 # line break inside the phrase, "+" after a count, two adjectives, "a dozen", "a thousand", and
 # verbs outside the existence list ("received", "left", "boasts"; re-review N1).
 _G = _H
+# Row #37 (#38's 12(b), the forms #38 logged): "+" after a figure ("100+"), "a dozen" and "a
+# thousand". The group's widest pattern was exactly L wide (#38's 12(c)): "upwards of", "a handful
+# of",
+# an adjective and "reviews", five gap characters each. So every addition is no wider than what it
+# joins, and the wider forms (hundreds spelled out, two adjectives) are their own patterns below,
+# with gaps of one or two spaces.
+_FIGURE = r"(?:\d{1,3}(?:,\d{3}){1,2}|\d{1,3}(?:\.\d)?k|\d{1,7})\+?"
+_HUNDREDS = rf"(?:{_UNITS})[^\S\n]hundred(?:[^\S\n](?:and[^\S\n])?{_TENS_UNITS})?"
 _REVIEW_COUNT_WORD = (
-    rf"(?:\d{{1,3}}(?:,\d{{3}}){{1,2}}|\d{{1,3}}(?:\.\d)?k|\d{{1,7}}|{_TENS_UNITS}|a{_G}hundred|"
+    rf"(?:{_FIGURE}|"
+    rf"{_TENS_UNITS}|a{_G}(?:hundred|thousand|dozen)|"
     rf"(?:dozens|hundreds|thousands){_G}of|a{_G}single|a{_G}couple{_G}of|several|a{_G}few|many|"
     rf"a{_G}handful{_G}of)"
 )
-_REVIEWS = rf"(?:[a-z][a-z-]{{0,11}}{_G})?reviews?{_B1}"
+# Row #37: the adjective may hold a digit ("120 5-star reviews"); two adjectives are the narrow
+# pattern below.
+_REVIEW_ADJECTIVE = r"[a-z0-9][a-z0-9-]{0,11}"
+_REVIEWS = rf"(?:{_REVIEW_ADJECTIVE}{_G})?reviews?{_B1}"
 _REVIEW_EXISTS = (
     r"(?:has|have|had|got|found|find|is|are|was|were|there['’]s|with|from|across|among|of|on|by|"
-    r"the|our|its|their|all|just)"
+    r"the|our|its|their|all|just|"
+    # Row #37 (#38's re-review N1): the verbs outside the existence list.
+    r"received|left|earned|gathered|collected|boasts?)"
 )
-# Two-word hedges take one space between their words, so the widest pattern stays within L.
+# Two-word hedges take one space between their words, so the widest pattern stays within L; row #37
+# ("more  than") allows two where the hedge stays within the widest one-space hedge ("upwards of",
+# 10).
 _REVIEW_HEDGE = (
-    r"(?:over|more than|at least|nearly|almost|around|about|roughly|upwards of|fewer than|"
-    r"less than|under)"
+    r"(?:over|more[^\S\n]{1,2}than|at[^\S\n]{1,2}least|nearly|almost|around|about|roughly|"
+    r"upwards of|fewer than|less[^\S\n]{1,2}than|under)"
 )
+# Row #37: where a count that opens its own clause ends it. A count followed by punctuation, a
+# bracket's close or the line's end states how many reviews there are; one followed by what the
+# reviews say is attribution ("Overall, two reviews say it runs small") and passes. The next
+# character must be there: until it arrives "review" holds the phrase.
+_REVIEW_CLAUSE_END = r"(?=[^\S\n]{0,2}[.!?,;:)\]|·•\n])"
 _REVIEW_COUNT = (
     rf"{_B0}(?:the|our|its|their|this|that){_G}(?:only|one|single|sole)(?:{_G}one)?{_G}{_REVIEWS}",
     rf"{_B0}only{_G}(?:{_REVIEW_COUNT_WORD}{_G})?{_REVIEWS}",
     rf"{_B0}{_REVIEW_EXISTS}{_G}{_REVIEW_COUNT_WORD}{_G}{_REVIEWS}",
     rf"{_B0}{_REVIEW_HEDGE}{_G}{_REVIEW_COUNT_WORD}{_G}{_REVIEWS}",
     rf"\((?:{_G})?{_REVIEW_COUNT_WORD}{_G}{_REVIEWS}",
+    # Row #37: a count after a comma or another separator ("4.5 stars, 120 reviews", "· 120
+    # reviews", "| 120 reviews"), and a count opening a line or a bullet ("- 120 reviews").
+    rf"[,·|•](?:{_G})?{_REVIEW_COUNT_WORD}{_G}{_REVIEWS}{_REVIEW_CLAUSE_END}",
+    rf"(?:^|(?<=\n))[^\S\n]{{0,3}}(?:[-*•][^\S\n]{{1,3}})?{_REVIEW_COUNT_WORD}{_G}{_REVIEWS}"
+    rf"{_REVIEW_CLAUSE_END}",
+    # Row #37: a label and its figure ("Reviews: 120").
+    rf"{_B0}reviews?(?:{_G})?[:=](?:{_G})?\d{{1,7}}\+?",
+    # Row #37, narrow, one or two spaces between words: hundreds spelled out ("two hundred and fifty
+    # reviews"; with no adjective, which would pass L) and two adjectives ("one verified customer
+    # review").
+    rf"{_B0}(?:{_REVIEW_EXISTS}|{_REVIEW_HEDGE}|only)[^\S\n]{{1,2}}{_HUNDREDS}[^\S\n]{{1,2}}"
+    rf"reviews?{_B1}",
+    rf"{_B0}(?:{_REVIEW_EXISTS}|{_REVIEW_HEDGE}|only)[^\S\n]{{1,2}}(?:{_FIGURE}|{_TENS_UNITS})"
+    rf"[^\S\n]{{1,2}}{_REVIEW_ADJECTIVE}[^\S\n]{{1,2}}{_REVIEW_ADJECTIVE}[^\S\n]{{1,2}}reviews?{_B1}",
 )
+
+
+_PRODUCT_CITED = re.compile(r"(P\d{4})(?:-[A-Z0-9-]+)?", re.ASCII)
+
+
+def _cited_products(sentence: str) -> frozenset[str]:
+    """Row #37: the product IDs a sentence cites, a variant ID read as its product."""
+    found: set[str] = set()
+    for citation in _CITATION.finditer(sentence):
+        for part in citation_ids(citation.group()[1:-1]):
+            matched = _PRODUCT_CITED.fullmatch(part)
+            if matched:
+                found.add(matched.group(1))
+    return frozenset(found)
 
 
 def claimed_count(text: str, start: int, end: int) -> int | None:
@@ -940,6 +993,17 @@ class Source:
         return self.source_type == "document" and self.source_id.startswith("POL-")
 
 
+@dataclass(frozen=True)
+class FullSearch:
+    """Row #37 (R9-1, the user's D5, "same sentence", 2026-12-03): one `search_products` result this
+    turn that is a full set for a catalog filter. `count` is its `returned`, `products` the product
+    IDs it returned, `brand` the folded `brand` filter the model gave, or None."""
+
+    count: int
+    products: frozenset[str]
+    brand: str | None = None
+
+
 @dataclass
 class LiveValues:
     """Price and stock values the catalog tools returned this turn (row #12, RAG-09; hard rule 2).
@@ -950,12 +1014,14 @@ class LiveValues:
 
     prices: set[tuple[Decimal, str]] = field(default_factory=set)
     stock: dict[str, int] = field(default_factory=dict)
-    # Row #36 PR 2 (pattern group 9; security re-review 8, M1, the user's option (b)): the
-    # `returned` count of each `search_products` result this turn that is a full set for a catalog
-    # filter: at least one non-`text` filter, no `text` filter (a name match is no catalog scope),
-    # `more: false` and at least one product. A completeness claim passes only when its count is
-    # one of these.
-    full_searches: set[int] = field(default_factory=set)
+    # Row #36 PR 2 (pattern group 9; security re-review 8, M1, the user's option (b)): each
+    # `search_products` result this turn that is a full set for a catalog filter: at least one
+    # non-`text` filter, no `text` filter (a name match is no catalog scope), `more: false` and at
+    # least one product. Row #37 (R9-1, D5): a record of its count, products and brand filter, not
+    # its count alone. A completeness claim passes only when its sentence cites products, all from
+    # one such search with the claimed count, and names that search's brand filter if it had one
+    # (`OutputCheck._completeness_backed`).
+    full_searches: set[FullSearch] = field(default_factory=set)
 
 
 _DOLLARS = frozenset({"USD", "CAD", "AUD"})
@@ -1638,8 +1704,7 @@ class OutputCheck:
         if pattern.exempt == "duration":
             return False  # decided in `_first_match`: the policy-word gate, then `_vouched`
         if pattern.exempt == "full_search":
-            count = claimed_count(view.text, start, end)
-            return count is not None and count in self.live.full_searches
+            return bool(self._completeness_backed(view, found, final=True))
         span = re.sub(r"\s+", " ", view.text[start:end])
         if (
             pattern.cls == "money"
@@ -1900,6 +1965,47 @@ class OutputCheck:
             return False
         rest = view.text[found.end() :]
         return _THRESHOLD_STOP.search(rest) is None and len(rest) <= 2 * L
+
+    def _completeness_backed(self, view: View, found: re.Match[str], final: bool) -> bool | None:
+        """Row #37 (R9-1, the user's D5, "same sentence", 2026-12-03): whether a completeness claim
+        is backed, or None while its sentence has not ended (held, at most 2L view characters on, as
+        the threshold is: past that, and the `_first_match` look-back of 3L, it is not backed; fail
+        closed). Backed only if a full search this turn (`LiveValues.full_searches`) has the claimed
+        count, every product the claim's sentence cites is among that search's products, at least
+        one is cited (case 1: "It is our only packable down jacket." after a linen search cites
+        nothing), and the sentence names the search's brand filter if it had one (case 2: a brand
+        and material search returned one throw; "It is our only wool throw [P0173]." names no
+        brand). Other differences between the claim's words and the search's filters are not read
+        (a known residual)."""
+        count = claimed_count(view.text, found.start(), found.end())
+        records = [r for r in self.live.full_searches if count is not None and r.count == count]
+        if not records:
+            return False
+        lo, hi = view.raw_span(found.start(), found.end())
+        stop = _THRESHOLD_STOP.search(self._raw, hi)
+        # The sentence must end within 2L of the claim, in the stream and in the whole text alike.
+        if self._wide(hi, len(self._raw) if stop is None else stop.start()) > 2 * L:
+            return False
+        if stop is None and not final:
+            return None
+        sentence_end = len(self._raw) if stop is None else stop.end()
+        line_start = self._raw.rfind("\n", 0, lo) + 1
+        sentence_start = line_start
+        for previous in _THRESHOLD_STOP.finditer(self._raw, line_start, lo):
+            sentence_start = previous.end()
+        sentence = self._raw[sentence_start:sentence_end]
+        cited = _cited_products(sentence)
+        if not cited:
+            return False
+        folded = unicodedata.normalize("NFKC", sentence).casefold()
+        return any(
+            cited <= record.products
+            and (
+                record.brand is None
+                or re.search(rf"(?<![^\W_]){re.escape(record.brand)}(?![^\W_])", folded) is not None
+            )
+            for record in records
+        )
 
     def _line_pending(self, pattern: Pattern, end: int) -> bool:
         """Row #36, item 24: a stock claim on a list line whose end has not arrived, at most 2L
@@ -2359,7 +2465,17 @@ class OutputCheck:
                     if self._undecided is None or start < self._undecided:
                         self._undecided = start
                     continue
-                if self._exempt(pattern, view, found, self._raw[start:end]):
+                if pattern.exempt == "full_search":
+                    # Row #37 (R9-1, D5): a completeness claim waits for its sentence's end, where
+                    # its citations may still come, as the threshold does.
+                    backed = self._completeness_backed(view, found, final)
+                    if backed is None:
+                        if self._undecided is None or start < self._undecided:
+                            self._undecided = start
+                        continue
+                    if backed:
+                        continue
+                elif self._exempt(pattern, view, found, self._raw[start:end]):
                     continue
                 if best is None or start < best.start:
                     best = Match(pattern.cls, start, end)
@@ -2767,11 +2883,14 @@ def partner_text(shown: str) -> str:
 
 def partner_answer(model_text: str, shown: str) -> str:
     """The partner's answer: `partner_text` of the checked text, and `PARTNER_DISCLOSURE` after it
-    when the model wrote a disclosure that is no longer there (security re-review 8, L1: the check
-    drops a sentence whole, a disclosure in it included). `model_text` is what the model wrote since
-    the last reset, which the check read."""
+    whenever it holds no disclosure (row #37, item 7, the user's addition 2, 2026-12-03; hard rule
+    11: the partner surface has no banner). Until #37 only a disclosure the model wrote and the
+    check
+    dropped was replaced (security re-review 8, L1). `model_text`, what the model wrote since the
+    last reset, no longer decides it; it is kept for the callers."""
+    del model_text
     text = partner_text(shown)
-    if _DISCLOSES.search(model_text) and not _DISCLOSES.search(text):
+    if not _DISCLOSES.search(text):
         text = f"{text} {PARTNER_DISCLOSURE}".strip()
     return text
 

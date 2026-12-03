@@ -24,7 +24,7 @@ from typing import Any
 
 import pytest
 
-from northwind_mcp_catalog.live import FixtureCatalog, Product, Variant
+from northwind_mcp_catalog.live import FixtureCatalog, Price, Product, Variant
 from northwind_mcp_catalog.server import CatalogServer
 from northwind_mcp_catalog.testing import KEY, body_of, connect, running, token
 from northwind_mcp_catalog.tools import SEARCH_PRODUCTS, TOOLS
@@ -162,6 +162,13 @@ class DraftCatalog(FixtureCatalog):
                 for n in range(60)
             ]
         return real
+
+    def price(self, variant_id: str, region: str) -> Price | None:
+        """Row #37 (D3): a search lists only products sold in the region, by a variant's live price,
+        so P0004's invented variants take its first real variant's price."""
+        if variant_id.startswith("P0004-V"):
+            variant_id = super().variants_of("P0004")[0].variant_id
+        return super().price(variant_id, region)
 
 
 @pytest.fixture(scope="module")

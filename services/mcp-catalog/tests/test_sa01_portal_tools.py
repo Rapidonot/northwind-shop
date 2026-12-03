@@ -38,9 +38,13 @@ pytestmark = pytest.mark.req("SA-01")
 # each tool's name, description, input schema and annotations, sorted by name. Row #36 PR 2, item 31
 # (stop 5, plan 2026-11-28) changed `check_stock`'s description on purpose: re-pinned for that alone
 # (the old digest was cb426006…), and once more for `search_products`' attribute filters (the RAG
-# sweep, stop 5 yes); SA-01's portal tools still add nothing to this listing.
+# sweep, stop 5 yes); SA-01's portal tools still add nothing to this listing. Row #37 (plan D2 and
+# D3,
+# approved by the user 2026-12-03): re-pinned for `search_products`' description and `text` schema
+# line alone; with those two strings put back the digest is `dc53e1b2…` again (checked when
+# re-pinned).
 ASSISTANT_CATALOG_LISTING_AT_BASE = (
-    "dc53e1b2d059b4689753a898805101ac0bf66893c5de53f769fe90eca6720416"
+    "c15395c7bf34e816bc73a669df8c495ca61622bfab0e9b36ecf98f0fa8b61e5b"
 )
 ASSISTANT_ALLOWED_AT_BASE = (
     "mcp__northwind-catalog__add_to_cart",

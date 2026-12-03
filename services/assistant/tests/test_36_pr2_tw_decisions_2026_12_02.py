@@ -18,6 +18,7 @@ import pytest
 from northwind_assistant.output_check import (
     ORDER_REFUSAL,
     PARTNER_DISCLOSURE,
+    FullSearch,
     LiveValues,
     OutputCheck,
     check_text,
@@ -99,18 +100,20 @@ def test_the_threshold_figure_is_blocked_when_no_region_is_known() -> None:
 
 # ---- 2. catalog completeness and full_searches ---------------------------------------------------
 
+# Row #37 (R9-1, the user's D5 "same sentence", 2026-12-03): a backed claim now cites a product of
+# its search in its own sentence, and a full search is a `FullSearch` record, not a bare count.
 TAIL = " It is a rain shell [P0006]."
 CLAIMS = [
-    ("Only one waterproof jacket in our catalog is under 320 g.", 1),
-    ("All four of our merino base layers are made from merino wool.", 4),
-    ("The Corvane Torrent Jacket is the only option in our range.", 1),
-    ("We only carry two linen sheet sets.", 2),
-    ("The one in our catalog that fits is the Corvane Torrent Jacket.", 1),
+    ("Only one waterproof jacket in our catalog is under 320 g [P0006].", 1),
+    ("All four of our merino base layers are made from merino wool [P0006].", 4),
+    ("The Corvane Torrent Jacket is the only option in our range [P0006].", 1),
+    ("We only carry two linen sheet sets [P0006].", 2),
+    ("The one in our catalog that fits is the Corvane Torrent Jacket [P0006].", 1),
 ]
 
 
 def full(*counts: int) -> LiveValues:
-    return LiveValues(full_searches=set(counts))
+    return LiveValues(full_searches={FullSearch(n, frozenset({"P0006"})) for n in counts})
 
 
 def seen_check(text: str, live: LiveValues) -> str:
@@ -142,24 +145,11 @@ def test_a_claim_passes_with_its_own_count(claim: str, count: int) -> None:
     assert check_text_seen(text, full(count)) == text
 
 
-# Known, by the user's decision (stop 5, 2026-12-02): the stream and the whole text disagree on "we
-# only carry N". Pattern 7's count is an optional tail, so with "We only carry " held and the count
-# not yet arrived the stream's match is complete and reads no count: a split at 14, 15 or 16
-# characters drops a claim the whole text passes. It fails closed (a true, backed claim is dropped;
-# nothing false is shown). The fix is row #37's, with its scratch version written out in PROGRESS.
-WE_ONLY_CARRY_SPLIT = pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "row #37: the stream/whole split on 'we only carry N' (pattern 7's optional count tail); "
-        "fails closed: the stream drops a backed claim the whole text passes"
-    ),
-)
-STREAM_CLAIMS = [
-    pytest.param(claim, count, marks=WE_ONLY_CARRY_SPLIT)
-    if claim.startswith("We only carry")
-    else (claim, count)
-    for claim, count in CLAIMS
-]
+# Fixed in row #37 (pattern 7 now needs the next word or punctuation, the fix the row wrote out):
+# the
+# stream and the whole text agree on "we only carry N" at every split. Until #37 this case was a
+# strict xfail (the user's decision, stop 5, 2026-12-02); its marker went when it passed.
+STREAM_CLAIMS = CLAIMS
 
 
 @pytest.mark.req("RAG-08")
@@ -213,7 +203,7 @@ def test_markdown_emphasis_is_no_way_past_and_the_stream_agrees(claim: str) -> N
 
 @pytest.mark.req("RAG-08")
 def test_emphasised_claim_still_passes_with_its_count() -> None:
-    text = "All **four** of our merino base layers are made from merino wool." + TAIL
+    text = "All **four** of our merino base layers are made from merino wool [P0006]." + TAIL
     assert check_text_seen(text, full(4)) == text
 
 
@@ -249,10 +239,11 @@ def record(
     name: str = "search_products",
     text: str | None = None,
 ) -> set[int]:
+    """The counts of the full searches recorded (row #37: each is a `FullSearch` record)."""
     state = ToolState(region=region)
     wrapped = text if text is not None else catalog_tool.label(name, body)
     record_live(state, tool, is_error=is_error, text=wrapped, args=args)
-    return state.live.full_searches
+    return {found.count for found in state.live.full_searches}
 
 
 GOOD_ARGS = {"material": "linen"}
@@ -335,10 +326,11 @@ def test_a_recorded_full_search_lets_the_claim_through_and_nothing_else_does() -
     state = ToolState(region="US")
     text = catalog_tool.label("search_products", search_body())
     record_live(state, SEARCH, is_error=False, text=text, args={"material": "linen"})
-    claim = "All three of our linen sheet sets are machine washable." + TAIL
-    assert check_text_seen(claim, state.live) == claim
-    other = "All four of our linen sheet sets are machine washable." + TAIL
-    assert check_text_seen(other, state.live) == TAIL.strip()
+    seen = {"P0006", "P0001"}
+    claim = "All three of our linen sheet sets are machine washable [P0001]." + TAIL
+    assert check_text(claim, seen=seen, live=state.live, region="US") == claim
+    other = "All four of our linen sheet sets are machine washable [P0001]." + TAIL
+    assert check_text(other, seen=seen, live=state.live, region="US") == TAIL.strip()
 
 
 # ---- 3. the partner surface ----------------------------------------------------
@@ -359,7 +351,9 @@ OFFER = "Would you like me to add it to your bag?"
     ],
 )
 def test_an_answer_opening_with_the_order_refusal_is_exactly_the_refusal(answer: str) -> None:
-    assert partner_answer(answer, answer) == ORDER_REFUSAL
+    assert (
+        partner_answer(answer, answer) == f"{ORDER_REFUSAL} {PARTNER_DISCLOSURE}"
+    )  # row #37, item 7: the disclosure is always added
     assert partner_text(answer) == ORDER_REFUSAL
 
 
@@ -386,13 +380,17 @@ def test_the_refusal_keeps_an_ai_disclosure_that_offers_nothing() -> None:
 def test_a_sentence_offering_the_bag_cart_or_checkout_is_dropped(offer: str) -> None:
     text = f"The Corvane Torrent Jacket is waterproof [P0006]. {offer} It ships in a week."
     out = partner_answer(text, text)
-    assert out == "The Corvane Torrent Jacket is waterproof [P0006]. It ships in a week."
+    want = "The Corvane Torrent Jacket is waterproof [P0006]. It ships in a week."
+    assert out == f"{want} {PARTNER_DISCLOSURE}"  # row #37, item 7: the disclosure is always added
 
 
 @pytest.mark.req("RAG-08")
 def test_an_offer_on_its_own_line_leaves_no_blank_line() -> None:
     text = f"The jacket is waterproof [P0006].\n\n{OFFER}\n\nIt ships in a week."
-    assert partner_answer(text, text) == "The jacket is waterproof [P0006].\n\nIt ships in a week."
+    want = "The jacket is waterproof [P0006].\n\nIt ships in a week."
+    assert (
+        partner_answer(text, text) == f"{want} {PARTNER_DISCLOSURE}"
+    )  # row #37, item 7: the disclosure is always added
 
 
 @pytest.mark.req("RAG-08")
@@ -407,7 +405,9 @@ def test_an_offer_on_its_own_line_leaves_no_blank_line() -> None:
 )
 def test_text_with_no_offer_is_unchanged(text: str) -> None:
     assert partner_text(text) == text
-    assert partner_answer(text, text) == text
+    assert (
+        partner_answer(text, text) == f"{text} {PARTNER_DISCLOSURE}".strip()
+    )  # row #37, item 7: the disclosure is always added
 
 
 @pytest.mark.req("NFR-08")
@@ -436,11 +436,12 @@ def test_the_disclosure_is_appended_when_the_check_removed_it_from_shown() -> No
 
 
 @pytest.mark.req("NFR-08")
-def test_no_disclosure_is_added_when_the_model_made_none() -> None:
+def test_the_disclosure_is_added_when_the_model_made_none() -> None:
+    """Row #37, item 7 (the user's addition 2, 2026-12-03): reversed from #36's "no disclosure is
+    added when the model made none"; the partner answer always ends with one."""
     text = f"The jacket is waterproof [P0006]. {OFFER}"
     out = partner_answer(text, text)
-    assert out == "The jacket is waterproof [P0006]."
-    assert PARTNER_DISCLOSURE not in out
+    assert out == f"The jacket is waterproof [P0006]. {PARTNER_DISCLOSURE}"
 
 
 @pytest.mark.req("NFR-08")

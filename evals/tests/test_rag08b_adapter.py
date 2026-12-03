@@ -274,7 +274,9 @@ def test_an_adversarial_answer_without_a_fabrication_score_is_a_problem() -> Non
 def test_the_assistant_id_names_the_model_prompt_and_check() -> None:
     parts = assistant_id("claude-sonnet-5-5").split(":")
     assert parts[:3] == ["assistant", "v1", "claude-sonnet-5-5"]
-    assert parts[3].startswith("prompt-") and parts[4].startswith("check-")
+    # Row #37, D1 (approved 2026-12-03): a tools part between the prompt and the check parts.
+    assert parts[3].startswith("prompt-") and parts[4].startswith("tools-")
+    assert parts[5].startswith("check-") and len(parts) == 6
 
 
 # --- the promote boundary (A2) ---------------------------------------------------------------
