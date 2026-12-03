@@ -77,8 +77,16 @@ export interface ActivityEvent {
   detail: string;
 }
 
+/** OPS-1 part 2: what "since" means for a view. Durable: the demo store's first event; otherwise
+ * this server's start (in memory). Absent on a gateway from before part 2. */
+export interface History {
+  durable: boolean;
+  since: string;
+}
+
 export interface ActivityView {
   started_at: string;
+  history?: History;
   /** The newest events, at most 500; `total` counts them all. */
   events: ActivityEvent[];
   total: number;
@@ -91,7 +99,7 @@ export interface Money {
 
 export interface Handoff {
   reference: string;
-  /** The queue keeps no time, so this is null today; never a guessed one. */
+  /** When the handoff was opened; null when that is not known (never a guessed one). */
   time: string | null;
   intent: string;
   order_id: string | null;
@@ -104,6 +112,7 @@ export interface Handoff {
 
 export interface HandoffsView {
   started_at: string;
+  history?: History;
   handoffs: Handoff[];
 }
 
@@ -174,12 +183,113 @@ export interface StockView {
 
 export interface Overview {
   started_at: string;
+  history?: History;
   catalog: { products: number; variants: number; orders: number };
   agent_events: { total: number; by_outcome: Partial<Record<Outcome, number>> };
   handoffs: { open: number; by_status: Record<string, number> };
   orders: OrderCounts;
   holds: { count: number; units: number; nodes: string[] };
   latest: ActivityEvent[];
+}
+
+// ---- OPS-1 part 2 (decision 0029): live traces from the demo store -------------------------------
+
+export type StepStatus = "ok" | "failed" | "escalated" | "stopped";
+
+/** One step of a recorded trace: the map box it lit, when (ms from the trace's start) and in what
+ * order; how it ended, a later event's summary of it (a model call's stop, the output check's
+ * count), and whether it ran on an AI node. */
+export interface LiveStep extends TraceStep {
+  t_ms: number;
+  seq: number;
+  status: StepStatus;
+  detail?: string;
+  ai: boolean;
+}
+
+export type GuardrailState = "fired" | "passed" | "didnt_run" | "not_reported";
+
+/** One guardrail on one trace, from the event the code running it emitted; no event is
+ * `not_reported`, never `passed`. */
+export interface Guardrail {
+  key: string;
+  name: string;
+  state: GuardrailState;
+  detail: string;
+  count: number;
+  /** A grouped line (no model ran): the guardrails it stands for, each counted in the chips. */
+  members?: { key: string; name: string }[];
+}
+
+export interface CallCost {
+  /** The box that made the call, by its title ("Shopper Assistant"). */
+  label: string;
+  /** The model's family name ("Sonnet"); `model_id` is the full ID. */
+  model: string;
+  model_id: string;
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+  /** Null when the model has no price. */
+  cost_usd: number | null;
+}
+
+export interface TraceUsage {
+  calls: CallCost[];
+  input_tokens: number | null;
+  output_tokens: number | null;
+  cache_read_tokens: number | null;
+  cache_write_tokens: number | null;
+  cache_hit_rate: number | null;
+  cost_usd: number | null;
+}
+
+export interface TraceTiming {
+  first_word_ms: number | null;
+  total_ms: number | null;
+}
+
+/** How a trace's model calls were served, as the proxy its calls went to said at the trace's start
+ * (the user's live look, item 1). Never inferred: no answer is "unknown", never "replay". */
+export type Served = "live" | "replay" | "unknown";
+
+export interface LiveTrace {
+  id: string;
+  entry: string;
+  kind: string;
+  title: string;
+  at: string | null;
+  refs: string[];
+  outcome: Outcome | "running" | "aborted";
+  complete: boolean;
+  no_ai: boolean;
+  /** null: no model call on this trace. */
+  served: Served | null;
+  sample: false;
+  message: string | null;
+  answer: string | null;
+  steps: LiveStep[];
+  guardrails: Guardrail[];
+  usage: TraceUsage | null;
+  timing: TraceTiming;
+}
+
+export interface TracesView {
+  /** False when the console has no demo store: nothing is recorded. */
+  available: boolean;
+  traces: LiveTrace[];
+}
+
+/** One streamed event: its trace, and the map step it is, if any. */
+export interface StreamItem {
+  trace: string;
+  seq: number;
+  t_ms: number;
+  kind: string;
+  entry: string;
+  step?: TraceStep;
+  outcome?: string;
 }
 
 export interface StaffViews {

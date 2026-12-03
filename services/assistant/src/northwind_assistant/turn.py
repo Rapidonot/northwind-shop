@@ -22,6 +22,7 @@ from typing import Any, Literal
 from claude_agent_sdk import AssistantMessage, ClaudeSDKError, ResultMessage, UserMessage, query
 from claude_agent_sdk.types import StreamEvent, ToolResultBlock, ToolUseBlock
 
+from northwind_assistant import trace_events
 from northwind_assistant.caller import Caller
 from northwind_assistant.catalog_client import CatalogEndpoint
 from northwind_assistant.orders_client import OrdersEndpoint, PolicyEndpoint
@@ -333,6 +334,7 @@ async def run_turn(
                             yield Reset()
                     if kind == "message_start":
                         usage.call_started(item.event.get("message") or {})
+                        trace_events.model_started()
                         held.clear()
                         streaming = False
                         if not complete and parts:
@@ -345,6 +347,7 @@ async def run_turn(
                     elif kind == "message_delta":
                         usage.call_updated(item.event.get("usage") or {})
                         stop = item.event.get("delta", {}).get("stop_reason")
+                        trace_events.model_call(stop)
                         complete = stop in FINISHED_STOPS
                         if stop == "tool_use":
                             held.clear()  # never sent
@@ -368,6 +371,7 @@ async def run_turn(
                             held.clear()
                             streaming = True
                 elif isinstance(item, AssistantMessage):
+                    trace_events.tool_calls(item.content)
                     ours.update(
                         block.id
                         for block in item.content
@@ -380,7 +384,9 @@ async def run_turn(
                     )
                 elif isinstance(item, UserMessage):
                     _note_tool_results(item, ours, state, live)
+                    trace_events.tool_results(item.content)
                 elif isinstance(item, ResultMessage):
+                    trace_events.result(item)
                     capped = item.subtype == "error_max_turns"
                     code = None if capped else _result_error(item)
                     finished = True
@@ -444,9 +450,8 @@ async def _first_searcher(
     understood = await understand.plan(message, caller.region, base_url)
     live = None if catalog is None else LiveFilter(catalog.url, catalog.key)
     claim = await plan_claim(understood.plan, message, caller, live)
-    if claim is None:
-        return plain, understood
-    planned = mint_planned(rag.key, caller, turn, claim)
+    planned = None if claim is None else mint_planned(rag.key, caller, turn, claim)
+    trace_events.narrowed(planned is not None)
     return (plain if planned is None else McpRagSearcher(rag.url, planned)), understood
 
 
@@ -487,7 +492,9 @@ async def stream_answer(
         searcher, understood = await _first_searcher(
             message, caller, rag, runtime, catalog, understand, token, turn
         )
+    trace_events.understood(understood)
     found = await search_sources(message, searcher, state)
+    trace_events.searched(found, first=True)
     if isinstance(found, SearchFailure):
         usage = _turn_usage(understood)
         if found.category == "validation":
@@ -512,10 +519,12 @@ async def stream_answer(
     check = OutputCheck(state.seen, state.sources, live=state.live, region=caller.region)
     partner = surface == "partner"
     written = ""  # the partner surface: what the model wrote since the last reset (L1)
+    finished = False  # OPS-1 part 2: the check decided all of the model's text (decision 0029)
     try:
         async for event in run_turn(user_prompt(message, found, earlier), options, state, usage):
             if isinstance(event, TextDelta):
                 written += event.text
+                trace_events.checking()
                 for out in _sent(check.feed(event.text)):
                     if not partner:
                         yield out
@@ -529,12 +538,14 @@ async def stream_answer(
                 for out in _sent(check.finish()):
                     if not partner:
                         yield out
+                finished = True
                 shown = check.shown
                 if partner:
                     shown = partner_answer(written, shown)
                     if shown:
                         yield TextDelta(shown)
                 cited = cited_ids(shown, state.seen)
+                trace_events.cited(cited)
                 yield Citations(cited, source_cards(cited, state.sources))
             else:
                 check.abort()  # fail closed: held text is never sent after a failure
@@ -542,6 +553,8 @@ async def stream_answer(
     finally:
         usage.blocked = dict(check.counts)
         usage.flush()
+        trace_events.checked(check.counts, finished=finished)
+        trace_events.usage(usage)
 
 
 def _sent(pieces: list[str | None]) -> list[TextDelta | Reset]:

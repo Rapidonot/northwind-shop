@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from northwind_backend.audit import AuditContext, InMemoryAuditSink
+from northwind_backend.audit import AuditContext, AuditSink, InMemoryAuditSink
 from northwind_backend.cases import CaseAmounts
 from northwind_backend.fakes.cases import CaseState
 from northwind_backend.fakes.handoffs import HandoffState
@@ -58,7 +58,7 @@ def _checkout(inventory: InventoryState | None = None) -> views.CheckoutStores:
     )
 
 
-def _outcome(sink: InMemoryAuditSink, action: str, ref: str, outcome: dict[str, Any]) -> None:
+def _outcome(sink: AuditSink, action: str, ref: str, outcome: dict[str, Any]) -> None:
     ctx = AuditContext(sink, correlation_id="t", actor="agent")
     started = ctx.attempt(action, {"order_id": ref})
     ctx.outcome(started, action, {"order_id": ref}, outcome)

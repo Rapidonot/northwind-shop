@@ -11,20 +11,28 @@ from rows; nothing is invented, and an empty store is a valid empty view.
 - Stock and holds: the checkout's inventory: on hand per node, and its live holds.
 The in-memory stores are this process's: their views say "since this server started". Internal-only
 products are left out of every view (hard rule 7).
+
+OPS-1 part 2 (decision 0029): with a demo store, the audit log and the handoff queue are durable,
+and their views say "since" the log's first event (`history`). The lifetime log is never read
+whole: the activity list reads its tail (`read_jsonl_tail`), and the counts come from a tally that
+reads only what was appended since the last read, so every count still adds up to its whole. The
+live traces are their own view (`traces`, from `live`).
 """
 
 from __future__ import annotations
 
 import json
+import os
+import threading
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
 from typing import Any
 
-from northwind_backend.audit import AuditEvent, InMemoryAuditSink
+from northwind_backend.audit import AuditEvent, AuditSink, JsonlAuditSink, read_jsonl_tail
 from northwind_backend.cases import SUMMARY_LABEL
 from northwind_backend.fakes.catalog import FIXTURES
 from northwind_backend.fakes.handoffs import HandoffState
@@ -33,9 +41,11 @@ from northwind_backend.handoff import HandoffCase
 from northwind_backend.inventory import InventoryState
 from northwind_backend.inventory.model import HoldStatus
 from northwind_backend.ports import OrderStatus
+from northwind_common.trace import open_store_file, store_file_size
 from northwind_gateway.demo_orders import DemoOrders, demo_orders
+from northwind_gateway.demo_store import DemoStore, demo_store
 from northwind_gateway.handoff import HandoffStores, handoff_stores
-from northwind_gateway.staff import agent_map, traces
+from northwind_gateway.staff import agent_map, live, traces
 
 STARTED = datetime.now(UTC)
 LATEST = 10
@@ -62,7 +72,7 @@ class CheckoutStores:
 
     orders: OrderState
     inventory: InventoryState
-    audit: InMemoryAuditSink
+    audit: AuditSink
 
 
 @dataclass(frozen=True)
@@ -72,6 +82,7 @@ class Sources:
     handoffs: HandoffStores | None
     checkout: CheckoutStores
     demo: DemoOrders
+    store: DemoStore | None = None  # part 2: the durable store, with the console on
 
 
 _checkout: Callable[[], CheckoutStores] | None = None
@@ -87,7 +98,9 @@ def sources() -> Sources:
         raise RuntimeError(
             "the checkout's stores were never registered (app.py calls use_checkout)"
         )
-    return Sources(handoffs=handoff_stores(), checkout=_checkout(), demo=demo_orders())
+    return Sources(
+        handoffs=handoff_stores(), checkout=_checkout(), demo=demo_orders(), store=demo_store()
+    )
 
 
 def _iso(at: datetime) -> str:
@@ -267,11 +280,13 @@ def handoff_rows(state: HandoffState | None) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for reference in sorted(set(state.opened) | set(state.cases)):
         case = state.cases.get(reference)
+        opened_at = state.opened_at.get(reference)
+        time = (_iso_text(opened_at) or None) if opened_at else None  # unknown: never guessed
         if case is None:  # opened; the case is still being built
             out.append(
                 {
                     "reference": reference,
-                    "time": None,
+                    "time": time,
                     "intent": "",
                     "order_id": None,
                     "summary": "",
@@ -284,7 +299,7 @@ def handoff_rows(state: HandoffState | None) -> list[dict[str, Any]]:
         out.append(
             {
                 "reference": reference,
-                "time": None,  # the queue keeps no time; never a guessed one
+                "time": time,  # when the handoff was opened
                 "intent": case.intent,
                 "order_id": case.order_id,
                 "summary": case.summary,
@@ -299,6 +314,7 @@ def handoff_rows(state: HandoffState | None) -> list[dict[str, Any]]:
 def handoffs_view(src: Sources) -> dict[str, Any]:
     return {
         "started_at": _iso(STARTED),
+        "history": history(src, activity(src, 0).since),
         "handoffs": handoff_rows(src.handoffs.handoffs if src.handoffs else None),
     }
 
@@ -337,30 +353,116 @@ def _detail(outcome: Mapping[str, Any] | None) -> str:
     return ""
 
 
-def activity_events(src: Sources) -> list[dict[str, Any]]:
-    sinks: list[Iterable[AuditEvent]] = [src.checkout.audit.read_all()]
-    if src.handoffs is not None:
-        sinks.append(src.handoffs.audit.read_all())
-    events = [e for sink in sinks for e in sink if e.phase == "outcome"]
+def _row(e: AuditEvent) -> dict[str, Any]:
+    return {
+        "time": _iso_text(e.at),
+        "actor": e.actor,
+        "action": e.action,
+        "ref": _ref(e),
+        "outcome": outcome_of(e.outcome),
+        "detail": _detail(e.outcome),
+    }
+
+
+@dataclass
+class _Tally:
+    """Outcome counts of one durable log, read forward from `offset` (part 2)."""
+
+    offset: int = 0
+    total: int = 0
+    by_outcome: Counter[str] | None = None
+    first_at: str | None = None
+
+
+_tallies: dict[Path, _Tally] = {}
+_tally_lock = threading.Lock()
+
+
+def _tally(path: Path) -> _Tally:
+    """Counts every outcome in the log, reading only what was appended since the last call. A
+    smaller file than last time was purged: the count starts again."""
+    with _tally_lock:
+        tally = _tallies.setdefault(path, _Tally(by_outcome=Counter()))
+        size = store_file_size(path)
+        if size < tally.offset:
+            tally = _tallies[path] = _Tally(by_outcome=Counter())
+        if size == tally.offset:
+            return tally
+        with os.fdopen(open_store_file(path), "rb") as handle:
+            handle.seek(tally.offset)
+            data = handle.read(size - tally.offset)
+        end = data.rfind(b"\n")
+        if end < 0:
+            return tally
+        counts = tally.by_outcome if tally.by_outcome is not None else Counter()
+        tally.by_outcome = counts
+        for line in data[: end + 1].split(b"\n"):
+            if not line.strip():
+                continue
+            try:
+                event = AuditEvent.from_dict(json.loads(line))
+            except (KeyError, TypeError, ValueError):
+                continue
+            if tally.first_at is None:
+                tally.first_at = _iso_text(event.at)
+            if event.phase == "outcome":
+                tally.total += 1
+                counts[outcome_of(event.outcome)] += 1
+        tally.offset += end + 1
+        return tally
+
+
+@dataclass(frozen=True)
+class Activity:
+    rows: list[dict[str, Any]]  # newest first, at most the limit
+    total: int
+    by_outcome: dict[str, int]
+    since: str | None  # the durable log's first event; None: since this server started
+
+
+def activity(src: Sources, limit: int = EVENT_LIMIT) -> Activity:
+    sinks: list[AuditSink] = [src.checkout.audit]
+    if src.handoffs is not None and src.handoffs.audit is not src.checkout.audit:
+        sinks.append(src.handoffs.audit)
+    durable = [s for s in sinks if isinstance(s, JsonlAuditSink)]
+    memory = [s for s in sinks if not isinstance(s, JsonlAuditSink)]
+    events = [e for sink in memory for e in sink.read_all() if e.phase == "outcome"]
+    total = len(events)
+    by_outcome: Counter[str] = Counter(outcome_of(e.outcome) for e in events)
+    since = None
+    if durable and src.store is not None:
+        tally = _tally(src.store.audit)
+        total += tally.total
+        by_outcome.update(tally.by_outcome or {})
+        since = tally.first_at
+        tail, _ = read_jsonl_tail(src.store.audit, 4 * limit + 4)
+        events += [e for e in tail if e.phase == "outcome"]
     events.sort(key=lambda e: (e.at, e.seq), reverse=True)
-    return [
-        {
-            "time": _iso_text(e.at),
-            "actor": e.actor,
-            "action": e.action,
-            "ref": _ref(e),
-            "outcome": outcome_of(e.outcome),
-            "detail": _detail(e.outcome),
-        }
-        for e in events
-    ]
+    return Activity([_row(e) for e in events[:limit]], total, dict(by_outcome), since)
+
+
+def history(src: Sources, since: str | None) -> dict[str, Any]:
+    """What "since" means for the stores' views: the durable log's first event, or this server's
+    start (in memory)."""
+    durable = src.store is not None and isinstance(src.checkout.audit, JsonlAuditSink)
+    return {"durable": durable, "since": since if durable and since else _iso(STARTED)}
+
+
+def activity_events(src: Sources) -> list[dict[str, Any]]:
+    """Every outcome, newest first (in memory); with a durable log, the newest EVENT_LIMIT."""
+    return activity(src).rows
 
 
 def activity_view(src: Sources) -> dict[str, Any]:
     """The newest EVENT_LIMIT events, with the total, so a long-running demo stays cheap to read
     (security review L4); the overview counts them all."""
-    events = activity_events(src)
-    return {"started_at": _iso(STARTED), "events": events[:EVENT_LIMIT], "total": len(events)}
+    found = activity(src)
+    return {
+        "started_at": _iso(STARTED),
+        "history": history(src, found.since),
+        "events": found.rows,
+        "total": found.total,
+    }
 
 
 # -- stock and holds --------------------------------------------------------------------------
@@ -438,7 +540,7 @@ def system_view(_: Sources) -> dict[str, Any]:
 
 def overview_view(src: Sources) -> dict[str, Any]:
     shop = catalog()
-    events = activity_events(src)
+    found = activity(src)
     handoffs = handoff_rows(src.handoffs.handoffs if src.handoffs else None)
     rows = [*store_orders(), *demo_rows(src)]
     stock = stock_view(src)
@@ -449,10 +551,7 @@ def overview_view(src: Sources) -> dict[str, Any]:
             "variants": len(shop.variants),
             "orders": len(rows),
         },
-        "agent_events": {
-            "total": len(events),
-            "by_outcome": dict(Counter(e["outcome"] for e in events)),
-        },
+        "agent_events": {"total": found.total, "by_outcome": found.by_outcome},
         "handoffs": {
             "open": len(handoffs),
             "by_status": dict(Counter(h["status"] for h in handoffs)),
@@ -463,8 +562,18 @@ def overview_view(src: Sources) -> dict[str, Any]:
             "units": sum(h["quantity"] for h in stock["holds"]),
             "nodes": sorted({h["node"] for h in stock["holds"]}),
         },
-        "latest": events[:LATEST],
+        "latest": found.rows[:LATEST],
+        "history": history(src, found.since),
     }
+
+
+def traces_view(src: Sources) -> dict[str, Any]:
+    """Part 2: the newest live traces, assembled from the demo store (decision 0029)."""
+    if src.store is None:
+        return {"available": False, "traces": []}
+    events = src.store.traces.read_tail(live.EVENT_WINDOW)
+    # No process-wide "live" flag: each trace says how its own calls were served (`served`).
+    return {"available": True, "traces": live.assemble(events)[: live.TRACE_LIMIT]}
 
 
 VIEWS = {
@@ -474,4 +583,5 @@ VIEWS = {
     "handoffs": handoffs_view,
     "orders": orders_view,
     "stock": stock_view,
+    "traces": traces_view,
 }

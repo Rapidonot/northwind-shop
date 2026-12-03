@@ -195,7 +195,6 @@ describe("[OPS-1] the agent system view", () => {
       "Output check",
       "Answer",
       "Talk to a person",
-      "Handoff trigger",
       "Handoff desk",
       "Care agent",
       "Case queue",
@@ -388,6 +387,24 @@ describe("[OPS-1] every count adds up to the whole it sits under", () => {
     expect(kept(/^No reason recorded\s/)).toEqual(["O900002"]);
     expect(kept(/^Processed\s/)).toEqual(["O000001"]);
     expect(kept(/^Other exceptions\s/)).toEqual(["O000024"]);
+  });
+
+  it("orders: a seeded stock_out and Pay (demo)'s out_of_stock are one \"Out of stock\" chip", async () => {
+    // advisor re-review finding 4 (part 1), fixed by the user's decision 2026-12-03: the shop's wording.
+    const base = FIXTURE.orders.rows[0]!;
+    const rows = [
+      { ...base, order_id: "O000014", reason: "stock_out", status: "on_hold", escalated: true, source: "store" as const },
+      { ...base, order_id: "O900003", reason: "out_of_stock", status: "on_hold", escalated: true, source: "demo" as const },
+    ];
+    const counts = { total: 2, exceptions: 2, escalated: 2, other_exceptions: 0, processed: 0, escalated_by_reason: { stock_out: 1, out_of_stock: 1 } };
+    renderConsole("orders", { orders: { counts, rows } });
+    await screen.findByRole("heading", { name: "Orders & escalations" });
+    const shown = [...chips(screen.getByRole("group", { name: "Orders" }))];
+    expect(shown).toContainEqual(["Out of stock", 2]);
+    expect(shown.map(([label]) => label)).not.toContain("Stock out");
+    fireEvent.click(screen.getByRole("button", { name: /^Out of stock\s/ }));
+    const kept = screen.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[0]!.textContent!.replace("Pay (demo)", "")).sort();
+    expect(kept).toEqual(["O000014", "O900003"]);
   });
 
   it("orders: the stats bar shows only parts of the total, no per-reason stats", async () => {

@@ -244,6 +244,44 @@
       ],
       "label": null
     },
+    "query-understanding->northwind-rag": {
+      "points": [
+        [
+          404,
+          106
+        ],
+        [
+          404,
+          140
+        ],
+        [
+          520,
+          140
+        ],
+        [
+          520,
+          150
+        ]
+      ],
+      "label": [
+        410,
+        121,
+        "start"
+      ]
+    },
+    "northwind-rag->shopper-assistant": {
+      "points": [
+        [
+          600,
+          150
+        ],
+        [
+          600,
+          106
+        ]
+      ],
+      "label": null
+    },
     "query-understanding->northwind-catalog": {
       "points": [
         [
@@ -264,11 +302,11 @@
     "shopper-assistant->northwind-catalog": {
       "points": [
         [
-          554,
+          640,
           106
         ],
         [
-          554,
+          640,
           128
         ],
         [
@@ -285,11 +323,11 @@
     "shopper-assistant->northwind-rag": {
       "points": [
         [
-          554,
+          640,
           106
         ],
         [
-          554,
+          640,
           128
         ],
         [
@@ -306,11 +344,11 @@
     "shopper-assistant->northwind-orders": {
       "points": [
         [
-          554,
+          640,
           106
         ],
         [
-          554,
+          640,
           128
         ],
         [
@@ -327,11 +365,11 @@
     "shopper-assistant->northwind-policy": {
       "points": [
         [
-          554,
+          640,
           106
         ],
         [
-          554,
+          640,
           128
         ],
         [
@@ -367,49 +405,6 @@
         [
           1002,
           66
-        ]
-      ],
-      "label": null
-    },
-    "talk-to-person->handoff-trigger": {
-      "points": [
-        [
-          192,
-          365
-        ],
-        [
-          224,
-          365
-        ]
-      ],
-      "label": null
-    },
-    "handoff-trigger->northwind-catalog": {
-      "points": [
-        [
-          327,
-          328
-        ],
-        [
-          327,
-          278
-        ]
-      ],
-      "label": [
-        331,
-        306,
-        "start"
-      ]
-    },
-    "handoff-trigger->handoff-desk": {
-      "points": [
-        [
-          430,
-          365
-        ],
-        [
-          462,
-          365
         ]
       ],
       "label": null
@@ -690,6 +685,82 @@
         984,
         307,
         "middle"
+      ]
+    },
+    "shopper-chat->handoff-trigger": {
+      "points": [
+        [
+          192,
+          90
+        ],
+        [
+          208,
+          90
+        ],
+        [
+          208,
+          345
+        ],
+        [
+          224,
+          345
+        ]
+      ],
+      "label": null
+    },
+    "handoff-trigger->talk-to-person": {
+      "points": [
+        [
+          224,
+          385
+        ],
+        [
+          192,
+          385
+        ]
+      ],
+      "label": null
+    },
+    "talk-to-person->handoff-desk": {
+      "points": [
+        [
+          104,
+          402
+        ],
+        [
+          104,
+          410
+        ],
+        [
+          543,
+          410
+        ],
+        [
+          543,
+          402
+        ]
+      ],
+      "label": null
+    },
+    "talk-to-person->northwind-catalog": {
+      "points": [
+        [
+          176,
+          328
+        ],
+        [
+          176,
+          214
+        ],
+        [
+          224,
+          214
+        ]
+      ],
+      "label": [
+        170,
+        246,
+        "end"
       ]
     }
   }

@@ -255,21 +255,31 @@ NODES: tuple[NodeSpec, ...] = (
 
 FLOW: tuple[EdgeSpec, ...] = (
     EdgeSpec("shopper-chat", "query-understanding", (Evidence(f"{GW}.chat", f"{AS}.understand"),)),
+    # The chat route runs the deterministic handoff trigger first (SA-06; see the handoff edges).
+    EdgeSpec("shopper-chat", "handoff-trigger", (Evidence(f"{GW}.chat", f"{GW}.handoff_trigger"),)),
     EdgeSpec(
         "query-understanding", "shopper-assistant", (Evidence(f"{AS}.turn", f"{AS}.understand"),)
     ),
+    # The code's first search runs before the model (`turn._first_searcher`): the plan narrows it,
+    # and its sources go to the Assistant in its first message (the user's live look, item 2).
+    EdgeSpec(
+        "query-understanding",
+        "northwind-rag",
+        (Evidence(f"{AS}.turn", f"{AS}.understand"), Evidence(f"{AS}.turn", f"{AS}.rag_client")),
+        "first search · before the model",
+    ),
+    EdgeSpec("northwind-rag", "shopper-assistant", (Evidence(f"{AS}.turn", f"{AS}.rag_client"),)),
     EdgeSpec("shopper-assistant", "output-check", (Evidence(f"{AS}.turn", f"{AS}.output_check"),)),
     EdgeSpec("output-check", "answer", (Evidence(f"{AS}.turn", f"{AS}.output_check"),)),
-    # The button posts to the handoff route; a chat message asking for a person is matched by code.
+    # A chat message asking for a person is matched by code in the chat route (SA-06); on a match
+    # the portal posts to the handoff route, as the button does. The button never runs the trigger
+    # (OPS-1 part 2, the user's look round 3: the map and the code agree).
     EdgeSpec(
-        "talk-to-person",
         "handoff-trigger",
-        (
-            Evidence(f"{GW}.handoff", f"{GW}.session", ("HANDOFF_PATH",)),
-            Evidence(f"{GW}.chat", f"{GW}.handoff_trigger"),
-        ),
+        "talk-to-person",
+        (Evidence(f"{GW}.handoff", f"{GW}.session", ("HANDOFF_PATH",)),),
     ),
-    EdgeSpec("handoff-trigger", "handoff-desk", (Evidence(f"{GW}.handoff", f"{BE}.handoff"),)),
+    EdgeSpec("talk-to-person", "handoff-desk", (Evidence(f"{GW}.handoff", f"{BE}.handoff"),)),
     EdgeSpec("handoff-desk", "care-subagent", (Evidence(f"{BE}.handoff", f"{BE}.agents.care"),)),
     EdgeSpec("care-subagent", "case-queue", (Evidence(f"{GW}.handoff", f"{BE}.fakes.handoffs"),)),
     EdgeSpec(
@@ -350,8 +360,9 @@ FLOW: tuple[EdgeSpec, ...] = (
 # holds tools on), query understanding (`shopper-query`, dashed: one scoped tool) and the gateway's
 # own portal reads (`shopper-portal`) where a module of this map calls them.
 PORTAL_READS: tuple[tuple[str, tuple[str, ...], Evidence], ...] = (
-    # gateway handoff.py: with no order, the case's amounts are the live cart (hard rule 2).
-    ("handoff-trigger", (tool_scopes.GET_CART,), Evidence(f"{GW}.handoff", f"{AS}.catalog_client")),
+    # gateway handoff.py, the handoff route: with no order, the case's amounts are the live cart
+    # (hard rule 2), for the button and a matched message alike.
+    ("talk-to-person", (tool_scopes.GET_CART,), Evidence(f"{GW}.handoff", f"{AS}.catalog_client")),
     # gateway checkout.py: the bag read live, then emptied once the order is placed.
     (
         "pay-demo",
@@ -360,7 +371,7 @@ PORTAL_READS: tuple[tuple[str, tuple[str, ...], Evidence], ...] = (
     ),
 )
 PORTAL_LABELS: Mapping[str, str] = {
-    "handoff-trigger": "get_cart, no order",
+    "talk-to-person": "get_cart, no order",
     "pay-demo": "get_cart · remove_from_cart",
 }
 

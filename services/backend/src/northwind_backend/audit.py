@@ -51,6 +51,7 @@ from northwind_backend.ports import (
     StockLevel,
     Tracking,
 )
+from northwind_common import trace
 from northwind_common.cards import contains_cvv, contains_pan
 
 GENESIS = "0" * 64
@@ -349,7 +350,7 @@ class JsonlAuditSink:
     def __load(self) -> list[AuditEvent]:
         if not self.__path.exists():
             return []
-        with self.__path.open(encoding="utf-8") as handle:
+        with os.fdopen(trace.open_store_file(self.__path), encoding="utf-8") as handle:
             return [AuditEvent.from_dict(json.loads(line)) for line in handle if line.strip()]
 
     @staticmethod
@@ -368,7 +369,7 @@ class JsonlAuditSink:
 
     def append(self, draft: Mapping[str, Any]) -> AuditEvent:
         with self.__lock:
-            fd = os.open(self.__path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o600)
+            fd = trace.open_store_file(self.__path, os.O_RDWR | os.O_APPEND | os.O_CREAT)
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX)
                 last = self.__last(fd)
@@ -384,6 +385,66 @@ class JsonlAuditSink:
     def read_all(self) -> tuple[AuditEvent, ...]:
         with self.__lock:
             return tuple(self.__load())
+
+
+def read_jsonl_tail(path: Path, limit: int) -> tuple[tuple[AuditEvent, ...], int]:
+    """OPS-1 part 2 (decision 0029): the newest `limit` events of a `JsonlAuditSink`'s file,
+    oldest first, read from the end, and how many the log holds (the last event's `seq` + 1: seq
+    has no gaps on a chain that verifies, and the sink opens only such a chain). A lifetime log
+    then costs only what the console shows. A function, not a sink method: a sink offers only
+    `append` and `read_all` (BE-08's pin). A line cut by a write in progress is left out."""
+    try:
+        fd = trace.open_store_file(path)
+    except FileNotFoundError:
+        return (), 0
+    try:
+        size = os.fstat(fd).st_size
+        chunk = 65_536
+        while True:
+            start = max(0, size - chunk)
+            data = os.pread(fd, size - start, start)
+            lines = data.split(b"\n")
+            if start > 0:
+                lines = lines[1:]  # the first may be cut
+            events: list[AuditEvent] = []
+            for line in lines:
+                if not line.strip():
+                    continue
+                try:
+                    events.append(AuditEvent.from_dict(json.loads(line)))
+                except (KeyError, TypeError, ValueError):
+                    continue
+            if start == 0 or len(events) > max(limit, 0):
+                total = events[-1].seq + 1 if events else 0
+                return (tuple(events[-limit:]) if limit > 0 else ()), total
+            chunk *= 4
+    finally:
+        os.close(fd)
+
+
+def _trace_outcome(
+    actor: str, action: str, refs: Mapping[str, Any], outcome: Mapping[str, Any] | None
+) -> None:
+    """OPS-1 part 2 (decision 0029): each written outcome is also a step on the current trace, so
+    the demo console lights the checkout's, the desk's and the agents' steps as they happen. Only
+    what the log already holds: the actor, the action, its outcome's flags and one reference, read
+    from the screened inputs. With no trace started, nothing."""
+    body = outcome or {}
+    ref = next(
+        (v for k in ("order_id", "reference", "case_id") if isinstance(v := refs.get(k), str)),
+        None,
+    )
+    trace.emit(
+        "audit",
+        actor=actor,
+        action=action,
+        ok=body.get("ok") is True,
+        escalated=body.get("escalated") is True or body.get("status") == "escalated",
+        code=next(
+            (v for k in ("code", "decision", "status") if isinstance(v := body.get(k), str)), ""
+        ),
+        ref=ref,
+    )
 
 
 class AuditWriteError(Exception):
@@ -473,6 +534,8 @@ class AuditContext:
             self.sink.append(draft)
         except Exception as error:  # noqa: BLE001 - a sink failure has one meaning to callers
             raise AuditWriteError from error
+        if phase == "outcome":
+            _trace_outcome(self.actor, action, refs, outcome)
 
     def attempt(
         self,

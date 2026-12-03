@@ -31,6 +31,7 @@ from northwind_gateway.chat import (
     invalid_request,
     router,
 )
+from northwind_gateway.demo_notice import router as demo_notice_router
 from northwind_gateway.demo_orders import demo_orders
 from northwind_gateway.handoff import handoff_desk
 from northwind_gateway.handoff import router as handoff_router
@@ -76,6 +77,7 @@ app.include_router(cart_writes_router)  # SA-01 PR 2: the bag's controls and ADD
 app.include_router(orders_router)  # SA-01 PR 2: the order history, signed in only
 app.include_router(checkout.router)  # SA-01 PR 2: the demo checkout, Pay (demo) (CHK-02)
 app.include_router(staff_router)  # OPS-1: the demo staff console, only with DEMO_STAFF_DASHBOARD=1
+app.include_router(demo_notice_router)  # OPS-1 part 2: the chat's public-demo notice, with it
 
 
 def _checkout_stores() -> staff_views.CheckoutStores:

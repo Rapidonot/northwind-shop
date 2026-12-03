@@ -1,5 +1,6 @@
 import { type FormEvent, Fragment, useEffect, useRef, useState } from "react";
 import { AiDisclosure } from "./AiDisclosure";
+import { useDemoNotice } from "./demoNotice";
 import { AnswerText, numbering } from "./answerText";
 import { mightBeCardData } from "./cardGuard";
 import {
@@ -198,6 +199,8 @@ export function Chat({
   suggestions = [],
 }: { onTurnEnd?: () => void; handoffStatus?: HandoffStatus; suggestions?: readonly string[] } = {}) {
   const [message, setMessage] = useState("");
+  // OPS-1 part 2: shown exactly when the gateway keeps chat text for the demo staff console.
+  const demoNotice = useDemoNotice();
   const [asked, setAsked] = useState<string | null>(null);
   const [turn, setTurn] = useState<Turn>(EMPTY);
   const [busy, setBusy] = useState(false);
@@ -426,6 +429,11 @@ export function Chat({
           <button type="button" className="btn btn-outline chat-new" disabled={busy} onClick={newConversation}>
             New conversation
           </button>
+        )}
+        {demoNotice !== null && (
+          <p className="chat-demo-notice" role="note" aria-label="Public demo notice">
+            {demoNotice}
+          </p>
         )}
         <form className="chat-form" onSubmit={(event) => void submit(event)}>
           <label className="chat-field">

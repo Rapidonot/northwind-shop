@@ -25,6 +25,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import logging
+import threading
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Annotated, Any, Literal
@@ -36,10 +37,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from northwind_assistant.caller import Caller
 from northwind_assistant.catalog_client import CartReader
 from northwind_backend.agents.care import CarePorts, Turn
-from northwind_backend.audit import AuditContext, InMemoryAuditSink
+from northwind_backend.audit import AuditContext, AuditSink
 from northwind_backend.errors import Ok
 from northwind_backend.fakes.cases import CaseQueueFake, CaseState
-from northwind_backend.fakes.handoffs import HandoffQueueFake, HandoffState
+from northwind_backend.fakes.handoffs import HandoffQueueFake, HandoffState, JournalledHandoffQueue
 from northwind_backend.fakes.orders import DATA, OrderState, OrderStoreFake
 from northwind_backend.handoff import (
     MAX_HANDOFF_TURNS,
@@ -52,7 +53,9 @@ from northwind_common.cards import contains_card_data
 from northwind_common.llm import agent_runtime
 from northwind_common.localenv import mcp_catalog_url
 from northwind_common.mcp_token import TokenKeyError, signing_key
+from northwind_gateway import live_trace
 from northwind_gateway.chat import INVALID_MESSAGE, CardNumberRefused
+from northwind_gateway.demo_store import audit_sink, demo_store
 from northwind_gateway.session import HANDOFF_PATH, session_key
 from northwind_gateway.settings import shopper_caller
 
@@ -117,15 +120,41 @@ class HandoffStores:
 
     handoffs: HandoffState
     cases: CaseState
-    audit: InMemoryAuditSink
+    audit: AuditSink
 
 
 _stores: HandoffStores | None = None
+_queue: HandoffQueueFake | None = None
+_stores_lock = threading.Lock()
+
+
+def _open_stores() -> tuple[HandoffStores, HandoffQueueFake]:
+    """The desk's stores and queue, once. OPS-1 part 2 (decision 0029 §3): with the console on and
+    a demo store, the queue is the journalled one and the audit the durable log, so handoffs and
+    their activity outlive a restart; otherwise both stay in memory, as before."""
+    global _stores, _queue
+    with _stores_lock:
+        if _stores is None or _queue is None:
+            store = demo_store()
+            state = HandoffState()
+            _queue = HandoffQueueFake(state=state)
+            if store is not None:
+                try:
+                    _queue = JournalledHandoffQueue(state=state, path=store.handoffs)
+                except Exception as error:  # noqa: BLE001 - never a 500 for a damaged journal (L2)
+                    log.error("handoff journal refused: %s", type(error).__name__)
+                    state = HandoffState()
+                    _queue = HandoffQueueFake(state=state)
+            _stores = HandoffStores(handoffs=state, cases=CaseState(), audit=audit_sink())
+        return _stores, _queue
 
 
 def handoff_stores() -> HandoffStores | None:
     """The stores of this process's desk, or None before its first handoff built it (no handoffs
-    yet: a valid empty answer, not an error)."""
+    yet: a valid empty answer, not an error). With a demo store (part 2) they are opened at the
+    console's first read, so a restart's history shows before the first new handoff."""
+    if _stores is None and demo_store() is not None:
+        _open_stores()
     return _stores
 
 
@@ -135,9 +164,7 @@ def handoff_desk() -> HandoffDesk:
     `data/backend`, an in-memory case queue and handoff queue, and an in-memory audit. Each Care run
     shares one agent runtime, through the LLM proxy. OPS-1: the stores are registered for the
     demo staff console."""
-    global _stores
-    stores = HandoffStores(handoffs=HandoffState(), cases=CaseState(), audit=InMemoryAuditSink())
-    _stores = stores
+    stores, queue = _open_stores()
     care = CarePorts(
         orders=OrderStoreFake(state=OrderState.from_data(DATA)),
         cases=CaseQueueFake(state=stores.cases),
@@ -146,12 +173,9 @@ def handoff_desk() -> HandoffDesk:
     # One runtime for the desk, as `chat_services` has one: each `agent_runtime()` makes a temp
     # directory (security review M1). The desk caps open handoffs and concurrent Care runs.
     runtime = agent_runtime()
-    return HandoffDesk(
-        queue=HandoffQueueFake(state=stores.handoffs),
-        care=care,
-        audit=audit,
-        runtime=lambda: runtime,
-    )
+    desk = HandoffDesk(queue=queue, care=care, audit=audit, runtime=lambda: runtime)
+    desk.remember(stores.handoffs.opened)  # part 2: references from before this process started
+    return desk
 
 
 def cart_reader() -> CartReader | None:
@@ -226,7 +250,14 @@ async def handoff(
     except ValueError:
         return _envelope(422, "validation", False, INVALID_MESSAGE)
     try:
-        opened = await desk.request(request)
+        # OPS-1 part 2: the desk's steps follow; the Care run's calls go through the dev proxy.
+        served = None if repeat else await live_trace.served()
+        with live_trace.handoff(body.trigger, caller, served):
+            opened = await desk.request(request)
+            if repeat or not isinstance(opened, Ok):
+                live_trace.handoff_unbuilt(
+                    opened.value.reference if isinstance(opened, Ok) else None
+                )
     except Exception as error:  # noqa: BLE001 - its text must not reach the shopper
         log.error("handoff failed: %s", type(error).__name__)
         return _envelope(503, "transient", True, UNAVAILABLE)

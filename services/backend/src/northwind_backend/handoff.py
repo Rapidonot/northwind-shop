@@ -50,6 +50,7 @@ from northwind_backend.audit import AuditContext, AuditWriteError, card_data
 from northwind_backend.cases import NO_SUMMARY, SUMMARY_LABEL, Case, CaseAmounts, SummarySource
 from northwind_backend.errors import Ok, Result, transient
 from northwind_backend.recovery import RetryPolicy
+from northwind_common import trace
 from northwind_common.llm import AgentRuntime
 
 log = logging.getLogger(__name__)
@@ -293,6 +294,40 @@ class HandoffCase:
             body["amounts"]["label"] = CART_LABEL
         return body
 
+    @classmethod
+    def from_dict(cls, body: Mapping[str, Any]) -> HandoffCase:
+        """OPS-1 part 2: a case back from `asdict` (the durable queue's journal). Every nested value
+        is rebuilt through its own type, so an identity that does not validate is refused here."""
+        amounts = body["amounts"]
+        order = amounts.get("order")
+        cart = amounts.get("cart")
+        return cls(
+            reference=str(body["reference"]),
+            identity=Identity(**body["identity"]),
+            trigger=body["trigger"],
+            intent=body["intent"],
+            root_cause=str(body["root_cause"]),
+            recommended_action=str(body["recommended_action"]),
+            amounts=HandoffAmounts(
+                source=amounts["source"],
+                order=None if order is None else CaseAmounts(**order),
+                cart=None
+                if cart is None
+                else CartSnapshot(
+                    lines=tuple(CartLine(**line) for line in cart["lines"]),
+                    subtotal_minor=cart["subtotal_minor"],
+                    currency=cart["currency"],
+                ),
+            ),
+            summary=str(body["summary"]),
+            summary_source=body["summary_source"],
+            flags=tuple(body["flags"]),
+            order_id=body["order_id"],
+            order_case_id=body["order_case_id"],
+            correlation_id=str(body["correlation_id"]),
+            dry_run=bool(body.get("dry_run", False)),
+        )
+
     def render(self) -> str:
         """The case as staff read it: plain text, one field per line. The summary line says the
         transcript, assistant turns included, came from the shopper's browser (security review
@@ -475,6 +510,10 @@ class HandoffDesk:
         self._full_noted = False
         self._active = 0  # Care runs now; one event loop, so a plain counter is enough
         self._opened: dict[str, str] = {}  # idempotency key -> reference
+        # OPS-1 part 2 (decision 0029): references from a durable queue, from before this process
+        # started. They answer `known` and repeats, but take no place under the caps, so a restart
+        # still frees places as it did when the queue lived in memory.
+        self._restored: dict[str, str] = {}
         self._tasks: set[asyncio.Task[HandoffCase | None]] = set()
 
     async def request(
@@ -484,7 +523,7 @@ class HandoffDesk:
         same identity returns the first reference, builds nothing more and is audited (security
         review L2: the later request's transcript is not merged into the case)."""
         key = request.identity.key()
-        known = self._opened.get(key)
+        known = self._opened.get(key) or self._restored.get(key)
         if known is not None:
             if not dry_run:
                 self._note_repeat(known)
@@ -502,6 +541,9 @@ class HandoffDesk:
             return opened
         reference = opened.value
         if not dry_run:
+            trace.emit(
+                "step", node="handoff-desk", label=f"Handoff {reference} opened", ref=reference
+            )
             self._opened[key] = reference
             self._sessions += anonymous
             task = asyncio.create_task(self._build(reference, request))
@@ -512,7 +554,13 @@ class HandoffDesk:
     def known(self, identity: Identity) -> bool:
         """An open handoff for this identity: the gateway then skips the live cart read (security
         re-review N2)."""
-        return identity.key() in self._opened
+        key = identity.key()
+        return key in self._opened or key in self._restored
+
+    def remember(self, opened: Mapping[str, Identity]) -> None:
+        """OPS-1 part 2: the references a durable queue already holds (reference -> identity)."""
+        for reference, identity in opened.items():
+            self._restored.setdefault(identity.key(), reference)
 
     def _note_repeat(self, reference: str) -> None:
         """One audit record per reference, at its first repeat; later ones are only counted, so a
@@ -640,10 +688,29 @@ class HandoffDesk:
             run.record("handoff.case", {"reference": reference}, outcome)
         except AuditWriteError:
             log.error("handoff audit write failed")
+        _trace_case(reference, case, filed)
         if not isinstance(filed, Ok):
             log.error("handoff case not queued: %s", filed.code)
             return None
         return filed.value
+
+
+def _trace_case(reference: str, case: HandoffCase, filed: Result[HandoffCase]) -> None:
+    """OPS-1 part 2: the case's step on the handoff's trace (decision 0029 §1). Labels and codes
+    only; the summary is the queue's, read by the console's Handoffs view. The Care agent's own
+    steps come from its audited actions (`audit._trace_outcome`), a failed run as failed."""
+    queued = isinstance(filed, Ok)
+    trace.emit(
+        "step",
+        node="case-queue",
+        label=f"Case {reference} queued" if queued else f"Case {reference} not queued",
+        ok=queued,
+        ref=reference,
+        intent=case.intent,
+    )
+    current = trace.current()
+    if current is not None:
+        current.end("escalated" if queued else "error", refs=[reference])
 
 
 __all__ = [

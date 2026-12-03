@@ -332,6 +332,12 @@
     "edges": [
       {
         "from": "shopper-chat",
+        "to": "handoff-trigger",
+        "label": null,
+        "dashed": false
+      },
+      {
+        "from": "shopper-chat",
         "to": "query-understanding",
         "label": null,
         "dashed": false
@@ -344,6 +350,18 @@
       },
       {
         "from": "query-understanding",
+        "to": "northwind-rag",
+        "label": "first search · before the model",
+        "dashed": false
+      },
+      {
+        "from": "query-understanding",
+        "to": "shopper-assistant",
+        "label": null,
+        "dashed": false
+      },
+      {
+        "from": "northwind-rag",
         "to": "shopper-assistant",
         "label": null,
         "dashed": false
@@ -385,19 +403,19 @@
         "dashed": false
       },
       {
-        "from": "talk-to-person",
-        "to": "handoff-trigger",
+        "from": "handoff-trigger",
+        "to": "talk-to-person",
         "label": null,
         "dashed": false
       },
       {
-        "from": "handoff-trigger",
+        "from": "talk-to-person",
         "to": "handoff-desk",
         "label": null,
         "dashed": false
       },
       {
-        "from": "handoff-trigger",
+        "from": "talk-to-person",
         "to": "northwind-catalog",
         "label": "get_cart, no order",
         "dashed": false
@@ -608,10 +626,6 @@
         {
           "node": "talk-to-person",
           "label": "if the shopper presses Talk to a person"
-        },
-        {
-          "node": "handoff-trigger",
-          "label": "Matched before any model call"
         },
         {
           "node": "handoff-desk",

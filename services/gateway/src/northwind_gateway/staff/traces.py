@@ -75,7 +75,6 @@ TRACES: tuple[dict[str, Any], ...] = (
             ("output-check", "Order and policy claims backed by the tools"),
             ("answer", "The options, and the offer of a person"),
             ("talk-to-person", TALK_TO_A_PERSON),
-            ("handoff-trigger", "Matched before any model call"),
             ("handoff-desk", "Intent, root cause and amounts from the order store, by code"),
             ("care-subagent", "One-line summary, labelled model-written"),
             ("case-queue", "Case queued for staff"),

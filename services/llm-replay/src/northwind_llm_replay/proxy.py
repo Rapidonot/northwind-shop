@@ -69,6 +69,8 @@ DEFAULT_UPSTREAM = "https://api.anthropic.com"
 # Paths the proxy will send upstream. Anything else is refused until a task needs it.
 PRICED_PATH = "/v1/messages"
 FREE_PATHS = frozenset({"/v1/messages/count_tokens"})
+# OPS-1 part 2: the demo console asks which mode served a trace's calls. Read-only: see `handle`.
+MODE_PATH = "/_northwind/mode"
 # Inbound headers forwarded upstream (auth is never forwarded; the proxy sets its own).
 FORWARD_HEADERS = ("anthropic-version", "anthropic-beta", "content-type", "accept", "user-agent")
 # Inbound header values written to the request log. Names of all headers are logged.
@@ -329,6 +331,10 @@ class Proxy:
     # -- request handling ------------------------------------------------------------------
     async def handle(self, request: Request) -> Response:
         test_id, path = split_test_prefix(request.url.path)
+        if path == MODE_PATH and request.method == "GET":
+            # Before the credential check, the key, the ledger, the log and the upstream: the mode
+            # is all this says, and reading it changes and spends nothing (OPS-1 part 2).
+            return JSONResponse({"mode": self.cfg.mode})
         full_path = path + (f"?{request.url.query}" if request.url.query else "")
         raw = await request.body()
         headers = {k.lower(): v for k, v in request.headers.items()}
