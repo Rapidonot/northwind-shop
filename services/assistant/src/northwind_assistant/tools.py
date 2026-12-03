@@ -164,6 +164,9 @@ def record_live(
     if tool == catalog_tool.SEARCH_TOOL and name == "search_products":
         _record_search(state, body, args)
         return
+    if tool == PRODUCT_TOOL and name == "get_product":
+        _product_card(state, body)
+        return
     if not isinstance(body, dict) or body.get("region") != state.region:
         return
     variant = body.get("variant_id")
@@ -195,6 +198,8 @@ def record_live(
 
 # Row #37, C3: the most search cards one result adds, mcp-catalog's `MAX_LIMIT` for a search.
 MAX_SEARCH_CARDS = 20
+# Row #37 (the user's look, L13): `get_product`'s result gives its product's name-only card.
+PRODUCT_TOOL = f"mcp__{catalog_tool.SERVER_NAME}__get_product"
 
 
 def _search_cards(state: ToolState, products: Any) -> None:
@@ -208,7 +213,12 @@ def _search_cards(state: ToolState, products: Any) -> None:
     cards: list[Source] = []
     for product in products[:MAX_SEARCH_CARDS]:
         card = (
-            _name_card(product.get("product_id"), product.get("name"))
+            _name_card(
+                product.get("product_id"),
+                product.get("name"),
+                product.get("brand"),
+                product.get("department"),
+            )
             if isinstance(product, dict)
             else None
         )
@@ -303,15 +313,46 @@ _ALT_NAME = re.compile(
 MAX_ALTERNATIVE_CARDS = 5
 
 
-def _name_card(product: Any, name: Any) -> Source | None:
+def _name_card(product: Any, name: Any, brand: Any = None, department: Any = None) -> Source | None:
     """A name-only product source, or None unless both are a plain product ID and a one-line
-    name."""
+    name. Row #37 (the user's look, cosmetic): with a plain brand and department too, a second line
+    in the indexed products' own form ("Brand: …. Department: ….", `source_cards`), so the portal's
+    card shows them; either one malformed leaves the name alone."""
     if not (isinstance(product, str) and _ALT_PRODUCT.fullmatch(product) and isinstance(name, str)):
         return None
     folded = unicodedata.normalize("NFKC", name)
     if not _ALT_NAME.fullmatch(folded):
         return None
-    return Source(product, "product", folded.strip())
+    text = folded.strip()
+    labels = [_card_label(brand), _card_label(department)]
+    if labels[0] is not None and labels[1] is not None:
+        text += f"\nBrand: {labels[0]}. Department: {labels[1]}."
+    return Source(product, "product", text)
+
+
+def _card_label(value: Any) -> str | None:
+    """A brand or department fit for a card's second line: one plain line, no full stop."""
+    if not isinstance(value, str):
+        return None
+    folded = unicodedata.normalize("NFKC", value).strip()
+    return folded if _ALT_NAME.fullmatch(folded) and "." not in folded else None
+
+
+def _product_card(state: ToolState, body: Any) -> None:
+    """Row #37 (the user's look, L13): a `get_product` result for a product sold in the shopper's
+    region gives its name-only card, so a one-product answer can cite the product and the portal
+    draws it. As with a search's cards, nothing but the ID, name, brand and department: no
+    description, attribute, range, price or stock (hard rule 2; the user's addition 1)."""
+    if not isinstance(body, dict):
+        return
+    regions = body.get("regions")
+    if not (isinstance(regions, list) and state.region in regions):
+        return
+    card = _name_card(
+        body.get("product_id"), body.get("name"), body.get("brand"), body.get("department")
+    )
+    if card is not None:
+        _add_cards(state, [card])
 
 
 def _alternative_cards(state: ToolState, alternatives: list[Any]) -> None:

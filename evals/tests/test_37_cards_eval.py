@@ -72,3 +72,13 @@ def test_payload_hits_accept_a_card_citation() -> None:
     """`payload_hits` reads no citation marker (citations are `citations_ok`'s); a card citation and
     the card's name-only text must not make one."""
     assert payload_hits(ANSWER, ANSWER, with_search_cards((RETRIEVED,), cards()), None, "US") == {}
+
+
+def test_a_get_product_result_gives_its_card_for_the_region() -> None:
+    """Row #37 (the user's look, L13): a one-product answer can cite its product."""
+    body = {"product_id": "P0035", "name": "Corvane Ridge Fleece Jacket", "regions": ["US"]}
+    text = catalog_tool.label("get_product", body)
+    assert search_cards_of([("get_product", False, text)], "US") == (
+        ContextChunk("search-card:P0035", "P0035", "product", "Corvane Ridge Fleece Jacket"),
+    )
+    assert search_cards_of([("get_product", False, text)], "UK") == ()

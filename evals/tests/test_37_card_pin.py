@@ -37,7 +37,10 @@ RESULT = {"products": [SUMMARY], "returned": 1, "more": True}
 def context() -> tuple[ContextChunk, ...]:
     text = catalog_tool.label("search_products", RESULT)
     cards = search_cards_of([("search_products", False, text)], "US", [ARGS])
-    assert [card.text for card in cards] == ["Brindlemoor Quarry Storm Jacket"]
+    # Row #37 (the user's look, cosmetic): the card's second line is the brand and department.
+    assert [card.text for card in cards] == [
+        "Brindlemoor Quarry Storm Jacket\nBrand: Brindlemoor. Department: Jackets."
+    ]
     view = tool_view("search_products", RESULT, ARGS)
     search = ContextChunk(
         "tool:search_products:0",

@@ -142,3 +142,35 @@ all from one full search with the claimed count, naming that search's brand filt
 make check at this point: 7,525 passed, 9 skipped, 46 xfailed; 9 failed + 1 error, all on the batch or
 freeze list (test_37_card_pin (miss; its teardown error is the same miss), test_38_b_pins EV-034/EV-179,
 MAIN_PROMPTS x4, the recorded tool surface x2). services/gateway: 832 passed.
+
+## The user's dev-scratch look (2026-12-03): fixes, fail-first
+
+Passed in the look: L1–L10 (except L11–L13 below), L14, L15, L6 (UK), L7 (EU): pictures, regions (£/€, no
+US-only items), review counts, care guides, budget suggestions.
+
+test_37_look_fixes.py, before the code (after correcting two of my own test texts: "It ships in three days."
+trips the policy-duration class, unrelated; a skipped case removed): 14 failed, 31 passed. Failed: L11's
+exact sentence, EV-199's, three more counted forms, the backed claim (passes only with its search), L12's
+exact sentence and two more "are all" forms, the list left after the dropped intro, get_product's card,
+_LIVE_TOOLS, the one-product citation, the search card's brand line. Passed before, by design: the forms
+that are not this claim ("Here are three fleeces in our catalog …", "I found three …", "The Heath … is one
+of three …", "They are all warm", "All three are listed below"), the width test, and every "no card"
+guard. After: 45 passed.
+  1. L11: a completeness pattern for a count opening its clause, then "in our|the <catalog>" within 22
+     characters; claimed_count reads its leading count (_CLAIMED_LEADING). D5 holds (same sentence).
+  2. L12: "in our|the <catalog> … are|is all" (no count, so never backed). Prompt: never call a list that
+     may be partial "all" or "every", hedged or not.
+  3. L13: get_product gives a name-only card for a product sold in the shopper's region
+     (tools.PRODUCT_TOOL, in turn._LIVE_TOOLS: one line in turn.py); evals read it (search_cards_of).
+     Prompt: cite the product an answer is about at its first mention, even in a one-product answer.
+  Cosmetic: a name-only card carries "Brand: …. Department: …." when both are plain, so the card shows the
+  brand line (Halvardine Home Orchard Sheet Set, Glen Area Rug were search cards).
+  Prompt pins: test_37_prompt.py 2 failed before the two lines, 13 passed after.
+  By design: test_36_pr2_completeness_partner.py::test_every_completeness_pattern_fits_the_hold_window
+  counts the group's patterns, 7 -> 9; test_37_search_cards.py's name-only card test now expects the
+  brand line; test_37_card_pin.py's card text likewise (not yet recorded).
+  Width: the new completeness patterns measured in test_37_look_fixes.py (the widest at most L).
+Footnote order (cosmetic, not changed): within each group the order already matches the numbers (both
+  follow first mention); "2 before 1" and "reviews after products" come from the portal drawing product
+  cards as a group above the source list. Only merging the two (a layout change) fixes it: logged as an
+  open item for the user's decision.

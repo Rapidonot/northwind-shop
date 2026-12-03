@@ -359,6 +359,16 @@ _COMPLETENESS = (
     # stream's match stays open until it arrives and decides as the whole text does.
     rf"{_B0}we{_H}only{_H}(?:carry|sell|stock|have|offer|make|list)"
     rf"(?:{_H}(?:{_SMALL_COUNT}|\d{{1,4}}|[^\W\d_]{{1,15}}){_B1}|(?=[.!?,;:\n]))",
+    # Row #37 (the user's look, L11; EV-199's class): a count opening its clause, then the catalog
+    # within a few words ("Three fleeces in our catalog are …", "Exactly three fleeces in the
+    # catalog …"). A count after a word ("Here are three fleeces in our catalog") lists, so it is
+    # not read.
+    # One space after "exactly" or "just", so the pattern stays within L.
+    rf"(?<![^\W_][^\S\n])(?<![^\W_])(?:(?:exactly|just)[^\S\n])?{_SMALL_COUNT}{_B1}"
+    rf"[^.!?\n,;]{{0,22}}?{_B0}in{_H}(?:our|the){_H}{_CATALOG}{_B1}",
+    # Row #37 (L12; EV-257's class): "… in our catalog … are all …" states no count, so no search
+    # backs it and it is always dropped; the prompt says never "all" about a partial list.
+    rf"{_B0}in{_H}(?:our|the){_H}{_CATALOG}{_B1}[^.!?\n,;]{{0,26}}?{_B0}(?:are|is){_H}all{_B1}",
 )
 # The count a completeness claim states (M1), read inside the match only: a count after "only",
 # "all" or the verb; else 1 for "the one", "the only one" or "only option/match/choice/product/
@@ -368,6 +378,8 @@ _CLAIMED_COUNT = re.compile(
     rf"{_B0}(?:only|all|carry|sell|stock|have|offer|make|list){_H}(?P<n>one|{_SMALL_COUNT}){_B1}"
 )
 _CLAIMED_ONE = re.compile(rf"{_B0}the{_H}(?:only{_H})?one{_B1}|{_B0}only{_H}{_ONE_NOUN}{_B1}")
+# Row #37 (L11): the count that opens "Three fleeces in our catalog …", read at the match's start.
+_CLAIMED_LEADING = re.compile(rf"(?:(?:exactly|just)[^\S\n])?(?P<n>{_SMALL_COUNT}){_B1}")
 
 
 # Row #38 (the user's option (c), narrow, 2026-12-03; EV-088, EV-307): the pieces of a claim about
@@ -474,7 +486,10 @@ def claimed_count(text: str, start: int, end: int) -> int | None:
     found = _CLAIMED_COUNT.search(text, start, end)
     if found:
         return number_value(found.group("n"))
-    return 1 if _CLAIMED_ONE.search(text, start, end) else None
+    if _CLAIMED_ONE.search(text, start, end):
+        return 1
+    leading = _CLAIMED_LEADING.match(text, start, end)
+    return number_value(leading.group("n")) if leading else None
 
 
 # Fixed with the row #13 plan before any recording; a change after one is stop 7 (decision 0015).

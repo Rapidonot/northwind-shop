@@ -324,7 +324,9 @@ def test_the_eval_log_keeps_each_calls_arguments_in_taken_order() -> None:
 
 @pytest.mark.req("RAG-08")
 def test_every_completeness_pattern_fits_the_hold_window() -> None:
-    assert sum(p.cls == "completeness" for p in PATTERNS) == 7
+    # Row #37 (the user's look, L11 and L12): two patterns added; their widths are measured in
+    # test_37_look_fixes.py::test_every_completeness_pattern_fits_the_hold_window.
+    assert sum(p.cls == "completeness" for p in PATTERNS) == 9
     assert {p.exempt for p in PATTERNS if p.cls == "completeness"} == {"full_search"}
 
 

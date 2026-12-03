@@ -31,6 +31,7 @@ from northwind_assistant.rag_client import McpRagSearcher, RagEndpoint
 from northwind_assistant.source_cards import SourceCard, source_cards
 from northwind_assistant.tools import (
     ALLOWED_TOOL,
+    PRODUCT_TOOL,
     SERVER_NAME,
     SearchFailure,
     ToolState,
@@ -219,6 +220,7 @@ _LIVE_TOOLS = frozenset(
         catalog_tool.PRICE_TOOL,
         catalog_tool.STOCK_TOOL,
         catalog_tool.SEARCH_TOOL,
+        PRODUCT_TOOL,  # row #37 (the user's look, L13): its name-only card, nothing else
         *catalog_tool.CART_TOOL_NAMES,
     }
 )

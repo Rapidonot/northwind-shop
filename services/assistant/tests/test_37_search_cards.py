@@ -85,11 +85,13 @@ def test_a_text_search_gives_cards_but_no_full_set_count() -> None:
     assert state.seen == {"P0016"} and not state.live.full_searches
 
 
-def test_a_card_holds_the_name_only_never_another_field() -> None:
+def test_a_card_holds_the_name_and_brand_line_never_another_field() -> None:
+    """Row #37 (the user's look, cosmetic): the brand and department line joined the name, so the
+    card shows them; variant IDs, attributes, prices and stock never do."""
     product = {**JACKET, "variant_ids": ["P0016-BLK-REG-M"], "department": "Jackets"}
     [card] = searched(result([product])).sources
-    assert card.text == "Brindlemoor Quarry Storm Jacket"
-    assert "BLK" not in card.text and "Jackets" not in card.text
+    assert card.text == "Brindlemoor Quarry Storm Jacket\nBrand: Brindlemoor. Department: Jackets."
+    assert "BLK" not in card.text
 
 
 @pytest.mark.parametrize(

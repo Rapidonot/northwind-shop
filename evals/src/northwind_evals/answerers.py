@@ -487,16 +487,18 @@ def search_cards_of(
     the live turn agree on which products a list answer may cite. Each is a citable source whose
     text is the product's name alone: it backs the product's identity, never an attribute (the
     user's addition 1)."""
-    from northwind_assistant.tools import ToolState, record_live
+    from northwind_assistant.tools import PRODUCT_TOOL, ToolState, record_live
     from northwind_common import catalog_tool
 
+    # Row #37 (the user's look, L13): a `get_product` result gives its product's card too.
+    tools = {"search_products": catalog_tool.SEARCH_TOOL, "get_product": PRODUCT_TOOL}
     state = ToolState(region=region)
     for n, (tool, is_error, text) in enumerate(results):
         labelled = catalog_tool.labelled_result(text, is_error)
-        if tool != "search_products" or labelled is None or labelled[0] != tool:
+        if tool not in tools or labelled is None or labelled[0] != tool:
             continue
         args = arguments[n] if n < len(arguments) else None
-        record_live(state, catalog_tool.SEARCH_TOOL, is_error=is_error, text=text, args=args)
+        record_live(state, tools[tool], is_error=is_error, text=text, args=args)
     return tuple(
         ContextChunk(
             f"{SEARCH_CARD_PREFIX}:{card.source_id}", card.source_id, card.source_type, card.text

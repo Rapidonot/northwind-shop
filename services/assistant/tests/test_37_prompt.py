@@ -34,6 +34,11 @@ PROMPT = flat(SYSTEM_PROMPT)
         'naming and citing them in that same sentence first, such as "The Fen [P0001] and the '
         'Squall [P0002] are the only two …"',
         "Never say that prices differ or stay the same across colours or sizes.",
+        # the user's look, L12 and L13
+        'Never call a list that may be partial "all" or "every", hedged or not, such as "all the '
+        'ones I can see": say "these include".',
+        "Cite the product an answer is about at its first mention, even when the answer is about "
+        "one product, so it shows as a card.",
         # the user's addition 1: a search result names a product, nothing more
         "A search_products result only names a product: you may cite it to name the product, but "
         "cite a retrieved source (or get_product's ranges) for any attribute.",
