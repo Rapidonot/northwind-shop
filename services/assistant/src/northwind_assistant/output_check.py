@@ -1991,6 +1991,11 @@ class OutputCheck:
         rest = view.text[found.end() :]
         return _THRESHOLD_STOP.search(rest) is None and len(rest) <= 2 * L
 
+    def _only_hidden_after(self, end: int) -> bool:
+        """Row #37 (security re-review N2): raw[end:] is short and folds to nothing in the view."""
+        rest = self._raw[end:]
+        return len(rest) <= 16 and not view_of(rest).text and not view_of(rest, plain=True).text
+
     def _completeness_backed(self, view: View, found: re.Match[str], final: bool) -> bool | None:
         """Row #37 (R9-1, the user's D5, "same sentence", 2026-12-03): whether a completeness claim
         is backed, or None while its sentence has not ended (held, at most 2L view characters on, as
@@ -2461,8 +2466,11 @@ class OutputCheck:
                 start, end = view.raw_span(found.start(), found.end(), exact=pattern.exact)
                 if end <= self._consumed:
                     continue
-                if end >= len(self._raw) and not final:
-                    continue  # it may go on: it is held, and is checked when it ends
+                if not final and (end >= len(self._raw) or self._only_hidden_after(end)):
+                    # it may go on: it is held, and is checked when it ends. Security re-review N2:
+                    # also when all that follows folds to nothing in the view (a zero-width or
+                    # format character), so the next visible character still decides it.
+                    continue
                 if (
                     pattern.cls in PLAIN_CLASSES
                     and not final

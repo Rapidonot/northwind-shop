@@ -237,3 +237,17 @@ No critical or high. L1 and L3 closed. M1 still open (medium), plus N1 and N2 (l
      to the core hold for every pattern: logged in PROGRESS Open items, owner a later check row, not
      changed here.
 make check after: the 9 known failures + 1 error only.
+
+N2 (fixed after all, a real bug in the row's files: low, fix it): _first_match holds a match whose remaining raw
+  text folds to nothing in the view (_only_hidden_after), so a hidden character at a delta's end no longer
+  decides it early. Before: test_n2_… 3 of 7 sizes failed (the stream dropped "We only carry​12345
+  styles.", which the whole text keeps). After: 7 pass; services/assistant (not integration, not e2e):
+  5,395 passed, 44 xfailed, 6 failed, all on the batch or freeze list.
+
+## Second scoped security re-review (at 6269173; raw docs/reviews/2026-12-03-37-security-rereview-2.raw.md)
+
+No critical or high. N1 closed; M1-open forms 1–6 closed. Left: M1-rest (medium): `endswith` also accepts a
+longer sentence ending in the disclosure's words ("It's not true that I'm an AI assistant."), so nothing is
+appended. L-a (low): an earlier denial stands beside the closing disclosure. L-b (low, unconfirmed): no
+partner server renders the text yet; the appended line could fall inside an unclosed `<!--` or fence.
+M1 has now had two fix attempts that did not close it: stop 9, the user's choice (not fixed yet).

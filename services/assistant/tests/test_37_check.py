@@ -399,3 +399,17 @@ def test_m1_the_partner_answer_always_ends_with_the_disclosure_once(text: str) -
     out = partner_answer(text, text)
     assert out.endswith(PARTNER_DISCLOSURE)
     assert not out[: -len(PARTNER_DISCLOSURE)].rstrip().endswith(PARTNER_DISCLOSURE)
+
+
+@pytest.mark.req("RAG-08")
+@pytest.mark.parametrize("size", [1, 2, 3, 5, 13, 14, 64])
+def test_n2_a_hidden_character_after_a_match_does_not_decide_it_early(size: int) -> None:
+    """Security re-review N2: "We only carry​12345 styles." is no claim in the whole text (the view
+    reads "carry12345"); the stream must not drop it when a delta ends on the hidden character."""
+    text = "We only carry​12345 styles. It is soft [P0006]."
+    whole = check_text(text, seen={"P0006"})
+    check = OutputCheck({"P0006"}, [])
+    for i in range(0, len(text), size):
+        check.feed(text[i : i + size])
+    check.finish()
+    assert check.shown == whole
