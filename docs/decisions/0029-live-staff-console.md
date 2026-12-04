@@ -78,7 +78,8 @@ Window A's row #37 will change the output check and the prompt in one batch, so 
    input shows: "This is a public demo. What you type here is shown on the public staff dashboard; don't enter personal
    information." A message refused for card data stores only that it was refused. Every stored string is screened
    before display (0028 §3). The gateway answers `GET /api/demo-notice` with the text exactly when it keeps chat text,
-   and with the unknown-path 404 otherwise. The portal reads it once at start-up (`main.tsx`) and the chat only shows
+   and with `{"notice": null}` (200) otherwise; it was the unknown-path 404 until PR #69's e2e found that every
+   shop page load then logged a console error (2026-12-04, the user's decision). The portal reads it once at start-up (`main.tsx`) and the chat only shows
    what was read, so the chat makes no request of its own.
 9. **`make demo-purge`** empties `DEMO_STORE_DIR` after printing its counts and reading a typed `purge`. It refuses
    without a terminal, so it cannot run from the sandbox. Like the `ask` rules in decision 0006, that is a courtesy,

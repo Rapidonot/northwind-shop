@@ -1,6 +1,6 @@
 // OPS-1 part 2 (decision 0029 §8): the public-demo notice beside the chat input. The gateway sends it
-// exactly when it keeps chat text for the demo staff console (and 404s otherwise), so the notice and
-// the capture are one switch; the chat shows what was loaded and asks for nothing itself.
+// exactly when it keeps chat text for the demo staff console (and `{"notice": null}` otherwise), so the
+// notice and the capture are one switch; the chat shows what was loaded and asks for nothing itself.
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Chat } from "./Chat";
@@ -28,7 +28,8 @@ describe("[OPS-1] the chat's public-demo notice", () => {
   });
 
   it.each([
-    ["a 404 (the console is off, or keeps no text)", () => Promise.resolve(new Response('{"detail":"Not Found"}', { status: 404 }))],
+    ["a null notice (the console is off, or keeps no text)", () => Promise.resolve(Response.json({ notice: null }))],
+    ["a 404 (a gateway from before PR #69's fix)", () => Promise.resolve(new Response('{"detail":"Not Found"}', { status: 404 }))],
     ["a failed read", () => Promise.reject(new Error("down"))],
     ["an empty notice", () => Promise.resolve(Response.json({ notice: "  " }))],
   ])("shows nothing on %s", async (_, answer) => {

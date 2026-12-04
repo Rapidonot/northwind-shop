@@ -137,7 +137,9 @@ def test_a_refused_directory_is_not_even_created_and_the_views_say_unavailable(
     demo_store.reset()
     try:
         client = TestClient(app)
-        assert client.get("/api/demo-notice").status_code == 404  # no capture, so no notice
+        notice = client.get("/api/demo-notice")  # no capture, so no notice
+        assert notice.status_code == 200 and notice.json() == {"notice": None}
+        assert notice.headers["cache-control"] == "no-store"
         assert client.get("/api/staff/stream").status_code == 409
         assert client.get("/api/staff/traces").json()["available"] is False
         assert not (checkout / "a").exists()
@@ -170,7 +172,9 @@ def test_with_the_console_off_nothing_reaches_the_store_directory(
     assert (
         client.post("/api/chat", json={"message": "I want to talk to a person"}).status_code == 200
     )
-    assert client.get("/api/demo-notice").status_code == 404
+    notice = client.get("/api/demo-notice")
+    assert notice.status_code == 200 and notice.json() == {"notice": None}
+    assert notice.headers["cache-control"] == "no-store"
     assert client.get("/api/staff/traces").status_code == 404
     assert client.get("/api/staff/stream").status_code == 404
     assert not root.exists(), list(tmp_path.rglob("*"))

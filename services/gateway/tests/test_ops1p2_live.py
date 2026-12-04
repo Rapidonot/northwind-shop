@@ -108,7 +108,9 @@ def test_without_a_store_there_is_no_notice_and_nothing_is_kept(
     monkeypatch: pytest.MonkeyPatch,
     chat_llm: tuple[ScriptedLLM, TestClient],
 ) -> None:
-    """Off, or on with no store (under pytest, no DEMO_STORE_DIR): the same 404 as no path."""
+    """Off, or on with no store (under pytest, no DEMO_STORE_DIR): 200 with no notice, the same
+    answer both ways. Not a 404: the portal reads it on every page load, and a 404 is a console
+    error on each one (PR #69's e2e). Not cached, so a switch shows on the next load."""
     llm, client = chat_llm
     if flag is None:
         monkeypatch.delenv(DEMO_STAFF_ENV, raising=False)
@@ -117,7 +119,8 @@ def test_without_a_store_there_is_no_notice_and_nothing_is_kept(
     monkeypatch.delenv(demo_store.DEMO_STORE_ENV, raising=False)
     demo_store.reset()
     reply = client.get(NOTICE_PATH)
-    assert reply.status_code == 404 and reply.json() == client.get(UNKNOWN).json()
+    assert reply.status_code == 200 and reply.json() == {"notice": None}
+    assert reply.headers["cache-control"] == "no-store"
     llm.reply_stream("Wash it cold [FAQ-001].")
     assert client.post("/api/chat", json={"message": "How do I wash it?"}).status_code == 200
     assert not any(tmp_path.rglob(demo_store.TRACES))

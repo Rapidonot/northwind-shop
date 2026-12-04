@@ -1,6 +1,7 @@
 // OPS-1 part 2 (decision 0029 §8): the public-demo notice beside the chat input. The gateway answers
 // `/api/demo-notice` exactly when it keeps chat text for the demo staff console, and otherwise with
-// the unknown-path 404, so the notice and the capture are one switch. Read once at start-up
+// `{"notice": null}` (200, so a shop page load logs no error), so the notice and the capture are one
+// switch. Read once at start-up
 // (main.tsx); the chat only reads what was loaded, so it makes no request of its own.
 import { useSyncExternalStore } from "react";
 
@@ -14,7 +15,7 @@ function set(next: string | null): void {
   for (const listener of listeners) listener();
 }
 
-/** Fetch the notice; any failure or a 404 means no notice. Returns what was set. */
+/** Fetch the notice; a null notice, any failure or an error status means no notice. Returns what was set. */
 export async function loadDemoNotice(): Promise<string | null> {
   try {
     const res = await fetch(DEMO_NOTICE_PATH, { headers: { accept: "application/json" } });

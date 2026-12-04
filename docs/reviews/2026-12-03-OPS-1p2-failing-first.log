@@ -622,3 +622,27 @@ FAILED services/gateway/tests/test_ops1p2_guardrails.py::test_every_output_check
 CHECK_LABELS had no label for it. The pin did its job: an unlabelled class would show its raw name. Fixed: one
 label, "review_count": "Review counts (no tool provides them)" (staff/guardrails.py), the user's wording.
 Guardrail, look and trace tests: 131 passed. No test changed; output_check.py unchanged by this row.
+
+==== PR #69 GitHub CI e2e (2026-12-04): /api/demo-notice's 404 with the console off ====
+GitHub's e2e job failed shop.e2e.ts "home → department → product → bag … no errors": a console error
+"Failed to load resource: 404". main.tsx's loadDemoNotice() reads /api/demo-notice on every page load, and with
+the console off the gateway answered the unknown-path 404 by design. make ci runs no e2e. The user's fix:
+answer 200 {"notice": null} when off; shop.e2e.ts and its console check unchanged. Three gateway pins moved from
+404 to 200/null first (the user's approval), then run against the unchanged route:
+FAILED services/gateway/tests/test_ops1p2_live.py::test_without_a_store_there_is_no_notice_and_nothing_is_kept[None]
+FAILED services/gateway/tests/test_ops1p2_live.py::test_without_a_store_there_is_no_notice_and_nothing_is_kept[1]
+FAILED services/gateway/tests/test_ops1p2_tw_store.py::test_a_refused_directory_is_not_even_created_and_the_views_say_unavailable
+FAILED services/gateway/tests/test_ops1p2_tw_store.py::test_with_the_console_off_nothing_reaches_the_store_directory[None]
+FAILED services/gateway/tests/test_ops1p2_tw_store.py::test_with_the_console_off_nothing_reaches_the_store_directory[]
+FAILED services/gateway/tests/test_ops1p2_tw_store.py::test_with_the_console_off_nothing_reaches_the_store_directory[0]
+FAILED services/gateway/tests/test_ops1p2_tw_store.py::test_with_the_console_off_nothing_reaches_the_store_directory[true]
+FAILED services/gateway/tests/test_ops1p2_tw_store.py::test_with_the_console_off_nothing_reaches_the_store_directory[yes]
+FAILED services/gateway/tests/test_ops1p2_tw_store.py::test_with_the_console_off_nothing_reaches_the_store_directory[ 1]
+FAILED services/gateway/tests/test_ops1p2_tw_store.py::test_with_the_console_off_nothing_reaches_the_store_directory[1 ]
+10 failed, 2 passed, 20 deselected in 58.25s
+Fixed in demo_notice.py (notice = NOTICE if capture_on() else None, still no-store): the same 12 pass.
+Portal: chatNotice.test.tsx gains the null-notice case; the 404 case stays (an older gateway).
+Security review (docs/reviews/2026-12-04-OPS-1p2-notice-security-review.raw.md): pass; I1 applied: the
+refused-directory and console-off pins also check 200 and Cache-Control: no-store (added asserts only).
+make e2e-scripted: green in the user's terminal on this working tree (2026-12-04); the sandbox cannot start Chromium
+(mach bootstrap_check_in denied), so the session's own run launched no browser.
