@@ -627,8 +627,9 @@ Guardrail, look and trace tests: 131 passed. No test changed; output_check.py un
 GitHub's e2e job failed shop.e2e.ts "home → department → product → bag … no errors": a console error
 "Failed to load resource: 404". main.tsx's loadDemoNotice() reads /api/demo-notice on every page load, and with
 the console off the gateway answered the unknown-path 404 by design. make ci runs no e2e. The user's fix:
-answer 200 {"notice": null} when off; shop.e2e.ts and its console check unchanged. Three gateway pins moved from
-404 to 200/null first (the user's approval), then run against the unchanged route:
+answer 200 {"notice": null} when off; shop.e2e.ts and its console check unchanged. The user approved moving the
+gateway's 404 pin to 200/null; three tests carried that pin (one in test_ops1p2_live.py, two in
+test_ops1p2_tw_store.py), so all three moved first, then ran against the unchanged route:
 FAILED services/gateway/tests/test_ops1p2_live.py::test_without_a_store_there_is_no_notice_and_nothing_is_kept[None]
 FAILED services/gateway/tests/test_ops1p2_live.py::test_without_a_store_there_is_no_notice_and_nothing_is_kept[1]
 FAILED services/gateway/tests/test_ops1p2_tw_store.py::test_a_refused_directory_is_not_even_created_and_the_views_say_unavailable
@@ -644,5 +645,11 @@ Fixed in demo_notice.py (notice = NOTICE if capture_on() else None, still no-sto
 Portal: chatNotice.test.tsx gains the null-notice case; the 404 case stays (an older gateway).
 Security review (docs/reviews/2026-12-04-OPS-1p2-notice-security-review.raw.md): pass; I1 applied: the
 refused-directory and console-off pins also check 200 and Cache-Control: no-store (added asserts only).
-make e2e-scripted: green in the user's terminal on this working tree (2026-12-04); the sandbox cannot start Chromium
-(mach bootstrap_check_in denied), so the session's own run launched no browser.
+make e2e-scripted: green in the user's terminal (2026-12-04), on the working tree with the fix and the I1 asserts,
+before the records were added (48750f0 differs from it only in docs/reviews and the PR body). The sandbox cannot
+start Chromium (mach bootstrap_check_in denied), so the session's own run launched no browser. GitHub's e2e job
+also runs `make e2e` (replay); neither the session nor the user ran it, so GitHub CI after the push is its evidence.
+advisor-reviewer, scoped pass on aa46ca2..48750f0: findings, all low (no medium or above): (1) the plan's item 8
+described the old 404, a dated note added; (2) the approval wording, reworded: the user approved the pin, three tests
+carried it; (3) the dead UNKNOWN constant in test_ops1p2_live.py, removed; (4) the e2e record, now says which tree
+the user's run used and that `make e2e` (replay) is shown only by GitHub CI. No re-review: nothing medium or above.

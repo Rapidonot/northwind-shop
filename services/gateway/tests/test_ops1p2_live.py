@@ -38,7 +38,6 @@ from northwind_rag.retrieval import RetrievedChunk
 pytestmark = pytest.mark.req("OPS-1")
 
 CARD = "4242" * 4  # a synthetic test card
-UNKNOWN = "/api/no-such-path-anywhere"
 SOURCE = RetrievedChunk("c1", "document", "FAQ-001", "faq", "Wash cold.")
 
 
