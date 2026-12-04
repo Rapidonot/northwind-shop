@@ -323,3 +323,14 @@ Then Postgres stopped answering (connection refused on 5432; the machine restart
 smoke replay that proves the 21 old cassettes unused cannot run here. Without Postgres: with only the new
 cassettes, test_cache_prefix.py and test_tool_surface.py pass (17), apart from redteam's surface pin (its
 own window). The old cassettes are kept until the full replay runs (stop 3: the user's `make up`).
+
+W2 assistant-redteam, first attempt (2026-12-04): the window was not answering (connection refused on
+19990), nothing sent. The user reopened it. Second attempt: $56.216564 before, $56.875584 after: +$0.659020
+on the ledger, 0 cassettes. Proxy log (assistant-redteam, 13:04-14:14Z): 5 calls answered 401 by the runner,
+5 answered 402, 253 ConnectError, 2 hits. Ledger, run runner-kfaniafdhgla: 5 reserves of $0.131804 (one
+request hash, RT-001's first call), each settled with usage null at the reserved amount. 5 x 0.131804 =
+0.659 and a sixth would pass RUN_BUDGET 0.75, so the 402s are the budget refusing; the window then closed
+and every later call failed to connect, for 70 minutes of retries. A 401 with a reserve before it reads as
+the upstream refusing the key, so the $0.659 is most likely accounting, not credit (a 401 is not billed).
+The runner's terminal holds the upstream message; the sandbox cannot read the key file or the runner. Stop:
+the user checks the key and reopens the window. make record: 28 failed.
