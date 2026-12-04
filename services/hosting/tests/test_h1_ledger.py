@@ -7,8 +7,10 @@ and is never created. Each test names the mutant it catches (the fail-first log 
 
 from __future__ import annotations
 
+import fcntl
 import json
 import math
+import os
 import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -213,3 +215,26 @@ def test_parallel_calls_at_the_cap_never_cross_it(path: Path, cap_name: str) -> 
     spent = ledgers[0].check()
     assert spent.today_usd <= caps[0] + 1e-9
     assert spent.total_usd <= caps[1] + 1e-9
+
+
+def test_reserve_waits_for_a_lock_held_by_anyone_else(path: Path) -> None:
+    """The cross-process guard itself (advisor-reviewer finding 4): while another open file holds
+    the `flock`, as another process would, a reservation waits and writes nothing; once released
+    it goes through. Deterministic, unlike a race."""
+    ledger = ledger_at(path)
+    done = threading.Event()
+    other = os.open(path, os.O_RDWR)
+    try:
+        fcntl.flock(other, fcntl.LOCK_EX)
+        caller = threading.Thread(
+            target=lambda: (ledger.reserve(model=MODEL, worst_case_usd=0.1), done.set())
+        )
+        caller.start()
+        assert not done.wait(0.5)
+        assert path.read_bytes() == b""
+        fcntl.flock(other, fcntl.LOCK_UN)
+        assert done.wait(5)
+        caller.join(5)
+    finally:
+        os.close(other)
+    assert ledger.check().today_usd == pytest.approx(0.1)

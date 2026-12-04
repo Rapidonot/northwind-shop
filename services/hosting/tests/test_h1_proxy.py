@@ -573,3 +573,22 @@ def test_an_off_flag_that_cannot_be_synced_is_reported_as_not_written(
 
     monkeypatch.setattr(os, "fsync", no_space)
     assert raise_flag(rig.settings) is False
+
+
+def test_a_leak_latches_live_off_even_when_the_flag_cannot_be_written(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The in-memory latch on its own (`blocked-key-noflag`): with no flag on disk, live still stops
+    for this process, and the next miss rests without an upstream call."""
+    import northwind_hosting.proxy as proxy_module
+
+    monkeypatch.setattr(proxy_module, "raise_flag", lambda _settings: False)
+    secret_piece = KEY[13:40]
+    rig.upstream.reply = lambda _r: httpx.Response(
+        200, text=sse(secret_piece), headers={"content-type": "text/event-stream"}
+    )
+    assert rig.post(body("a miss")).json()["message"] == BLOCKED
+    assert not (rig.store / LIVE_OFF_FLAG).exists()
+    assert rig.proxy.live_now() is False
+    assert is_resting(rig.post(body("another miss")))
+    assert len(rig.upstream.calls) == 1

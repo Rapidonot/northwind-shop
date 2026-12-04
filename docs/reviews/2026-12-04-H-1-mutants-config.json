@@ -1,0 +1,63 @@
+[
+ {
+  "name": "C1 HOSTED=1 is not required",
+  "file": "services/hosting/src/northwind_hosting/config.py",
+  "old": "    if env.get(\"HOSTED\") != \"1\":\n",
+  "new": "    if False:\n",
+  "tests": [
+   "services/hosting/tests/test_h1_config.py",
+   "services/hosting/tests/test_h1_tw_hosting.py"
+  ]
+ },
+ {
+  "name": "C2 record mode is not refused",
+  "file": "services/hosting/src/northwind_hosting/config.py",
+  "old": "    if env.get(\"LLM_MODE\", \"\") == \"record\":\n",
+  "new": "    if False:\n",
+  "tests": [
+   "services/hosting/tests/test_h1_config.py",
+   "services/hosting/tests/test_h1_tw_hosting.py"
+  ]
+ },
+ {
+  "name": "C3 a write path inside a checkout is not refused",
+  "file": "services/hosting/src/northwind_hosting/config.py",
+  "old": "        if inside_checkout(path):\n",
+  "new": "        if False:\n",
+  "tests": [
+   "services/hosting/tests/test_h1_config.py",
+   "services/hosting/tests/test_h1_tw_hosting.py"
+  ]
+ },
+ {
+  "name": "C4 a worktree .git file is not a checkout",
+  "file": "services/hosting/src/northwind_hosting/config.py",
+  "old": "(parent / \".git\").exists()",
+  "new": "(parent / \".git\").is_dir()",
+  "tests": [
+   "services/hosting/tests/test_h1_config.py",
+   "services/hosting/tests/test_h1_tw_hosting.py"
+  ]
+ },
+ {
+  "name": "C5 only the path itself is checked, not its parents",
+  "file": "services/hosting/src/northwind_hosting/config.py",
+  "old": "for parent in (resolved, *resolved.parents)",
+  "new": "for parent in (resolved,)",
+  "tests": [
+   "services/hosting/tests/test_h1_config.py",
+   "services/hosting/tests/test_h1_tw_hosting.py"
+  ]
+ },
+ {
+  "name": "C6 the ledger takes no flock",
+  "file": "services/hosting/src/northwind_hosting/ledger.py",
+  "old": "                fcntl.flock(fd, fcntl.LOCK_EX)\n",
+  "new": "                pass\n",
+  "tests": [
+   "services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it",
+   "services/hosting/tests/test_h1_tw_hosting.py::test_parallel_processes_at_the_cap_never_cross_it",
+   "services/hosting/tests/test_h1_ledger.py::test_reserve_waits_for_a_lock_held_by_anyone_else"
+  ]
+ }
+]

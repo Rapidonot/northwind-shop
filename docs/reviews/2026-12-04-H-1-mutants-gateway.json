@@ -38,7 +38,7 @@
  {
   "name": "G5 a refused message still spends the session's count",
   "file": "services/gateway/src/northwind_gateway/hosted.py",
-  "old": "                state.session_messages.give_back(session, 0)\n",
+  "old": "            state.session_messages.give_back(session, 0)\n",
   "new": "",
   "tests": [
    "services/gateway/tests/test_h1_hosted.py"
@@ -47,8 +47,8 @@
  {
   "name": "G6 the IP window never turns over",
   "file": "services/gateway/src/northwind_gateway/hosted.py",
-  "old": "        day = state.day()\n",
-  "new": "        day = 0\n",
+  "old": "    day = state.day()\n",
+  "new": "    day = 0\n",
   "tests": [
    "services/gateway/tests/test_h1_hosted.py"
   ]

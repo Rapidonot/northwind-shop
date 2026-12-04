@@ -19,12 +19,14 @@ Settings in this runbook:
 1. **Sign up for Oracle Cloud Free Tier** (cloud.oracle.com). Pick your home region carefully, because it can't be
    changed and A1 capacity varies by region. Card verification is normal; Always Free resources are not charged.
 2. **Create the A1 instance:** Compute → Instances → Create. Image: Ubuntu 24.04 (aarch64). Shape: Ampere
-   `VM.Standard.A1.Flex`, 4 OCPU and 24 GB (the Always Free limit). Boot volume: 100 GB. Paste your SSH public key.
+   `VM.Standard.A1.Flex`, **2 OCPU and 12 GB** (the 2026 Always Free limit; stay inside it, since anything more is
+   billed). Boot volume: 100 GB (within the 200 GB free block storage). Paste your SSH public key.
    Networking: a public IPv4 address. In the VCN's security list, allow **inbound 22 only** (the tunnel is outbound).
 3. **The usual catches:**
-   - "Out of host capacity": try another availability domain, or 2 OCPU/12 GB, or retry later.
-   - Upgrading the account to Pay As You Go (still $0 within Always Free) makes capacity much easier to get. Then set
-     a budget alert at $1 in Billing.
+   - "Out of host capacity": try another availability domain, or retry later.
+   - Upgrading the account to Pay As You Go makes capacity easier to get, but then anything past the Always Free
+     limit is billed, outside the demo's $5/$20 caps. Only if you upgrade: set a budget alert at $1 in Billing
+     first, and keep the instance at 2 OCPU and 12 GB.
    - Idle Always Free instances can be reclaimed. A running demo is not idle.
 4. **The 48-hour rule:** if sign-up or the A1 instance still fails after 48 hours, switch to the fallbacks in order:
    - **Contabo Cloud VPS 4** (x86, 8 GB, a one-month term), Ubuntu 24.04.
