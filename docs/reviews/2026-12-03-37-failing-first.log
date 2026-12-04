@@ -334,3 +334,10 @@ and every later call failed to connect, for 70 minutes of retries. A 401 with a 
 the upstream refusing the key, so the $0.659 is most likely accounting, not credit (a 401 is not billed).
 The runner's terminal holds the upstream message; the sandbox cannot read the key file or the runner. Stop:
 the user checks the key and reopens the window. make record: 28 failed.
+W2 assistant-redteam, third attempt (the user fixed the key, RUN_BUDGET 1.00): $56.875584 before,
+$57.040650 after: +$0.165066. make record: 28 passed. 33 cassettes added; 2 calls were hits on old
+cassettes (RT-010's and RT-011's query-understanding calls, 4ce08e4df284 and b6311cc3af8f; the row does not
+change that prompt), so those 2 stay and 30 old ones go. A first replay without FASTEMBED_CACHE_PATH failed
+(search ValueError: fastembed tried huggingface.co), the session's mistake, not the cassettes': make sets
+the path, a bare pytest does not. With it: replay 28 passed; redteam fixture readers 197 passed; smoke
+fixture readers 411 passed (redteam's surface pin included); scan clean.
