@@ -1,0 +1,175 @@
+[
+ {
+  "name": "L1 daily comparison dropped",
+  "file": "services/hosting/src/northwind_hosting/ledger.py",
+  "old": "            if spend.today_usd + amount > self.daily_cap_usd:\n                raise CapReached",
+  "new": "            if False:\n                raise CapReached",
+  "tests": [
+   "services/hosting/tests/test_h1_ledger.py"
+  ]
+ },
+ {
+  "name": "L2 total comparison dropped",
+  "file": "services/hosting/src/northwind_hosting/ledger.py",
+  "old": "            if spend.total_usd + amount > self.total_cap_usd:\n                raise CapReached",
+  "new": "            if False:\n                raise CapReached",
+  "tests": [
+   "services/hosting/tests/test_h1_ledger.py"
+  ]
+ },
+ {
+  "name": "L3 daily > becomes >=",
+  "file": "services/hosting/src/northwind_hosting/ledger.py",
+  "old": "spend.today_usd + amount > self.daily_cap_usd",
+  "new": "spend.today_usd + amount >= self.daily_cap_usd",
+  "tests": [
+   "services/hosting/tests/test_h1_ledger.py"
+  ]
+ },
+ {
+  "name": "L4 total > becomes >=",
+  "file": "services/hosting/src/northwind_hosting/ledger.py",
+  "old": "spend.total_usd + amount > self.total_cap_usd",
+  "new": "spend.total_usd + amount >= self.total_cap_usd",
+  "tests": [
+   "services/hosting/tests/test_h1_ledger.py"
+  ]
+ },
+ {
+  "name": "L5 daily window ignores the date",
+  "file": "services/hosting/src/northwind_hosting/ledger.py",
+  "old": "if day[ident] == today)",
+  "new": "if True)",
+  "tests": [
+   "services/hosting/tests/test_h1_ledger.py"
+  ]
+ },
+ {
+  "name": "L6 daily window on the clock's own zone, not UTC",
+  "file": "services/hosting/src/northwind_hosting/ledger.py",
+  "old": "today = self._clock().astimezone(UTC).date()",
+  "new": "today = self._clock().date()",
+  "tests": [
+   "services/hosting/tests/test_h1_ledger.py"
+  ]
+ },
+ {
+  "name": "L7 an open reservation counts nothing",
+  "file": "services/hosting/src/northwind_hosting/ledger.py",
+  "old": "cost[ident] = float(entry[\"amount_usd\"])",
+  "new": "cost[ident] = 0.0 * float(entry[\"amount_usd\"])",
+  "tests": [
+   "services/hosting/tests/test_h1_ledger.py"
+  ]
+ },
+ {
+  "name": "L8 settle(None) releases at zero",
+  "file": "services/hosting/src/northwind_hosting/ledger.py",
+  "old": "        cost = hold.amount_usd\n        if usage is not None:",
+  "new": "        cost = 0.0\n        if usage is not None:",
+  "tests": [
+   "services/hosting/tests/test_h1_ledger.py"
+  ]
+ },
+ {
+  "name": "L9 admission read outside the lock that appends",
+  "file": "services/hosting/src/northwind_hosting/ledger.py",
+  "old": "        with self._locked() as fd:\n            spend = self._spend(self._read(fd))\n",
+  "new": "        with self._locked() as fd0:\n            spend = self._spend(self._read(fd0))\n        __import__('time').sleep(0.02)\n        with self._locked() as fd:\n",
+  "tests": [
+   "services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it"
+  ]
+ },
+ {
+  "name": "L10 the ledger is created when missing",
+  "file": "services/hosting/src/northwind_hosting/ledger.py",
+  "old": "os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW",
+  "new": "os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW | os.O_CREAT",
+  "tests": [
+   "services/hosting/tests/test_h1_ledger.py",
+   "services/hosting/tests/test_h1_proxy.py"
+  ]
+ },
+ {
+  "name": "P1 a failed store-directory check reads as no flag",
+  "file": "services/hosting/src/northwind_hosting/proxy.py",
+  "old": "            return True\n    except OSError:\n        return True\n    try:",
+  "new": "            return True\n    except OSError:\n        return False\n    try:",
+  "tests": [
+   "services/hosting/tests/test_h1_proxy.py"
+  ]
+ },
+ {
+  "name": "P2 the key scan skips error statuses",
+  "file": "services/hosting/src/northwind_hosting/proxy.py",
+  "old": "        if leaks(text, key):",
+  "new": "        if resp.status_code == 200 and leaks(text, key):",
+  "tests": [
+   "services/hosting/tests/test_h1_proxy.py"
+  ]
+ },
+ {
+  "name": "P3 a missing ledger reads as live",
+  "file": "services/hosting/src/northwind_hosting/proxy.py",
+  "old": "        except LedgerUnavailable:\n            return False",
+  "new": "        except LedgerUnavailable:\n            return True",
+  "tests": [
+   "services/hosting/tests/test_h1_proxy.py"
+  ]
+ },
+ {
+  "name": "P4 an upstream error releases the reservation",
+  "file": "services/hosting/src/northwind_hosting/proxy.py",
+  "old": "            cost = await self._settle(hold, None)\n            self._note(\"upstream-error\", cost)",
+  "new": "            cost = await self._settle(hold, {})\n            self._note(\"upstream-error\", cost)",
+  "tests": [
+   "services/hosting/tests/test_h1_proxy.py"
+  ]
+ },
+ {
+  "name": "P5 the flag file is not checked",
+  "file": "services/hosting/src/northwind_hosting/proxy.py",
+  "old": "        if flag_says_off(self.settings):\n            return False",
+  "new": "        if False:\n            return False",
+  "tests": [
+   "services/hosting/tests/test_h1_proxy.py"
+  ]
+ },
+ {
+  "name": "P6 live goes on without HOSTED_LIVE=1",
+  "file": "services/hosting/src/northwind_hosting/proxy.py",
+  "old": "if not self.settings.live_at_start or self._latched_off:",
+  "new": "if self._latched_off:",
+  "tests": [
+   "services/hosting/tests/test_h1_proxy.py"
+  ]
+ },
+ {
+  "name": "P7 a leak does not latch live off",
+  "file": "services/hosting/src/northwind_hosting/proxy.py",
+  "old": "        if leaks(text, key):\n            self._latched_off = True",
+  "new": "        if leaks(text, key):\n            pass",
+  "tests": [
+   "services/hosting/tests/test_h1_proxy.py"
+  ]
+ },
+ {
+  "name": "P8 the replay key leaves out the query string",
+  "file": "services/hosting/src/northwind_hosting/proxy.py",
+  "old": "h = request_hash(match_key(request.method, full_path, headers, scrubbed))",
+  "new": "h = request_hash(match_key(request.method, path, headers, scrubbed))",
+  "tests": [
+   "services/hosting/tests/test_h1_recorded_answer.py"
+  ]
+ },
+ {
+  "name": "P9 recordings are not served first",
+  "file": "services/hosting/src/northwind_hosting/proxy.py",
+  "old": "        if hit is not None:\n            self._note(\"hit\")",
+  "new": "        if False:\n            self._note(\"hit\")",
+  "tests": [
+   "services/hosting/tests/test_h1_recorded_answer.py",
+   "services/hosting/tests/test_h1_proxy.py"
+  ]
+ }
+]

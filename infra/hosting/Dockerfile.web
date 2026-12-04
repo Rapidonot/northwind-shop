@@ -1,0 +1,13 @@
+# H-1 (decision 0030): the portal, built and served by Caddy, which also passes /api to the app
+# container. Built on the server from the repository root (no platform pinned).
+FROM node:24-slim AS build
+WORKDIR /src
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/portal/package.json apps/portal/
+RUN corepack enable && corepack pnpm install --frozen-lockfile --filter @northwind/portal
+COPY apps/portal apps/portal
+RUN corepack pnpm --filter @northwind/portal build
+
+FROM caddy:2-alpine
+COPY infra/hosting/Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /src/apps/portal/dist /srv

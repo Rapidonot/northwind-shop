@@ -54,9 +54,10 @@ from northwind_common.llm import agent_runtime
 from northwind_common.localenv import mcp_catalog_url
 from northwind_common.mcp_token import TokenKeyError, signing_key
 from northwind_gateway import live_trace
-from northwind_gateway.chat import INVALID_MESSAGE, CardNumberRefused
+from northwind_gateway.chat import INVALID_MESSAGE, CardNumberRefused, MessageTooLong
 from northwind_gateway.demo_store import audit_sink, demo_store
-from northwind_gateway.session import HANDOFF_PATH, session_key
+from northwind_gateway.hosted import max_message_chars
+from northwind_gateway.session import HANDOFF_PATH, hosted_on, session_key
 from northwind_gateway.settings import shopper_caller
 
 log = logging.getLogger(__name__)
@@ -101,6 +102,11 @@ def checked_body(body: HandoffBody) -> HandoffBody:
     texts = [turn.text for turn in body.turns]
     if any(contains_card_data(text) for text in texts) or contains_card_data(" ".join(texts)):
         raise CardNumberRefused
+    # H-1 (security review M2): hosted, a shopper turn is no longer than a hosted chat message,
+    # the only way it could have been sent. After the card check, as in chat.
+    cap = max_message_chars()
+    if cap is not None and any(t.role == "shopper" and len(t.text) > cap for t in body.turns):
+        raise MessageTooLong(cap)
     return body
 
 
@@ -232,9 +238,11 @@ async def handoff(
     try:
         # Inside a try (security review L6). The identity is the server's own, so a malformed one
         # is the fixed 503, never a 422 that would blame the shopper's turns (re-review N3).
+        # H-1 (security review L3): hosted, every visitor signs in as the same demo shopper, so a
+        # handoff is the session's own; otherwise one visitor's case would answer all the others.
         identity = (
             Identity("shopper", caller.shopper_id, caller.region)
-            if caller.shopper_id is not None
+            if caller.shopper_id is not None and not hosted_on()
             else Identity("session", session_ref(key, caller.session), caller.region)
         )
     except ValueError:

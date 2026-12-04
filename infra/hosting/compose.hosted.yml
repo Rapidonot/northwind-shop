@@ -1,0 +1,162 @@
+# H-1 (decision 0030): the hosted live demo. Runs on the server only, from the repository root, with
+# the server's settings file for the ${...} values below (see docs/hosting-runbook.md):
+#   docker compose --env-file /etc/northwind/compose.env -f infra/hosting/compose.hosted.yml up -d --build
+#
+# - No service publishes a port. Visitors reach Caddy through the Cloudflare tunnel only; the
+#   gateway trusts `CF-Connecting-IP` because of that.
+# - Networks (security review M1): each pair that must talk shares one network, and only that pair.
+#   cloudflared reaches web only; web reaches app only; only app reaches hosted-proxy and db. The
+#   pair networks are internal (no internet). Egress: cloudflared (the tunnel), app (Turnstile's
+#   siteverify) and hosted-proxy (the API), each on its own egress network.
+# - The hosted API key is in /etc/northwind/hosted-key.env (mode 600, outside the repo), given to
+#   the hosted-proxy service alone. The app container refuses to start if the key is in its
+#   environment (northwind_hosting.stack).
+# - The ledger and the off-switch flag live on the `hosted-state` volume, the demo store on
+#   `demo-store`. A missing ledger means live is off, never "$0 spent".
+# - The gateway runs as one uvicorn worker (northwind_gateway.serve; WEB_CONCURRENCY must be 1),
+#   because the limits are in its memory.
+# - Daily reset: the northwind-reset timer restarts `app` at 04:00 UTC.
+# - Memory and process limits on every service (security review L6), sized for an 8 GB server.
+# No platform is pinned: images build on the server for its own CPU (arm64 or x86_64).
+name: northwind-hosted
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    mem_limit: 1g
+    pids_limit: 200
+    environment:
+      POSTGRES_USER: northwind
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in /etc/northwind/compose.env}
+      POSTGRES_DB: northwind
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ../db/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U northwind -d northwind"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  hosted-proxy:
+    <<: *hardening
+    build:
+      context: ../..
+      dockerfile: infra/hosting/Dockerfile
+    image: northwind-hosted-python
+    command: ["python", "-m", "northwind_hosting"]
+    mem_limit: 512m
+    pids_limit: 100
+    env_file:
+      - /etc/northwind/hosted-key.env
+    environment:
+      HOSTED: "1"
+      HOSTED_LIVE: ${HOSTED_LIVE:-0}
+      HOSTED_LEDGER_PATH: /var/lib/northwind/hosted/ledger.jsonl
+      HOSTED_STORE_DIR: /var/lib/northwind/hosted
+      HOSTED_CASSETTES: /app/cassettes
+      HOSTED_SUITES: ${HOSTED_SUITES:-assistant-smoke}
+      HOSTED_DAILY_CAP_USD: ${HOSTED_DAILY_CAP_USD:-5}
+      HOSTED_TOTAL_CAP_USD: ${HOSTED_TOTAL_CAP_USD:-20}
+      HOSTED_PROXY_PORT: "8790"
+    volumes:
+      - hosted-state:/var/lib/northwind/hosted
+    networks:
+      - llm
+      - proxy-out
+
+  app:
+    <<: *hardening
+    image: northwind-hosted-python  # built by hosted-proxy's `build:` (the same image)
+    pull_policy: never
+    command: ["python", "-m", "northwind_hosting.stack"]
+    mem_limit: 4g
+    pids_limit: 512
+    depends_on:
+      db:
+        condition: service_healthy
+      hosted-proxy:
+        condition: service_started
+    env_file:
+      - /etc/northwind/turnstile.env
+    environment:
+      HOSTED: "1"
+      WEB_CONCURRENCY: "1"
+      GATEWAY_HOST: 0.0.0.0
+      GATEWAY_PORT: "8000"
+      LLM_PROXY_URL: http://hosted-proxy:8790
+      DATABASE_URL: postgresql://northwind:${POSTGRES_PASSWORD:?set in /etc/northwind/compose.env}@db:5432/northwind
+      PORTAL_ALLOWED_HOSTS: ${NORTHWIND_DOMAIN:?set in /etc/northwind/compose.env}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:?set in /etc/northwind/compose.env}
+      NORTHWIND_DEMO_SIGNIN: "1"
+      DEMO_STAFF_DASHBOARD: "1"
+      DEMO_STORE_DIR: /var/lib/northwind/demo-store
+    volumes:
+      - demo-store:/var/lib/northwind/demo-store
+    networks:
+      - front
+      - llm
+      - data
+      - app-out
+
+  web:
+    <<: *hardening
+    build:
+      context: ../..
+      dockerfile: infra/hosting/Dockerfile.web
+    image: northwind-hosted-web
+    mem_limit: 256m
+    pids_limit: 100
+    # Caddy's binary carries the bind capability as a file capability; with every capability
+    # dropped, its exec would fail. Port 8080 itself needs no privilege.
+    cap_add:
+      - NET_BIND_SERVICE
+    depends_on:
+      - app
+    networks:
+      - edge
+      - front
+
+  cloudflared:
+    <<: *hardening
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "run"]
+    mem_limit: 256m
+    pids_limit: 100
+    env_file:
+      - /etc/northwind/tunnel.env
+    depends_on:
+      - web
+    networks:
+      - edge
+      - tunnel-out
+
+networks:
+  # Pairs: internal, no internet.
+  edge:
+    internal: true
+  front:
+    internal: true
+  llm:
+    internal: true
+  data:
+    internal: true
+  # Egress, one per service that needs it.
+  tunnel-out: {}
+  app-out: {}
+  proxy-out: {}
+
+volumes:
+  db-data:
+  hosted-state:
+  demo-store:

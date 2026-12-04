@@ -5,6 +5,8 @@ export type ErrorCode =
   | "retrieval_failed"
   | "model_unavailable"
   | "replay_miss"
+  // H-1: the hosted demo can make no live answer now, and nothing recorded matched.
+  | "resting"
   | "internal";
 
 /** A cited source, as the gateway describes it (row #17, SA-02). Title, brand and department come
@@ -24,13 +26,20 @@ export type ChatEvent =
   | { type: "reset" }
   | { type: "citations"; sourceIds: string[]; sources: SourceCard[] }
   | { type: "error"; code: ErrorCode }
-  | { type: "refused"; message: string }
+  // H-1: `code` only from the gateway's hosted refusals (Turnstile, limits), as a known word.
+  | { type: "refused"; message: string; code?: RefusalCode }
   // Row #23 (SA-06): the gateway's deterministic trigger read the message as a request for a person.
   // No model saw it; the portal then asks for the handoff itself (`requestHandoff`).
   | { type: "handoff" }
   | { type: "done" };
 
 const GENERIC_REFUSAL = "That message could not be accepted.";
+
+/** H-1: the hosted gateway's refusal codes the chat acts on; any other code is dropped. */
+export type RefusalCode = "turnstile_required" | "turnstile_failed" | "session_limit" | "ip_limit";
+const REFUSAL_CODES: ReadonlySet<string> = new Set(["turnstile_required", "turnstile_failed", "session_limit", "ip_limit"]);
+/** H-1: refusals with the structured envelope: validation (422), hosted check (403), limits (429). */
+const REFUSAL_STATUSES: ReadonlySet<number> = new Set([422, 403, 429]);
 
 const CARD_TEXT = ["title", "brand", "department"] as const;
 
@@ -93,12 +102,11 @@ export function parseFrames(buffer: string): { events: ChatEvent[]; rest: string
 
 async function refusal(response: Response): Promise<ChatEvent> {
   try {
-    const body = (await response.json()) as { message?: unknown };
+    const body = (await response.json()) as { message?: unknown; code?: unknown };
     // Only a string is shown (security review L7): anything else is the fixed text.
-    return {
-      type: "refused",
-      message: typeof body.message === "string" ? body.message : GENERIC_REFUSAL,
-    };
+    const message = typeof body.message === "string" ? body.message : GENERIC_REFUSAL;
+    const code = typeof body.code === "string" && REFUSAL_CODES.has(body.code) ? (body.code as RefusalCode) : undefined;
+    return code === undefined ? { type: "refused", message } : { type: "refused", message, code };
   } catch {
     return { type: "refused", message: GENERIC_REFUSAL };
   }
@@ -112,15 +120,18 @@ async function refusal(response: Response): Promise<ChatEvent> {
 export async function sendMessage(
   message: string,
   onEvent: (event: ChatEvent) => void,
-  options: { fresh?: boolean } = {},
+  options: { fresh?: boolean; turnstileToken?: string } = {},
 ): Promise<boolean> {
   // SA-01: a message sent before the page's first session response waits for it (session.ts).
+  // H-1: the Turnstile token, only on a hosted session's first message, as a header.
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (options.turnstileToken !== undefined) headers["X-Turnstile-Token"] = options.turnstileToken;
   const response = await sessionFetch("/api/chat", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify(options.fresh === true ? { message, fresh: true } : { message }),
   });
-  if (response.status === 422) {
+  if (REFUSAL_STATUSES.has(response.status)) {
     onEvent(await refusal(response));
     return false;
   }

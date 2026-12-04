@@ -54,6 +54,7 @@ from northwind_gateway.conversation import (
     conversation_store,
 )
 from northwind_gateway.handoff_trigger import asks_for_person
+from northwind_gateway.hosted import TOO_LONG, max_message_chars
 from northwind_gateway.settings import shopper_caller
 
 log = logging.getLogger(__name__)
@@ -87,6 +88,14 @@ class CardNumberRefused(Exception):
     """Holds no text on purpose."""
 
 
+class MessageTooLong(Exception):  # noqa: N818 - a refusal
+    """H-1: over the hosted cap (the user's pick P5). Holds the cap only, never the message."""
+
+    def __init__(self, cap: int) -> None:
+        super().__init__()
+        self.cap = cap
+
+
 def _refusal(message: str) -> JSONResponse:
     body = {
         "isError": True,
@@ -101,6 +110,11 @@ def invalid_request(_request: Request, _error: Exception) -> JSONResponse:
     return _refusal(INVALID_MESSAGE)
 
 
+def too_long(_request: Request, error: Exception) -> JSONResponse:
+    cap = error.cap if isinstance(error, MessageTooLong) else MAX_MESSAGE_CHARS
+    return _refusal(TOO_LONG.format(n=cap))
+
+
 def card_refused(request: Request, _error: Exception) -> JSONResponse:
     live_trace.refused(request.url.path)  # OPS-1 part 2: only that it was refused, no text
     return _refusal(CARD_MESSAGE)
@@ -109,6 +123,9 @@ def card_refused(request: Request, _error: Exception) -> JSONResponse:
 def checked_message(body: ChatRequest) -> str:
     if contains_card_data(body.message):
         raise CardNumberRefused
+    cap = max_message_chars()  # H-1: None unless HOSTED=1
+    if cap is not None and len(body.message) > cap:
+        raise MessageTooLong(cap)
     return body.message
 
 

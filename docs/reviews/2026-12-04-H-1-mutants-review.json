@@ -1,0 +1,191 @@
+[
+ {
+  "name": "R1 the runner gate's checks are skipped",
+  "file": "services/hosting/src/northwind_hosting/proxy.py",
+  "old": "        refused = refused_shape(method, path, query, raw, body, headers)\n",
+  "new": "        refused = None\n",
+  "tests": [
+   "services/hosting/tests/test_h1_proxy.py"
+  ]
+ },
+ {
+  "name": "R2 server tools pass the gate",
+  "file": "services/hosting/src/northwind_hosting/proxy.py",
+  "old": "    if not _tools_allowed(body):\n        return \"refused-tool\"\n",
+  "new": "",
+  "tests": [
+   "services/hosting/tests/test_h1_proxy.py"
+  ]
+ },
+ {
+  "name": "R3 the leak scan uses the whole key",
+  "file": "services/hosting/src/northwind_hosting/proxy.py",
+  "old": "    fragments = key_fragments(secret_part(key))",
+  "new": "    fragments = key_fragments(key)",
+  "tests": [
+   "services/hosting/tests/test_h1_proxy.py"
+  ]
+ },
+ {
+  "name": "R4 a leak does not set the flag file",
+  "file": "services/hosting/src/northwind_hosting/proxy.py",
+  "old": "            flagged = await anyio.to_thread.run_sync(lambda: raise_flag(self.settings))",
+  "new": "            flagged = True",
+  "tests": [
+   "services/hosting/tests/test_h1_proxy.py"
+  ]
+ },
+ {
+  "name": "R5 only httpx errors are caught upstream",
+  "file": "services/hosting/src/northwind_hosting/proxy.py",
+  "old": "        except Exception as error:  # noqa: BLE001 - any failure (L4), never a bare 500",
+  "new": "        except httpx.HTTPError as error:",
+  "tests": [
+   "services/hosting/tests/test_h1_proxy.py"
+  ]
+ },
+ {
+  "name": "R6 a ledger OSError is not mapped",
+  "file": "services/hosting/src/northwind_hosting/ledger.py",
+  "old": "            except OSError as error:\n                # A lock, read, write or fsync that fails (ENOSPC, EIO): unavailable, so the\n                # caller rests and latches, never a bare error (security review L4).\n                raise LedgerUnavailable from error\n",
+  "new": "",
+  "tests": [
+   "services/hosting/tests/test_h1_proxy.py"
+  ]
+ },
+ {
+  "name": "R7 ANTHROPIC_ variables are let in",
+  "file": "services/hosting/src/northwind_hosting/stack.py",
+  "old": "    if any(name.startswith(\"ANTHROPIC_\") and name not in ALLOWED_ANTHROPIC for name in environ):",
+  "new": "    if False:",
+  "tests": [
+   "services/hosting/tests/test_h1_stack.py"
+  ]
+ },
+ {
+  "name": "R8 key-shaped values are let in",
+  "file": "services/hosting/src/northwind_hosting/stack.py",
+  "old": "    if any(KEY_SHAPE.search(value) for value in environ.values()):",
+  "new": "    if False:",
+  "tests": [
+   "services/hosting/tests/test_h1_stack.py"
+  ]
+ },
+ {
+  "name": "R9 every child gets the Turnstile secret",
+  "file": "services/hosting/src/northwind_hosting/stack.py",
+  "old": "        for secret in GATEWAY_ONLY:",
+  "new": "        for secret in ():",
+  "tests": [
+   "services/hosting/tests/test_h1_stack.py"
+  ]
+ },
+ {
+  "name": "R10 the handoff needs no checked session",
+  "file": "services/gateway/src/northwind_gateway/hosted.py",
+  "old": "            if not isinstance(session, str) or not state.is_verified(session):",
+  "new": "            if not isinstance(session, str):",
+  "tests": [
+   "services/gateway/tests/test_h1_review_fixes.py"
+  ]
+ },
+ {
+  "name": "R11 the handoff spends no message",
+  "file": "services/gateway/src/northwind_gateway/hosted.py",
+  "old": "            return _take_message(state, limits, client, session)\n        return None\n",
+  "new": "            return None\n        return None\n",
+  "tests": [
+   "services/gateway/tests/test_h1_review_fixes.py"
+  ]
+ },
+ {
+  "name": "R12 hosted shopper turns are not capped",
+  "file": "services/gateway/src/northwind_gateway/handoff.py",
+  "old": "    if cap is not None and any(t.role == \"shopper\" and len(t.text) > cap for t in body.turns):",
+  "new": "    if False:",
+  "tests": [
+   "services/gateway/tests/test_h1_review_fixes.py"
+  ]
+ },
+ {
+  "name": "R13 hosted signed-in handoffs share the shopper identity",
+  "file": "services/gateway/src/northwind_gateway/handoff.py",
+  "old": "            if caller.shopper_id is not None and not hosted_on()",
+  "new": "            if caller.shopper_id is not None",
+  "tests": [
+   "services/gateway/tests/test_h1_review_fixes.py"
+  ]
+ },
+ {
+  "name": "R14 IPv6 counted by the full address",
+  "file": "services/gateway/src/northwind_gateway/hosted.py",
+  "old": "        return str(ipaddress.IPv6Network((address, 64), strict=False))",
+  "new": "        return str(address)",
+  "tests": [
+   "services/gateway/tests/test_h1_review_fixes.py"
+  ]
+ },
+ {
+  "name": "R15 siteverify gets the /64 key",
+  "file": "services/gateway/src/northwind_gateway/hosted.py",
+  "old": "                ok = await state.verifier.check_token(token, remote_ip)",
+  "new": "                ok = await state.verifier.check_token(token, client)",
+  "tests": [
+   "services/gateway/tests/test_h1_review_fixes.py"
+  ]
+ },
+ {
+  "name": "R16 the status is never cached",
+  "file": "services/gateway/src/northwind_gateway/hosted.py",
+  "old": "    if seen is not None and 0 <= now - seen[0] < LIVE_CACHE_SECONDS:",
+  "new": "    if False:",
+  "tests": [
+   "services/gateway/tests/test_h1_review_fixes.py"
+  ]
+ },
+ {
+  "name": "R17 web also reaches the hosted proxy",
+  "file": "infra/hosting/compose.hosted.yml",
+  "old": "    networks:\n      - edge\n      - front\n",
+  "new": "    networks:\n      - edge\n      - front\n      - llm\n",
+  "tests": [
+   "services/hosting/tests/test_h1_infra.py"
+  ]
+ },
+ {
+  "name": "R18 the llm network has internet",
+  "file": "infra/hosting/compose.hosted.yml",
+  "old": "  llm:\n    internal: true\n",
+  "new": "  llm: {}\n",
+  "tests": [
+   "services/hosting/tests/test_h1_infra.py"
+  ]
+ },
+ {
+  "name": "R19 no body limit in Caddy",
+  "file": "infra/hosting/Caddyfile",
+  "old": "\t\trequest_body {\n\t\t\tmax_size 64KB\n\t\t}\n",
+  "new": "",
+  "tests": [
+   "services/hosting/tests/test_h1_infra.py"
+  ]
+ },
+ {
+  "name": "R20 Talk to a person before the check",
+  "file": "apps/portal/src/Chat.tsx",
+  "old": "disabled={handoffOpen || needsCheck}",
+  "new": "disabled={handoffOpen}",
+  "cmd": [
+   "corepack",
+   "pnpm",
+   "--dir",
+   "apps/portal",
+   "exec",
+   "vitest",
+   "run"
+  ],
+  "tests": [
+   "src/hosted.test.tsx"
+  ]
+ }
+]

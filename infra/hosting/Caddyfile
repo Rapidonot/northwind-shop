@@ -1,0 +1,36 @@
+# H-1 (decision 0030): the portal's static files and /api, behind the Cloudflare tunnel only.
+# Plain HTTP inside the compose network: Cloudflare ends TLS, and nothing here is published on the
+# host. Caddy passes `Host` and `CF-Connecting-IP` through unchanged; the gateway reads the visitor's
+# IP from that header only because nothing but the tunnel can reach this server.
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		X-Frame-Options DENY
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	}
+
+	handle /api/* {
+		# The largest real body is a handoff (10 turns of at most 2,000 characters): 64 KB is ample.
+		request_body {
+			max_size 64KB
+		}
+		# SSE: send each chunk as it comes (no buffering, no compression).
+		reverse_proxy app:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		encode zstd gzip
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

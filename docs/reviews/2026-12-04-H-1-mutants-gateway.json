@@ -1,0 +1,164 @@
+[
+ {
+  "name": "G1 a missing client IP passes",
+  "file": "services/gateway/src/northwind_gateway/hosted.py",
+  "old": "        if client is None:\n            return 403",
+  "new": "        if False:\n            return 403",
+  "tests": [
+   "services/gateway/tests/test_h1_hosted.py"
+  ]
+ },
+ {
+  "name": "G2 an unreachable or timed-out siteverify passes",
+  "file": "services/gateway/src/northwind_gateway/hosted.py",
+  "old": "            except Exception as error:  # noqa: BLE001 - unreachable or timed out: refused\n                log.error(\"turnstile check failed: %s\", type(error).__name__)\n                ok = False",
+  "new": "            except Exception as error:  # noqa: BLE001 - unreachable or timed out: refused\n                log.error(\"turnstile check failed: %s\", type(error).__name__)\n                ok = True",
+  "tests": [
+   "services/gateway/tests/test_h1_hosted.py"
+  ]
+ },
+ {
+  "name": "G3 no session limit",
+  "file": "services/gateway/src/northwind_gateway/hosted.py",
+  "old": "if not state.session_messages.take(session, 0, limits.messages_per_session):",
+  "new": "if not state.session_messages.take(session, 0, 10**9):",
+  "tests": [
+   "services/gateway/tests/test_h1_hosted.py"
+  ]
+ },
+ {
+  "name": "G4 no IP limit",
+  "file": "services/gateway/src/northwind_gateway/hosted.py",
+  "old": "if not state.ip_messages.take(client, day, limits.messages_per_ip_day):",
+  "new": "if not state.ip_messages.take(client, day, 10**9):",
+  "tests": [
+   "services/gateway/tests/test_h1_hosted.py"
+  ]
+ },
+ {
+  "name": "G5 a refused message still spends the session's count",
+  "file": "services/gateway/src/northwind_gateway/hosted.py",
+  "old": "                state.session_messages.give_back(session, 0)\n",
+  "new": "",
+  "tests": [
+   "services/gateway/tests/test_h1_hosted.py"
+  ]
+ },
+ {
+  "name": "G6 the IP window never turns over",
+  "file": "services/gateway/src/northwind_gateway/hosted.py",
+  "old": "        day = state.day()\n",
+  "new": "        day = 0\n",
+  "tests": [
+   "services/gateway/tests/test_h1_hosted.py"
+  ]
+ },
+ {
+  "name": "G7 hosted cookies lack Secure",
+  "file": "services/gateway/src/northwind_gateway/session.py",
+  "old": "(\"; Secure\" if hosted_on() else \"\")",
+  "new": "\"\"",
+  "tests": [
+   "services/gateway/tests/test_h1_hosted.py"
+  ]
+ },
+ {
+  "name": "G8 hosted demo orders ignore the session",
+  "file": "services/gateway/src/northwind_gateway/demo_orders.py",
+  "old": "return (shopper, session if hosted_on() else None)",
+  "new": "return (shopper, None)",
+  "tests": [
+   "services/gateway/tests/test_h1_hosted.py"
+  ]
+ },
+ {
+  "name": "G9 no hosted length cap",
+  "file": "services/gateway/src/northwind_gateway/chat.py",
+  "old": "    if cap is not None and len(body.message) > cap:",
+  "new": "    if False:",
+  "tests": [
+   "services/gateway/tests/test_h1_hosted.py"
+  ]
+ },
+ {
+  "name": "G10 new sessions are not counted",
+  "file": "services/gateway/src/northwind_gateway/hosted.py",
+  "old": "if session_state.get(ISSUED_STATE_KEY) and not",
+  "new": "if False and not",
+  "tests": [
+   "services/gateway/tests/test_h1_hosted.py"
+  ]
+ },
+ {
+  "name": "G11 writes are not rate limited",
+  "file": "services/gateway/src/northwind_gateway/hosted.py",
+  "old": "        if method == \"POST\" and path in WRITE_PATHS and isinstance(session, str):",
+  "new": "        if False:",
+  "tests": [
+   "services/gateway/tests/test_h1_hosted.py"
+  ]
+ },
+ {
+  "name": "G12 staff reads are not rate limited",
+  "file": "services/gateway/src/northwind_gateway/hosted.py",
+  "old": "limits.staff_per_ip_minute):",
+  "new": "10**9):",
+  "tests": [
+   "services/gateway/tests/test_h1_hosted.py"
+  ]
+ },
+ {
+  "name": "G13 the session middleware never marks a new session",
+  "file": "services/gateway/src/northwind_gateway/session.py",
+  "old": "        if issue and hosted_on():",
+  "new": "        if False:",
+  "tests": [
+   "services/gateway/tests/test_h1_hosted.py"
+  ]
+ },
+ {
+  "name": "G14 a passed check is not remembered",
+  "file": "services/gateway/src/northwind_gateway/hosted.py",
+  "old": "            state.mark_verified(session)\n",
+  "new": "",
+  "tests": [
+   "services/gateway/tests/test_h1_hosted.py"
+  ]
+ },
+ {
+  "name": "G15 a failed check is let through",
+  "file": "services/gateway/src/northwind_gateway/hosted.py",
+  "old": "            if not ok:\n                return 403",
+  "new": "            if False:\n                return 403",
+  "tests": [
+   "services/gateway/tests/test_h1_hosted.py"
+  ]
+ },
+ {
+  "name": "G16 hosted demo-status left off (no hosted branch)",
+  "file": "services/gateway/src/northwind_gateway/hosted.py",
+  "old": "    if not hosted_on():\n        body: dict[str, Any] =",
+  "new": "    if True:\n        body: dict[str, Any] =",
+  "tests": [
+   "services/gateway/tests/test_h1_hosted.py"
+  ]
+ },
+ {
+  "name": "S1 the hosted gateway accepts more workers",
+  "file": "services/gateway/src/northwind_gateway/serve.py",
+  "old": "    if workers != 1:",
+  "new": "    if workers > 8:",
+  "tests": [
+   "services/gateway/tests/test_h1_serve.py"
+  ]
+ },
+ {
+  "name": "S2 the entrypoint passes the configured worker count",
+  "file": "services/gateway/src/northwind_gateway/serve.py",
+  "old": "workers=WORKERS,",
+  "new": "workers=int(env.get(\"WEB_CONCURRENCY\", \"1\")),",
+  "tests": [
+   "services/gateway/tests/test_h1_serve.py"
+  ]
+ }
+]

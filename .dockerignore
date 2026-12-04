@@ -1,0 +1,33 @@
+# H-1 (decision 0030): what never enters a hosted image (infra/hosting/). The build context is the
+# repository root. Secrets: no env file, no key file, no git metadata. Local state: no proxy log,
+# ledger, caches, virtualenvs or node_modules (the images install their own).
+.git
+**/.git
+.env
+.env.*
+**/.env
+**/.env.*
+**/*.env
+**/*.key
+**/*.pem
+**/secrets
+.llm-proxy-log
+**/ledger*.jsonl
+.claude
+.github
+.venv
+**/.venv
+**/.venv-*
+**/node_modules
+**/__pycache__
+**/.mypy_cache
+**/.pytest_cache
+**/.ruff_cache
+**/.DS_Store
+apps/portal/dist
+apps/portal/test-results
+apps/portal/playwright-report
+# Not workspace members, not needed at run time (`evals` and `data` are members: kept).
+docs
+tests
+tools

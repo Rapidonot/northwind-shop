@@ -1,6 +1,8 @@
 import { type FormEvent, Fragment, useEffect, useRef, useState } from "react";
 import { AiDisclosure } from "./AiDisclosure";
 import { useDemoNotice } from "./demoNotice";
+import { useDemoStatus } from "./demoStatus";
+import { TurnstileCheck } from "./TurnstileCheck";
 import { AnswerText, numbering } from "./answerText";
 import { mightBeCardData } from "./cardGuard";
 import {
@@ -20,6 +22,8 @@ const ERROR_TEXT: Record<ErrorCode, string> = {
   retrieval_failed: "Search isn't available right now, so I can't answer that.",
   model_unavailable: "The assistant isn't available right now. Please try again.",
   replay_miss: "This question has no recorded answer yet.",
+  resting:
+    "The live demo is resting, and this question has no recorded answer. Try one of the suggested questions.",
   internal: "Something went wrong. Please try again.",
 };
 
@@ -201,6 +205,14 @@ export function Chat({
   const [message, setMessage] = useState("");
   // OPS-1 part 2: shown exactly when the gateway keeps chat text for the demo staff console.
   const demoNotice = useDemoNotice();
+  // H-1: the hosted demo's status. Hosted, a session's first message needs a Turnstile token;
+  // `checked` is set once the gateway has taken a message from this page's session.
+  const demoStatus = useDemoStatus();
+  const [checkToken, setCheckToken] = useState<string | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [checkRound, setCheckRound] = useState(0);
+  const needsCheck = demoStatus.hosted && !checked;
+  const waitingForCheck = needsCheck && checkToken === null;
   const [asked, setAsked] = useState<string | null>(null);
   const [turn, setTurn] = useState<Turn>(EMPTY);
   const [busy, setBusy] = useState(false);
@@ -268,7 +280,7 @@ export function Chat({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (message.trim() === "" || busy) return; // as the disabled Send button already says
+    if (message.trim() === "" || busy || waitingForCheck) return; // as the disabled Send button already says
     // Row #36, item 6: the box is emptied once a question is sent, card data or not.
     const question = message;
     setMessage("");
@@ -323,6 +335,9 @@ export function Chat({
     let shown = "";
     let refused = false;
     let handedOff = false;
+    let checkAgain = false;
+    const token = needsCheck && checkToken !== null ? checkToken : undefined;
+    if (token !== undefined) setCheckToken(null); // one use only
     const show = (chatEvent: ChatEvent) => {
       now.turn = apply(now.turn, chatEvent);
       setTurn(now.turn);
@@ -333,16 +348,25 @@ export function Chat({
         (chatEvent) => {
           if (chatEvent.type === "token") shown += chatEvent.text;
           else if (chatEvent.type === "reset") shown = "";
-          else if (chatEvent.type === "refused") refused = true;
+          else if (chatEvent.type === "refused") {
+            refused = true;
+            checkAgain ||= chatEvent.code === "turnstile_required" || chatEvent.code === "turnstile_failed";
+          }
           else if (chatEvent.type === "handoff") handedOff = true;
           show(chatEvent);
         },
-        { fresh },
+        token === undefined ? { fresh } : { fresh, turnstileToken: token },
       );
+      if (now.accepted) setChecked(true);
     } catch {
       show({ type: "error", code: "internal" });
     } finally {
       // A refused message was never sent, so it is never part of a handoff either (hard rule 1).
+      if (checkAgain) {
+        // H-1: a fresh widget for a fresh token.
+        setChecked(false);
+        setCheckRound((round) => round + 1);
+      }
       if (refused) {
         now.asked = null;
         setAsked(null);
@@ -417,7 +441,7 @@ export function Chat({
                 key={question}
                 type="button"
                 className="btn btn-outline suggestion"
-                disabled={busy || handoffOpen}
+                disabled={busy || handoffOpen || waitingForCheck}
                 onClick={() => void suggest(question)}
               >
                 {question}
@@ -429,6 +453,14 @@ export function Chat({
           <button type="button" className="btn btn-outline chat-new" disabled={busy} onClick={newConversation}>
             New conversation
           </button>
+        )}
+        {demoStatus.hosted && !demoStatus.live && (
+          <p className="chat-resting" role="status">
+            The live demo is resting. The suggested questions still have recorded answers.
+          </p>
+        )}
+        {needsCheck && demoStatus.siteKey !== null && (
+          <TurnstileCheck key={checkRound} siteKey={demoStatus.siteKey} onToken={setCheckToken} />
         )}
         {demoNotice !== null && (
           <p className="chat-demo-notice" role="note" aria-label="Public demo notice">
@@ -444,14 +476,20 @@ export function Chat({
               onChange={(event) => setMessage(event.target.value)}
             />
           </label>
-          <button type="submit" className="btn btn-short chat-send" disabled={busy || message.trim() === ""}>
+          <button
+            type="submit"
+            className="btn btn-short chat-send"
+            disabled={busy || message.trim() === "" || waitingForCheck}
+          >
             Send
           </button>
         </form>
         <button
           type="button"
           className="btn btn-outline chat-talk"
-          disabled={handoffOpen}
+          // H-1: hosted, a person is asked for only from a session that passed the check (the
+          // gateway refuses the handoff otherwise), so after a first accepted message.
+          disabled={handoffOpen || needsCheck}
           onClick={() => void startHandoff("button")}
         >
           Talk to a person

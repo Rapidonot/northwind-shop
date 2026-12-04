@@ -10,6 +10,7 @@ members = [
     "northwind-data",
     "northwind-evals",
     "northwind-gateway",
+    "northwind-hosting",
     "northwind-llm-replay",
     "northwind-mcp-catalog",
     "northwind-mcp-orders",
@@ -826,6 +827,27 @@ requires-dist = [
 ]
 
 [[package]]
+name = "northwind-hosting"
+version = "0.0.0"
+source = { editable = "services/hosting" }
+dependencies = [
+    { name = "httpx2" },
+    { name = "northwind-common" },
+    { name = "northwind-llm-replay" },
+    { name = "starlette" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx2", specifier = "==2.16.0" },
+    { name = "northwind-common", editable = "services/common" },
+    { name = "northwind-llm-replay", editable = "services/llm-replay" },
+    { name = "starlette" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
+]
+
+[[package]]
 name = "northwind-llm-replay"
 version = "0.0.0"
 source = { editable = "services/llm-replay" }
@@ -954,6 +976,7 @@ dependencies = [
     { name = "northwind-data" },
     { name = "northwind-evals" },
     { name = "northwind-gateway" },
+    { name = "northwind-hosting" },
     { name = "northwind-llm-replay" },
     { name = "northwind-mcp-catalog" },
     { name = "northwind-mcp-orders" },
@@ -979,6 +1002,7 @@ requires-dist = [
     { name = "northwind-data", editable = "data" },
     { name = "northwind-evals", editable = "evals" },
     { name = "northwind-gateway", editable = "services/gateway" },
+    { name = "northwind-hosting", editable = "services/hosting" },
     { name = "northwind-llm-replay", editable = "services/llm-replay" },
     { name = "northwind-mcp-catalog", editable = "services/mcp-catalog" },
     { name = "northwind-mcp-orders", editable = "services/mcp-orders" },
