@@ -226,9 +226,12 @@ def test_reserve_waits_for_a_lock_held_by_anyone_else(path: Path) -> None:
     other = os.open(path, os.O_RDWR)
     try:
         fcntl.flock(other, fcntl.LOCK_EX)
-        caller = threading.Thread(
-            target=lambda: (ledger.reserve(model=MODEL, worst_case_usd=0.1), done.set())
-        )
+
+        def reserve() -> None:
+            ledger.reserve(model=MODEL, worst_case_usd=0.1)
+            done.set()
+
+        caller = threading.Thread(target=reserve)
         caller.start()
         assert not done.wait(0.5)
         assert path.read_bytes() == b""
