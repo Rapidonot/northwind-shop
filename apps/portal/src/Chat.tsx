@@ -268,6 +268,12 @@ export function Chat({
       // Security review L1: drop the refused turns. Only those (re-review N4): a turn remembered
       // while the request was in flight was never part of it.
       if (result.turnsRefused) history.current = history.current.filter((t) => !sent.includes(t));
+      if (result.needsCheck) {
+        // H-1 re-review N11: the gateway no longer knows this session as checked. A fresh widget.
+        setChecked(false);
+        setCheckToken(null);
+        setCheckRound((round) => round + 1);
+      }
       setHandoff({ kind: "failed", message: result.message });
       return;
     }

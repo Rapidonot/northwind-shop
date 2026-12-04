@@ -277,6 +277,30 @@ describe("[H-1] Talk to a person, hosted", () => {
     await waitFor(() => expect(talk()).toBeEnabled());
   });
 
+  it("shows the check again when the gateway no longer knows the session as checked (re-review N11)", async () => {
+    const { renders } = fakeTurnstile();
+    setDemoStatusForTest(HOSTED_LIVE);
+    const fetchMock = vi.fn((url: string) =>
+      Promise.resolve(
+        url.endsWith("/api/handoff")
+          ? json(403, { isError: true, errorCategory: "permission", code: "turnstile_required", message: "x" })
+          : streamOf(frame("token", { text: "Yes." }), frame("done", {})),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Chat />);
+    await waitFor(() => expect(renders).toHaveLength(1));
+    act(() => renders[0]?.callback("tok-1"));
+    type("Is it warm?");
+    fireEvent.click(send());
+    await waitFor(() => expect(talk()).toBeEnabled());
+    fireEvent.click(talk());
+    expect(await screen.findByText("Pass the check again, then ask for a person.")).toBeInTheDocument();
+    await waitFor(() => expect(renders).toHaveLength(2)); // a fresh widget
+    expect(talk()).toBeDisabled();
+    expect(send()).toBeDisabled(); // no token yet: the next message waits for the widget
+  });
+
   it("is there at once when not hosted", () => {
     render(<Chat />);
     expect(talk()).toBeEnabled();

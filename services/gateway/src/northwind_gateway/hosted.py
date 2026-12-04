@@ -30,6 +30,7 @@ process's memory, so the gateway runs as one process (`northwind_gateway.serve`,
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import logging
 import os
@@ -201,8 +202,10 @@ class HostedState:
     _lock: threading.Lock = field(default_factory=threading.Lock)
     # One message's two counts (session, IP) are taken together or not at all.
     chat_lock: threading.Lock = field(default_factory=threading.Lock)
-    # The proxy's last `live` answer and when it was read (`clock`), for `/api/demo-status`.
+    # The proxy's last `live` answer and when it was read (`clock`), for `/api/demo-status`, and
+    # the one read in flight, which every status request waits on (re-review N2).
     live_seen: tuple[float, bool] | None = None
+    live_pending: asyncio.Future[bool] | None = None
 
     def day(self) -> int:
         return datetime.fromtimestamp(self.clock(), UTC).date().toordinal()
@@ -395,12 +398,22 @@ async def _proxy_live() -> bool:
 
 
 async def _cached_live() -> bool:
-    """The proxy's answer, read at most once per `LIVE_CACHE_SECONDS`."""
+    """The proxy's answer, read at most once per `LIVE_CACHE_SECONDS`, by one request at a time:
+    the others wait on the read in flight instead of starting their own."""
     state = hosted_state()
     now = state.clock()
     seen = state.live_seen
     if seen is not None and 0 <= now - seen[0] < LIVE_CACHE_SECONDS:
         return seen[1]
+    pending = state.live_pending
+    loop = asyncio.get_running_loop()
+    if pending is None or pending.done() or pending.get_loop() is not loop:
+        pending = loop.create_task(_refresh_live(state, now))
+        state.live_pending = pending
+    return await asyncio.shield(pending)
+
+
+async def _refresh_live(state: HostedState, now: float) -> bool:
     live = await _proxy_live()
     state.live_seen = (now, live)
     return live

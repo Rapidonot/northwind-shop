@@ -162,7 +162,7 @@ export type HandoffTurn = { role: "shopper" | "assistant"; text: string };
 
 export type HandoffResult =
   | { kind: "queued"; reference: string; repeat?: boolean }
-  | { kind: "failed"; message: string; turnsRefused?: boolean };
+  | { kind: "failed"; message: string; turnsRefused?: boolean; needsCheck?: boolean };
 
 export const HANDOFF_FAILED = "A person can't be reached from here right now. Please try again.";
 // Security review L1: the gateway refused the turns themselves (card data across them, say). The
@@ -170,7 +170,19 @@ export const HANDOFF_FAILED = "A person can't be reached from here right now. Pl
 export const HANDOFF_TURNS_REFUSED =
   "Part of this conversation can't be passed on to a person. Try again to ask for a person " +
   "without it.";
+// H-1 re-review N11: hosted, the gateway forgot the session's check (a restart, say). The chat
+// shows the widget again.
+export const HANDOFF_NEEDS_CHECK = "Pass the check again, then ask for a person.";
 const REFERENCE = /^H\d{6}$/;
+
+async function refusalCode(response: Response): Promise<string | null> {
+  try {
+    const body = (await response.json()) as { code?: unknown } | null;
+    return body !== null && typeof body === "object" && typeof body.code === "string" ? body.code : null;
+  } catch {
+    return null;
+  }
+}
 
 /** POST /api/handoff (row #23, SA-06). Only a well-formed reference counts as queued; anything else
  * is the fixed failure text; a 422 (the turns refused) is its own fixed text. */
@@ -186,6 +198,9 @@ export async function requestHandoff(
     });
     if (response.status === 422) {
       return { kind: "failed", message: HANDOFF_TURNS_REFUSED, turnsRefused: turns.length > 0 };
+    }
+    if (response.status === 403 && (await refusalCode(response)) === "turnstile_required") {
+      return { kind: "failed", message: HANDOFF_NEEDS_CHECK, needsCheck: true };
     }
     if (response.status !== 202) return { kind: "failed", message: HANDOFF_FAILED };
     const body = (await response.json()) as { status?: unknown; reference?: unknown; repeat?: unknown };

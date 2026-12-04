@@ -521,3 +521,55 @@ def test_a_ledger_write_that_fails_rests_and_never_calls_upstream(
     monkeypatch.setattr(os, "fsync", no_space)  # the ledger's fsync
     assert is_resting(rig.post(body("a miss")))
     assert rig.upstream.calls == []
+
+
+# -- the scoped re-review (2026-12-04-H-1-security-rereview.md) --
+
+
+@pytest.mark.parametrize("prefix", ["/_t/some-test", "/_t/b64.c29tZS10ZXN0", "/_t/"])
+def test_a_test_prefix_never_goes_live(rig: Rig, prefix: str) -> None:
+    """N9: the runner refuses any `/_t/` prefix; the hosted proxy refuses it live too."""
+    response = rig.client.post(prefix + PATH, json=body("a miss"), headers=HEADERS)
+    assert response.status_code == 400
+    data = response.json()
+    assert data["message"] == "the hosted proxy refused this request"
+    assert data["message"] != RESTING
+    assert rig.upstream.calls == []
+    assert rig.ledger_lines() == []
+
+
+def test_the_off_flag_and_its_directory_entry_are_synced(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """N10: the flag reaches the disk, and so does the store directory's entry for it."""
+    import os
+    import stat as stat_module
+
+    from northwind_hosting.proxy import raise_flag
+
+    synced: list[str] = []
+    real_fsync = os.fsync
+
+    def spy(fd: int) -> None:
+        synced.append("dir" if stat_module.S_ISDIR(os.fstat(fd).st_mode) else "file")
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", spy)
+    assert raise_flag(rig.settings) is True
+    assert (rig.store / LIVE_OFF_FLAG).exists()
+    assert synced == ["file", "dir"]
+
+
+def test_an_off_flag_that_cannot_be_synced_is_reported_as_not_written(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """N10: a failed fsync is `blocked-key-noflag`, never a flag taken as safe on disk."""
+    import os
+
+    from northwind_hosting.proxy import raise_flag
+
+    def no_space(_fd: int) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(os, "fsync", no_space)
+    assert raise_flag(rig.settings) is False

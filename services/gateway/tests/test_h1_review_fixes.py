@@ -11,6 +11,7 @@ $0: a fake verifier, a spy desk, no Cloudflare and no model.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
@@ -25,7 +26,7 @@ from northwind_backend.errors import Ok
 from northwind_backend.handoff import HandoffReceipt, HandoffRequest
 from northwind_common.mcp_token import KEY_ENV
 from northwind_gateway.app import app
-from northwind_gateway.handoff import cart_reader, handoff_desk
+from northwind_gateway.handoff import MAX_HOSTED_TRANSCRIPT_CHARS, cart_reader, handoff_desk
 from northwind_gateway.hosted import LIVE_CACHE_SECONDS, HostedState, client_key, use_state
 from northwind_gateway.settings import shopper_caller
 from northwind_gateway.signin import DEMO_SHOPPER
@@ -200,6 +201,21 @@ def test_a_hosted_shopper_turn_is_capped_at_the_hosted_length(desk: SpyDesk) -> 
     assert handoff(c, fits).status_code == 202
 
 
+@pytest.mark.usefixtures("hosted_on")
+def test_a_hosted_transcript_is_capped_in_total_whatever_the_roles_say(desk: SpyDesk) -> None:
+    """Re-review N1: the role is the client's word, so the turns together are bounded too."""
+    assert MAX_HOSTED_TRANSCRIPT_CHARS == 8000
+    c = client()
+    chat(c, check="tok")
+    over = [{"role": "assistant", "text": "b" * 2000} for _ in range(4)]
+    over.append({"role": "shopper", "text": "a"})
+    response = handoff(c, over)
+    assert response.status_code == 422
+    assert "8000" in response.json()["message"]
+    assert desk.requests == []
+    assert handoff(c, over[:4]).status_code == 202  # exactly 8,000
+
+
 def test_with_hosting_off_the_handoff_is_as_before(desk: SpyDesk) -> None:
     turns = [{"role": "shopper", "text": "a" * 2000}]
     assert TestClient(app).post("/api/handoff", json={"turns": turns}).status_code == 202
@@ -296,3 +312,48 @@ def test_the_status_asks_the_proxy_at_most_once_per_window(
     clock.now += LIVE_CACHE_SECONDS + 0.1
     assert c.get("/api/demo-status").json()["live"] is False
     assert len(calls) == 2
+
+
+@pytest.mark.usefixtures("hosted_on")
+def test_status_requests_at_once_share_one_proxy_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Re-review N2: requests that arrive while a read is in flight wait on it."""
+    calls: list[int] = []
+    gate = asyncio.Event()
+
+    async def proxy_live() -> bool:
+        calls.append(1)
+        await gate.wait()
+        return True
+
+    monkeypatch.setattr(hosted, "_proxy_live", proxy_live)
+
+    async def run() -> list[bool]:
+        waiting = [asyncio.create_task(hosted._cached_live()) for _ in range(25)]
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        gate.set()
+        return await asyncio.gather(*waiting)
+
+    assert asyncio.run(run()) == [True] * 25
+    assert len(calls) == 1
+
+
+@pytest.mark.usefixtures("hosted_on")
+def test_a_failed_shared_read_does_not_stick(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Re-review N2: one read in flight per loop; a read that raised is not reused."""
+    answers: list[object] = [RuntimeError("down"), True]
+
+    async def proxy_live() -> bool:
+        answer = answers.pop(0)
+        if isinstance(answer, BaseException):
+            raise answer
+        return bool(answer)
+
+    monkeypatch.setattr(hosted, "_proxy_live", proxy_live)
+
+    async def run() -> bool:
+        with pytest.raises(RuntimeError):
+            await hosted._cached_live()
+        return await hosted._cached_live()
+
+    assert asyncio.run(run()) is True

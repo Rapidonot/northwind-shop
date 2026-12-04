@@ -62,6 +62,31 @@ sudo -iu northwind git clone https://github.com/<you>/<repo>.git /opt/northwind
 sudo -iu northwind git -C /opt/northwind checkout <the merged main commit you reviewed>
 ```
 
+**Block the cloud metadata address from every container** (Oracle and Contabo; skip on the Mac). The `app`
+container needs the internet for Turnstile's siteverify, and nothing in the demo needs the metadata service at
+169.254.169.254. Docker's `DOCKER-USER` chain filters container traffic, so add the rule after every Docker start:
+```
+sudo tee /etc/systemd/system/northwind-no-metadata.service >/dev/null <<'UNIT'
+[Unit]
+Description=Drop container traffic to the cloud metadata address
+After=docker.service
+Requires=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'iptables -C DOCKER-USER -d 169.254.169.254/32 -j DROP 2>/dev/null || iptables -I DOCKER-USER -d 169.254.169.254/32 -j DROP'
+
+[Install]
+WantedBy=docker.service
+UNIT
+sudo systemctl daemon-reload && sudo systemctl enable --now northwind-no-metadata.service
+sudo iptables -S DOCKER-USER          # shows: -A DOCKER-USER -d 169.254.169.254/32 -j DROP
+```
+After §6, check it from inside: `C exec app python -c "import socket; socket.create_connection(('169.254.169.254', 80), 3)"`
+must fail with a timeout.
+
 ## 3. Domain, Turnstile, tunnel (Cloudflare dashboard)
 
 1. **Domain:** register it (Cloudflare Registrar is at cost) or move its nameservers to Cloudflare. Below it is

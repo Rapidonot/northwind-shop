@@ -149,9 +149,16 @@ def raise_flag(settings: HostedSettings) -> bool:
         fd = os.open(
             settings.store_dir / LIVE_OFF_FLAG, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600
         )
-        os.close(fd)
-    except FileExistsError:
-        pass
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        # The directory entry too, so a power loss right after cannot lose it (re-review N10).
+        directory = os.open(settings.store_dir, os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
     except OSError:
         return False
     return True
@@ -232,7 +239,7 @@ class HostedProxy:
 
     # -- request handling ------------------------------------------------------------------
     async def handle(self, request: Request) -> Response:
-        _test_id, path = split_test_prefix(request.url.path)
+        test_id, path = split_test_prefix(request.url.path)
         if request.method == "GET" and path == MODE_PATH:
             # The demo console's question. "replay" only when nothing can go live; otherwise
             # "hosted", which the console shows as unknown (recordings and live calls mix).
@@ -271,6 +278,11 @@ class HostedProxy:
                 status_code=hit.status,
                 media_type=hit.content_type,
             )
+        if test_id is not None:
+            # A test prefix replays (as the dev proxy) but never goes live: the runner refuses
+            # any prefix (re-review N9).
+            self._note("refused-path")
+            return error_response(400, "validation", False, "the hosted proxy refused this request")
         return await self._live(
             request.method, path, request.url.query, full_path, raw, body, headers
         )

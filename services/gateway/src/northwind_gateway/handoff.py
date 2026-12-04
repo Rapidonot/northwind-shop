@@ -63,6 +63,8 @@ from northwind_gateway.settings import shopper_caller
 log = logging.getLogger(__name__)
 
 MAX_TURN_CHARS = 2000
+# H-1: hosted, a handoff's turns together (a few questions and their answers; 20,000 otherwise).
+MAX_HOSTED_TRANSCRIPT_CHARS = 8000
 HANDOFF_LABEL = b"northwind-handoff-v1"
 NOTICE = (
     "You asked for a person. Someone from Northwind's care team will take over this chat. Until "
@@ -107,6 +109,9 @@ def checked_body(body: HandoffBody) -> HandoffBody:
     cap = max_message_chars()
     if cap is not None and any(t.role == "shopper" and len(t.text) > cap for t in body.turns):
         raise MessageTooLong(cap)
+    # The role is the client's word, so the whole hosted transcript is bounded too (re-review N1).
+    if cap is not None and sum(len(t.text) for t in body.turns) > MAX_HOSTED_TRANSCRIPT_CHARS:
+        raise MessageTooLong(MAX_HOSTED_TRANSCRIPT_CHARS)
     return body
 
 

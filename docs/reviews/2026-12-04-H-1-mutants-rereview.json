@@ -1,0 +1,101 @@
+[
+ {
+  "name": "N1 no hosted transcript total",
+  "file": "services/gateway/src/northwind_gateway/handoff.py",
+  "old": "    if cap is not None and sum(len(t.text) for t in body.turns) > MAX_HOSTED_TRANSCRIPT_CHARS:\n",
+  "new": "    if False:\n",
+  "tests": [
+   "services/gateway/tests/test_h1_review_fixes.py"
+  ]
+ },
+ {
+  "name": "N1b the total counts shopper turns only",
+  "file": "services/gateway/src/northwind_gateway/handoff.py",
+  "old": "sum(len(t.text) for t in body.turns)",
+  "new": "sum(len(t.text) for t in body.turns if t.role == \"shopper\")",
+  "tests": [
+   "services/gateway/tests/test_h1_review_fixes.py"
+  ]
+ },
+ {
+  "name": "N2 every status request reads the proxy",
+  "file": "services/gateway/src/northwind_gateway/hosted.py",
+  "old": "    if pending is None or pending.done() or pending.get_loop() is not loop:\n",
+  "new": "    if True:\n",
+  "tests": [
+   "services/gateway/tests/test_h1_review_fixes.py"
+  ]
+ },
+ {
+  "name": "N2b a failed read is reused",
+  "file": "services/gateway/src/northwind_gateway/hosted.py",
+  "old": "    if pending is None or pending.done() or pending.get_loop() is not loop:\n",
+  "new": "    if pending is None or pending.get_loop() is not loop:\n",
+  "tests": [
+   "services/gateway/tests/test_h1_review_fixes.py"
+  ]
+ },
+ {
+  "name": "N9 a test prefix goes live",
+  "file": "services/hosting/src/northwind_hosting/proxy.py",
+  "old": "        if test_id is not None:\n            # A test prefix",
+  "new": "        if False:\n            # A test prefix",
+  "tests": [
+   "services/hosting/tests/test_h1_proxy.py"
+  ]
+ },
+ {
+  "name": "N10 the directory is not synced",
+  "file": "services/hosting/src/northwind_hosting/proxy.py",
+  "old": "            os.fsync(directory)\n",
+  "new": "            pass\n",
+  "tests": [
+   "services/hosting/tests/test_h1_proxy.py"
+  ]
+ },
+ {
+  "name": "N10b the flag file is not synced",
+  "file": "services/hosting/src/northwind_hosting/proxy.py",
+  "old": "        try:\n            os.fsync(fd)\n        finally:\n            os.close(fd)\n        # The directory",
+  "new": "        os.close(fd)\n        # The directory",
+  "tests": [
+   "services/hosting/tests/test_h1_proxy.py"
+  ]
+ },
+ {
+  "name": "N11 the handoff ignores turnstile_required",
+  "file": "apps/portal/src/chatStream.ts",
+  "old": "    if (response.status === 403 && (await refusalCode(response)) === \"turnstile_required\") {",
+  "new": "    if (false) {",
+  "tests": [
+   "src/hosted.test.tsx"
+  ],
+  "cmd": [
+   "corepack",
+   "pnpm",
+   "--dir",
+   "apps/portal",
+   "exec",
+   "vitest",
+   "run"
+  ]
+ },
+ {
+  "name": "N11b the chat keeps the old check",
+  "file": "apps/portal/src/Chat.tsx",
+  "old": "      if (result.needsCheck) {",
+  "new": "      if (false) {",
+  "tests": [
+   "src/hosted.test.tsx"
+  ],
+  "cmd": [
+   "corepack",
+   "pnpm",
+   "--dir",
+   "apps/portal",
+   "exec",
+   "vitest",
+   "run"
+  ]
+ }
+]

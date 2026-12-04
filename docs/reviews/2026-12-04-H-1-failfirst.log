@@ -419,3 +419,37 @@ R6 re-run after its test changed to patch os.fsync directly (mypy):
 MUTANT R6 a ledger OSError is not mapped: CAUGHT (exit 1)
     FAILED services/hosting/tests/test_h1_proxy.py::test_a_ledger_write_that_fails_rests_and_never_calls_upstream
     1 failed, 38 passed in 0.23s
+
+## 9. Scoped re-review fix mutants (docs/reviews/2026-12-04-H-1-security-rereview.md; spec 2026-12-04-H-1-mutants-rereview.json)
+
+MUTANT N1 no hosted transcript total: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_a_hosted_transcript_is_capped_in_total_whatever_the_roles_say
+    1 failed, 17 passed in 0.59s
+MUTANT N1b the total counts shopper turns only: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_a_hosted_transcript_is_capped_in_total_whatever_the_roles_say
+    1 failed, 17 passed in 0.57s
+MUTANT N2 every status request reads the proxy: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_status_requests_at_once_share_one_proxy_read
+    1 failed, 17 passed in 0.58s
+MUTANT N2b a failed read is reused: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_a_failed_shared_read_does_not_stick
+    1 failed, 17 passed in 0.59s
+MUTANT N9 a test prefix goes live: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_test_prefix_never_goes_live[/_t/some-test]
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_test_prefix_never_goes_live[/_t/b64.c29tZS10ZXN0]
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_test_prefix_never_goes_live[/_t/]
+    3 failed, 41 passed in 0.19s
+MUTANT N10 the directory is not synced: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_the_off_flag_and_its_directory_entry_are_synced
+    1 failed, 43 passed in 0.16s
+MUTANT N10b the flag file is not synced: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_the_off_flag_and_its_directory_entry_are_synced
+    1 failed, 43 passed in 0.18s
+MUTANT N11 the handoff ignores turnstile_required: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 1 failed) 1566ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 17 passed (18)
+MUTANT N11b the chat keeps the old check: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 1 failed) 1567ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 17 passed (18)

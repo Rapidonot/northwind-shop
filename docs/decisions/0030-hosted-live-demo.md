@@ -66,11 +66,16 @@ public repository.
 10. **Deployment (`infra/hosting/`).** One Python image (uv, the embedding model baked in, user 10001) used by two
    services: `hosted-proxy` and `app`. The four MCP servers bind 127.0.0.1 only, so `app` runs them and the
    gateway as children of `northwind_hosting.stack`, which makes a fresh MCP token key per start, refuses to start
-   with the hosted key, any `ANTHROPIC_` variable or any key-shaped value in its environment, gives the Turnstile
-   secret to the gateway only, and exits when any child exits. Caddy serves the portal and passes `/api` through
+   with the hosted key, any `ANTHROPIC_` variable or any key-shaped value in its environment, passes the
+   Turnstile secret on to the gateway child only, and exits when any child exits. That split stops accidental
+   exposure (a child logging its own environment), not a compromised child: every child runs as user 10001 and
+   can read the supervisor's starting environment in `/proc`, as with `DATABASE_URL` (re-review N3). Caddy serves the portal and passes `/api` through
    unbuffered with a 64 KB body limit; cloudflared runs the named tunnel. **Networks:** one per pair that must
    talk (cloudflared–web, web–app, app–hosted-proxy, app–db), all internal, plus one egress network each for
    cloudflared, app (siteverify) and hosted-proxy (the API); so only `app` reaches the proxy and the database.
+   In turn `app:8000` is reachable from `web`, `hosted-proxy` and `db` (its three pair networks), and it trusts
+   `CF-Connecting-IP` from any of them; that matters only once one of them is compromised (re-review N6). The
+   egress networks allow any destination; the runbook drops the cloud metadata address on the host (N7).
    No published ports, `restart: unless-stopped`, capabilities dropped, memory and process limits on every
    service. **No platform pin:** images build on the server, arm64 or x86_64.
 11. **Daily reset = restarting `app`** at 04:00 UTC (a systemd timer). Carts, conversations, demo orders, Pay (demo)
@@ -93,7 +98,10 @@ public repository.
 ## Security review (2026-12-04)
 `docs/reviews/2026-12-04-H-1-security-review.md` (verbatim) and its triage `2026-12-04-H-1-security-triage.md`:
 M1 and M2 fixed (above), L1–L8 fixed or recorded there; L9 (visitors' text is real data on a public console) is
-the user's to weigh.
+the user's to weigh. Scoped re-review `2026-12-04-H-1-security-rereview.md` (verbatim): no medium or higher; N1
+(the hosted handoff transcript is capped at 8,000 characters in total, whatever the roles say), N2 (one shared
+status read), N9 (a test prefix never goes live) and N10 (the off flag and its directory are fsynced) fixed;
+N3, N6, N7 and N8 recorded here; N4 and N5 logged in PROGRESS; N11's stale check fixed in the portal.
 
 ## Known limits
 - **No token streaming on a live hosted answer.** The proxy buffers the whole upstream response (8 MB at most) to
@@ -105,6 +113,15 @@ the user's to weigh.
 - **Care (handoff) summaries** miss in replay; their live spend is bounded by the caps and the write rate.
 - **Images are not pinned by digest** (`caddy:2-alpine`, `cloudflare/cloudflared:latest`, `node:24-slim`,
   `python:3.12-slim`). The runbook has the user pin them after the first pull.
-- **"Talk to a person" waits for a checked session** when hosted: a visitor sends one message first.
+- **"Talk to a person" waits for a checked session** when hosted: a visitor sends one message first, and a
+  session that has used its 20 messages can no longer reach a person (re-review N11).
+- **A hosted signed-in handoff is a session identity** (L3), so it counts against the desk's 800 anonymous
+  places, no order of the visitor's is attached to the case (fails closed, as hard rule 7 wants), and the case
+  summary calls the visitor an "anonymous session" (re-review N8).
+- **IPv6 by /64 only** (re-review N4): one actor with a routed /56 or /48 holds many /64 budgets; Turnstile per
+  session and the dollar caps still bound it. A second counter per /48 is logged in PROGRESS.
+- **No cap on concurrent turns** (re-review N5, unconfirmed): a flood of checked sessions could reach the `app`
+  container's memory or process limit, and the restart that follows clears every limit and conversation. The
+  dollar caps hold (the ledger is on disk). Logged in PROGRESS.
 - **The limits reset on restart**, so a visitor gets a fresh session budget after 04:00 UTC or a crash; the
   Cloudflare rate-limit rule on `/api/chat` is the outer bound.
