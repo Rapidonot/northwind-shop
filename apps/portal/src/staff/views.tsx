@@ -1,7 +1,7 @@
 // OPS-1: the staff console's table views (docs/design/staff/). Every number is counted by the
 // gateway from the real stores; only the traces on the "Agent system" view are sample data.
 import { useState } from "react";
-import { clock, count, items, matches, money, reasonLabel, shortClock, since, UNRECORDED } from "./format";
+import { clock, count, items, matches, money, reasonLabel, shortClock, since, sinceHistory, UNRECORDED } from "./format";
 import { Empty, More, OutcomePill, PAGE, Picker, SearchField, Segmented, Stat, StatusPill, Toolbar, ViewHead } from "./parts";
 import type { ActivityEvent, ActivityView, HandoffsView, Outcome, OrdersView, Overview, StockView } from "./types";
 
@@ -57,7 +57,7 @@ export function OverviewView({ view }: { view: Overview }) {
   const outcome = (name: Outcome) => view.agent_events.by_outcome[name] ?? 0;
   return (
     <>
-      <ViewHead title="Overview" note={`Live read-only snapshot of the shop's agents, handoffs, orders and stock holds. Agent events, handoffs and holds are ${since(view.started_at)}.`} />
+      <ViewHead title="Overview" note={`Live read-only snapshot of the shop's agents, handoffs, orders and stock holds. Agent events and handoffs are ${sinceHistory(view.started_at, view.history)}; holds are ${since(view.started_at)}.`} />
       <div className="tiles">
         <Tile title="Agent events" value={view.agent_events.total} note={breakdown(OUTCOMES.map((o) => [o, outcome(o)]))} />
         <Tile title="Open handoffs" value={view.handoffs.open} note={breakdown(Object.entries(view.handoffs.by_status))} alert />
@@ -70,7 +70,7 @@ export function OverviewView({ view }: { view: Overview }) {
           View all activity
         </a>
       </div>
-      {view.latest.length > 0 ? <EventTable events={view.latest} /> : <Empty>No agent events {since(view.started_at)}.</Empty>}
+      {view.latest.length > 0 ? <EventTable events={view.latest} /> : <Empty>No agent events {sinceHistory(view.started_at, view.history)}.</Empty>}
     </>
   );
 }
@@ -85,7 +85,7 @@ export function ActivityViewPage({ view }: { view: ActivityView }) {
   );
   return (
     <>
-      <ViewHead title="Agent activity" note={`Every audited agent action ${since(view.started_at)}: actor, action, reference and outcome.`} />
+      <ViewHead title="Agent activity" note={`Every audited agent action ${sinceHistory(view.started_at, view.history)}: actor, action, reference and outcome.`} />
       <Toolbar>
         <Picker label="All agents" options={agents} value={agent} onChange={setAgent} />
         <Segmented
@@ -96,7 +96,7 @@ export function ActivityViewPage({ view }: { view: ActivityView }) {
         />
         <SearchField label="Search order, session, action" value={query} onChange={setQuery} />
       </Toolbar>
-      {shown.length > 0 ? <EventTable events={shown} /> : <Empty>{view.events.length === 0 ? `No agent events ${since(view.started_at)}.` : "No events match these filters."}</Empty>}
+      {shown.length > 0 ? <EventTable events={shown} /> : <Empty>{view.events.length === 0 ? `No agent events ${sinceHistory(view.started_at, view.history)}.` : "No events match these filters."}</Empty>}
       {view.total > view.events.length && (
         <p className="muted">
           Showing the newest {count(view.events.length)} of {count(view.total)} events.
@@ -117,7 +117,7 @@ export function HandoffsViewPage({ view }: { view: HandoffsView }) {
   );
   return (
     <>
-      <ViewHead title="Handoffs" note={`Requests for a person, as cases staff can act on without the transcript, ${since(view.started_at)}.`} />
+      <ViewHead title="Handoffs" note={`Requests for a person, as cases staff can act on without the transcript, ${sinceHistory(view.started_at, view.history)}.`} />
       <div className="stats-bar">
         <Stat label="Open handoffs" value={count(view.handoffs.length)} strong />
         {statuses.map((s) => (
@@ -161,7 +161,7 @@ export function HandoffsViewPage({ view }: { view: HandoffsView }) {
           </tbody>
         </table>
       ) : (
-        <Empty>{view.handoffs.length === 0 ? `No handoffs ${since(view.started_at)}.` : "No handoffs match these filters."}</Empty>
+        <Empty>{view.handoffs.length === 0 ? `No handoffs ${sinceHistory(view.started_at, view.history)}.` : "No handoffs match these filters."}</Empty>
       )}
       {view.handoffs.length > 0 && (
         <p className="muted">

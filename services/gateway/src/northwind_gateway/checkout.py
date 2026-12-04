@@ -54,7 +54,7 @@ from northwind_backend.agents.orders_place import (
     build_handlers,
     finish,
 )
-from northwind_backend.audit import AuditContext, InMemoryAuditSink
+from northwind_backend.audit import AuditContext, AuditSink
 from northwind_backend.errors import AgentResult, Ok, Result, RunStatus
 from northwind_backend.fakes.catalog import NOT_SOLD
 from northwind_backend.fakes.fraud import FraudFake, FraudState
@@ -76,10 +76,12 @@ from northwind_backend.ports import (
     StockLevel,
 )
 from northwind_common.cards import contains_card_data
+from northwind_gateway import live_trace
 from northwind_gateway.cart import cart_reader
 from northwind_gateway.cart_writes import CartWriter, cart_writer
 from northwind_gateway.chat import CardNumberRefused
 from northwind_gateway.demo_orders import demo_orders
+from northwind_gateway.demo_store import audit_sink
 from northwind_gateway.portal_write import KEY, NO_STORE, envelope, from_portal, refused
 from northwind_gateway.settings import shopper_caller
 from northwind_gateway.shop import PRODUCT_ID, VARIANT_ID
@@ -314,7 +316,8 @@ class CheckoutDesk:
     fraud: FraudState = field(default_factory=FraudState)
     orders: OrderState = field(default_factory=lambda: OrderState((), _shoppers()))
     inventory: InventoryState = field(default_factory=InventoryState.from_fixtures)
-    sink: InMemoryAuditSink = field(default_factory=InMemoryAuditSink)
+    # OPS-1 part 2: the durable audit log with the console on and a demo store (decision 0029).
+    sink: AuditSink = field(default_factory=audit_sink)
     paid: dict[tuple[str, str], tuple[str, int, dict[str, Any]]] = field(default_factory=dict)
     # test-writer finding and security review F1/F6: placed orders whose lines may still be in the
     # bag, by shopper and session. While the bag holds any variant of one, Pay is refused.
@@ -324,6 +327,14 @@ class CheckoutDesk:
     _next: int = FIRST_ORDER_NUMBER
     _locks: dict[str, asyncio.Lock] = field(default_factory=dict)
     _guard: threading.Lock = field(default_factory=threading.Lock)
+
+    def __post_init__(self) -> None:
+        # The user's decision (2026-12-03): Pay (demo) orders stay in memory, but a restart never
+        # reuses a number the durable audit log already holds. ID allocation only. A log that
+        # cannot be read refuses demo orders (`can_order`'s FULL) rather than reuse a number
+        # (security re-review 4, L1).
+        highest = _highest_logged(self.sink)
+        self._next = LAST_ORDER_NUMBER + 1 if highest is None else max(self._next, highest + 1)
 
     def can_order(self, shopper: str) -> bool:
         """Security review F4/F5: refused before any confirmation, never a silent drop."""
@@ -409,6 +420,30 @@ class CheckoutDesk:
             body = found.to_envelope()
             return {"short": body["short"], "substitutes": body["substitutes"]}
         return None
+
+
+_LOGGED_ORDER = re.compile(r"checkout-O(\d{6})", re.ASCII)
+
+
+def _highest_logged(sink: AuditSink) -> int | None:
+    """The highest Pay (demo) order number in the audit log, from the checkout's own correlation
+    IDs (`checkout-O9xxxxx`, written by `place`) only, never from text a visitor typed; 0 when there
+    is none. None when the log cannot be read, twice: the caller then refuses demo orders."""
+    for attempt in (1, 2):
+        try:
+            events = sink.read_all()
+            break
+        except Exception:  # noqa: BLE001 - numbering must never stop the gateway from starting
+            log.warning("checkout: the audit log could not be read for order numbers (%d)", attempt)
+    else:
+        log.error("checkout: Pay (demo) is refused: the audit log's order numbers are not known")
+        return None
+    found = (
+        int(m.group(1))
+        for e in events
+        if (m := _LOGGED_ORDER.fullmatch(e.correlation_id)) is not None
+    )
+    return max((n for n in found if FIRST_ORDER_NUMBER <= n <= LAST_ORDER_NUMBER), default=0)
 
 
 @cache
@@ -520,8 +555,24 @@ class PayBody(BaseModel):
 
 
 @router.post(PAY_PATH)
-async def pay(
+async def pay_route(
     request: Request, body: PayBody, caller: Shopper, reader: Reader, writer: Writer
+) -> JSONResponse:
+    """OPS-1 part 2: each Pay is one trace for the demo console; the checkout's audited steps
+    follow on it (`live_trace`, decision 0029). `pay` stays the one confirmation issuer outside
+    the backend (BE-05's pin)."""
+    with live_trace.pay(caller):
+        response = await pay(request, body, caller, reader, writer)
+        live_trace.paid(response)
+        return response
+
+
+async def pay(
+    request: Request,
+    body: PayBody,
+    caller: Caller,
+    reader: CartReader | None,
+    writer: CartWriter | None,
 ) -> JSONResponse:
     if not from_portal(request):
         return refused()

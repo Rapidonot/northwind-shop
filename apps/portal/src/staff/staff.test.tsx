@@ -6,7 +6,7 @@ import { Root } from "../App";
 import { href, parseHash } from "../router";
 import { FIXTURE } from "./fixtures";
 import { count, KIND_LABEL, REASONS } from "./format";
-import { CONSOLE_NOTICE, StaffConsole } from "./StaffConsole";
+import { BADGE_REFRESH_MS, CONSOLE_NOTICE, StaffConsole } from "./StaffConsole";
 import { STAFF_UNAVAILABLE } from "./StaffGate";
 import type { Loader, StaffViews, ViewName } from "./types";
 
@@ -105,6 +105,50 @@ describe("[OPS-1] the console's chrome", () => {
     expect(screen.getByText(/Orders 1,000/)).toBeInTheDocument();
   });
 
+  it("keeps the sidebar badges live: re-read with each view, and every few seconds (the user's console sweep, item 9)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const base = FIXTURE.overview;
+      let open = base.handoffs.open + 1;
+      const fresh: Loader = <V extends ViewName>(v: V) =>
+        Promise.resolve((v === "overview" ? { ...base, handoffs: { ...base.handoffs, open } } : FIXTURE[v]) as StaffViews[V]);
+      render(<StaffConsole view="handoffs" overview={base} load={fresh} />);
+      const nav = screen.getByRole("navigation", { name: "Staff console" });
+      const link = () => within(nav).getByRole("link", { name: /Handoffs/ });
+      await waitFor(() => expect(link()).toHaveTextContent(String(base.handoffs.open + 1)));
+      open += 1;
+      await vi.advanceTimersByTimeAsync(BADGE_REFRESH_MS);
+      await waitFor(() => expect(link()).toHaveTextContent(String(base.handoffs.open + 2)));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("re-reads the open page with the header, so the Orders total and the header's count agree (the user's console sweep, item 10)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const base = FIXTURE.overview;
+      let total = FIXTURE.orders.counts.total;
+      const fresh: Loader = <V extends ViewName>(v: V) =>
+        Promise.resolve(
+          (v === "overview"
+            ? { ...base, catalog: { ...base.catalog, orders: total } }
+            : v === "orders"
+              ? { ...FIXTURE.orders, counts: { ...FIXTURE.orders.counts, total } }
+              : FIXTURE[v]) as StaffViews[V],
+        );
+      render(<StaffConsole view="orders" overview={base} load={fresh} />);
+      const stat = () => [...document.querySelectorAll(".stat")].find((el) => el.textContent?.startsWith("Total orders"));
+      await waitFor(() => expect(stat()).toHaveTextContent(`Total orders: ${count(total)}`));
+      total += 1;
+      await vi.advanceTimersByTimeAsync(BADGE_REFRESH_MS);
+      await waitFor(() => expect(screen.getByText(`Orders ${count(total)}`, { exact: false })).toBeInTheDocument());
+      await waitFor(() => expect(stat()).toHaveTextContent(`Total orders: ${count(total)}`));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("says so when a view cannot be read, instead of showing an empty view", async () => {
     render(<StaffConsole view="handoffs" overview={FIXTURE.overview} load={() => Promise.resolve(null)} />);
     expect(await screen.findByRole("alert")).toHaveTextContent(/could not be read/);
@@ -195,7 +239,6 @@ describe("[OPS-1] the agent system view", () => {
       "Output check",
       "Answer",
       "Talk to a person",
-      "Handoff trigger",
       "Handoff desk",
       "Care agent",
       "Case queue",
@@ -388,6 +431,24 @@ describe("[OPS-1] every count adds up to the whole it sits under", () => {
     expect(kept(/^No reason recorded\s/)).toEqual(["O900002"]);
     expect(kept(/^Processed\s/)).toEqual(["O000001"]);
     expect(kept(/^Other exceptions\s/)).toEqual(["O000024"]);
+  });
+
+  it("orders: a seeded stock_out and Pay (demo)'s out_of_stock are one \"Out of stock\" chip", async () => {
+    // advisor re-review finding 4 (part 1), fixed by the user's decision 2026-12-03: the shop's wording.
+    const base = FIXTURE.orders.rows[0]!;
+    const rows = [
+      { ...base, order_id: "O000014", reason: "stock_out", status: "on_hold", escalated: true, source: "store" as const },
+      { ...base, order_id: "O900003", reason: "out_of_stock", status: "on_hold", escalated: true, source: "demo" as const },
+    ];
+    const counts = { total: 2, exceptions: 2, escalated: 2, other_exceptions: 0, processed: 0, escalated_by_reason: { stock_out: 1, out_of_stock: 1 } };
+    renderConsole("orders", { orders: { counts, rows } });
+    await screen.findByRole("heading", { name: "Orders & escalations" });
+    const shown = [...chips(screen.getByRole("group", { name: "Orders" }))];
+    expect(shown).toContainEqual(["Out of stock", 2]);
+    expect(shown.map(([label]) => label)).not.toContain("Stock out");
+    fireEvent.click(screen.getByRole("button", { name: /^Out of stock\s/ }));
+    const kept = screen.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[0]!.textContent!.replace("Pay (demo)", "")).sort();
+    expect(kept).toEqual(["O000014", "O900003"]);
   });
 
   it("orders: the stats bar shows only parts of the total, no per-reason stats", async () => {

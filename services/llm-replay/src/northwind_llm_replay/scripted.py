@@ -25,6 +25,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from northwind_common.llm import PLACEHOLDER_API_KEY
+from northwind_llm_replay.proxy import MODE_PATH
 
 
 class ServerThread:
@@ -258,6 +259,9 @@ class ScriptedLLM(_Replies):
         self._server.stop()
 
     async def _handle(self, request: Request) -> Response:
+        if request.method == "GET" and request.url.path.endswith(MODE_PATH):
+            # A canned model: neither a recording nor a live call. Not a request, so no reply spent.
+            return JSONResponse({"mode": "scripted"})
         raw = await request.body()
         body = json.loads(raw) if raw else {}
         headers = {k.lower(): v for k, v in request.headers.items()}

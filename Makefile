@@ -61,7 +61,8 @@ endif
 .PHONY: help setup up down dev dev-mcp-rag dev-mcp-catalog dev-mcp-orders dev-mcp-policy dev-gateway dev-portal data model ingest ingest-enriched enrich fmt lint test check \
 	test-integration ci scan-cassettes llm-spend llm-proxy llm-runner runner-sync runner-check \
 	ship finish review-diff record eval-live eval-rescore eval-gate eval-integrity eval-gate-stale-ok eval-promote \
-	eval-snapshot eval-review-list eval-enrichment-report eval-compare-retrievers embed-cache e2e e2e-scripted
+	eval-snapshot eval-review-list eval-enrichment-report eval-compare-retrievers embed-cache e2e e2e-scripted \
+	demo-purge
 
 # A stable cache, not fastembed's temp-dir default: Claude's sandbox has a different temp dir and
 # cannot reach the model's download hosts, so `make -C ~/.northwind/runner model` fills this (CC-27).
@@ -180,6 +181,9 @@ scan-cassettes: ## Secret/PAN scan of cassettes, data/enrichment, data/embedding
 
 llm-spend: ## LLM spend from the shared ledger: total, per suite/model, 20-call checkpoint (FOUND-2)
 	$(SCAN_PYTHON) -m northwind_llm_replay.cli spend
+
+demo-purge: ## Empty the demo staff console's store (DEMO_STORE_DIR): prints counts, asks for a typed 'purge' (OPS-1)
+	uv run python -m northwind_gateway.demo_purge
 
 llm-proxy: ## Dev LLM proxy on this worktree's port (LLM_MODE=replay by default; FOUND-2)
 	uv run python -m northwind_llm_replay.cli serve

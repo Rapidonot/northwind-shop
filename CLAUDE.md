@@ -87,6 +87,7 @@ make runner-check     # from the sandbox, in each checkout: measure that nothing
 make ship PR=<n> SHA=<reviewed>  # USER ONLY, `make -C ~/.northwind/runner`: check a PR, wait for CI, ask, merge, runner-sync
 make finish CHECKOUT=$HOME/… SHA=<reviewed> BODY=docs/reviews/<file>  # USER ONLY, `make -C ~/.northwind/runner`: after /req-done, commit its files, push, open the PR, add ci-change if needed, then ship (decision 0011)
 make review-diff      # write the committed diff for advisor-reviewer, base and head SHA first (default path per checkout; REVIEW_DIFF= wins)
+make demo-purge       # USER ONLY, own terminal: empty the demo console's store (DEMO_STORE_DIR) after printing its counts and a typed `purge`; refuses without a terminal (decision 0029)
 ```
 Only `make record`, `make eval-live` and `make enrich` spend API credit, and only
 through a window the user opened with `make llm-runner`; everything else runs in replay. Everything Claude runs stays in

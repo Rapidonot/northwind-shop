@@ -1,12 +1,24 @@
 // OPS-1: the "Agent system" view (docs/design/staff/staff-01-agent-system.png and staff-02-agent-system-traces.png):
 // one compact SVG. The nodes and edges are what the gateway generates from the tool scopes and the
 // model constants; each box and each elbow route is the layout table's (layout.json, measured from
-// the reference). Nothing here names an agent, a tool or a model. The traces are sample data.
-import { useState } from "react";
+// the reference). Nothing here names an agent, a tool or a model. The sample traces are sample data.
+//
+// OPS-1 part 2 (decision 0029): with the demo store, boxes light as each live request reaches them
+// (the gateway's stream). One "Inspect a trace" panel lists the recorded traces and the samples in
+// two tabs (docs/design/staff/part2-mockup 01, 02); a selected trace replaces the list with its
+// detail (03-08), and replays on the map at a chosen speed from the player bar under the map (04),
+// which is kept on screen with the map while it plays.
+import { useCallback, useEffect, useRef, useState } from "react";
 import { KIND_LABEL } from "./format";
 import { type Box, chipWidth, edgeKey, LANE_TITLES, MCP_BAR, MIN_WIDTH, nodeText, pathOf, ROUTES, SEPARATORS, SLOTS, TYPE, VIEW_BOX } from "./mapLayout";
 import { OutcomePill, SampleBadge } from "./parts";
-import type { AgentMap, MapEdge, MapNode, SampleTrace, SystemView } from "./types";
+import { usePlayback } from "./playback";
+import { fetchTraces, openStream } from "./staffApi";
+import { LiveOutcome, PlayerBar, servedNote, TraceDetail } from "./TraceDetail";
+import type { AgentMap, LiveTrace, MapEdge, MapNode, SampleTrace, StreamItem, SystemView, TracesView } from "./types";
+
+/** How long a box stays lit after a live step reaches it. */
+export const FLASH_MS = 1500;
 
 const CHIP: Record<MapNode["kind"], string | null> = {
   entry: null,
@@ -18,10 +30,10 @@ const CHIP: Record<MapNode["kind"], string | null> = {
   end: null,
 };
 
-/** Lit, dimmed, or neither: only a selected trace dims anything. */
-type Light = "lit" | "dim" | null;
+/** Lit, dimmed, or neither: only a selected trace dims anything. `active` is the step playing now. */
+type Light = "active" | "lit" | "dim" | null;
 
-const lightClass = (light: Light) => (light === "lit" ? " is-lit" : light === "dim" ? " is-dim" : "");
+const lightClass = (light: Light) => (light === "active" ? " is-lit is-active" : light === "lit" ? " is-lit" : light === "dim" ? " is-dim" : "");
 
 
 function Lines({ lines, x, y, size, step, className }: { lines: string[]; x: number; y: number; size: number; step: number; className: string }) {
@@ -64,7 +76,7 @@ function Node({ node, box, light }: { node: MapNode; box: Box; light: Light }) {
   const t = nodeText(node, box);
   const names = node.tools.length > 0 ? t.tools.length - node.collapsed.length : 0;
   return (
-    <g className={`map-node map-node-${node.kind}${lightClass(light)}`} data-node={node.id} aria-current={light === "lit" ? "step" : undefined}>
+    <g className={`map-node map-node-${node.kind}${lightClass(light)}`} data-node={node.id} aria-current={light === "active" || light === "lit" ? "step" : undefined}>
       <rect className="map-node-box" x={box.x} y={box.y} width={box.w} height={box.h} />
       {node.kind === "mcp" && <rect className="map-node-bar" x={box.x} y={box.y} width={MCP_BAR} height={box.h} />}
       <Lines className={node.kind === "mcp" ? "map-node-title is-mono" : "map-node-title"} lines={t.title} x={t.x} y={t.titleY} size={t.titleSize} step={t.titleSize + 3} />
@@ -103,11 +115,11 @@ function visibleLabels(edges: readonly MapEdge[]): Set<string> {
   return shown;
 }
 
-function Canvas({ map, lit }: { map: AgentMap; lit: Set<string> | null }) {
+function Canvas({ map, lit, active = null }: { map: AgentMap; lit: Set<string> | null; active?: string | null }) {
   const [width, height] = VIEW_BOX;
   const byId = new Map(map.nodes.map((n) => [n.id, n]));
   const labelled = visibleLabels(map.edges);
-  const nodeLight = (id: string): Light => (lit === null ? null : lit.has(id) ? "lit" : "dim");
+  const nodeLight = (id: string): Light => (lit === null ? null : id === active ? "active" : lit.has(id) ? "lit" : "dim");
   const edgeLight = (e: MapEdge): Light => (lit === null ? null : lit.has(e.from) && lit.has(e.to) ? "lit" : "dim");
   return (
     <>
@@ -174,14 +186,14 @@ export function Legend({ kinds }: { kinds: AgentMap["legend"] }) {
   );
 }
 
-function TraceCard({ trace, selected, onSelect }: { trace: SampleTrace; selected: boolean; onSelect: () => void }) {
+function TraceCard({ trace, selected, onSelect }: { trace: SampleTrace | LiveTrace; selected: boolean; onSelect: () => void }) {
   return (
     <button type="button" className={selected ? "trace-card is-selected" : "trace-card"} aria-pressed={selected} onClick={onSelect}>
       <span className="trace-card-head">
         <span className="trace-kind">{trace.kind}</span>
         <span className="trace-pills">
           {trace.no_ai && <span className="pill pill-strong">No AI on this path</span>}
-          <OutcomePill outcome={trace.outcome} />
+          {trace.sample ? <OutcomePill outcome={trace.outcome} /> : <LiveOutcome trace={trace} />}
         </span>
       </span>
       <span className="trace-title">{trace.title}</span>
@@ -190,30 +202,127 @@ function TraceCard({ trace, selected, onSelect }: { trace: SampleTrace; selected
   );
 }
 
-function StepList({ trace, byId }: { trace: SampleTrace; byId: Map<string, MapNode> }) {
-  return (
-    <div className="trace-steps">
-      <h3>
-        {trace.kind} <SampleBadge />
-      </h3>
-      <ol>
-        {trace.steps.map((step, index) => (
-          <li key={`${step.node}-${index}`}>
-            <span className="trace-step-node">{byId.get(step.node)?.title ?? step.node}</span>
-            <span className="trace-step-label">{step.label}</span>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
+type Selected = { live: boolean; id: string } | null;
+
+/** The live view: recorded traces, refreshed when one ends, and the boxes lit by each live step. */
+function useLive(): { traces: TracesView | null; flash: Set<string>; streaming: boolean } {
+  const [traces, setTraces] = useState<TracesView | null>(null);
+  const [flash, setFlash] = useState<Set<string>>(() => new Set());
+  const [streaming, setStreaming] = useState(false);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  const refresh = useCallback(() => {
+    void fetchTraces().then((next) => {
+      if (next !== null) setTraces(next);
+    });
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    let close = () => {};
+    void fetchTraces().then((next) => {
+      if (!alive || next === null) return;
+      setTraces(next);
+      if (!next.available || typeof EventSource === "undefined") return;
+      setStreaming(true);
+      close = openStream({
+        onItems: (items: StreamItem[]) => {
+          const nodes = items.flatMap((item) => (item.step ? [item.step.node] : []));
+          if (nodes.length > 0) {
+            setFlash((now) => new Set([...now, ...nodes]));
+            const timer = setTimeout(() => {
+              setFlash((now) => {
+                const next = new Set(now);
+                for (const node of nodes) next.delete(node);
+                return next;
+              });
+            }, FLASH_MS);
+            timers.current.push(timer);
+          }
+          if (items.some((item) => item.kind === "end")) refresh();
+        },
+        onClosed: () => setStreaming(false),
+      });
+    });
+    const pending = timers.current;
+    return () => {
+      alive = false;
+      close();
+      for (const timer of pending) clearTimeout(timer);
+    };
+  }, [refresh]);
+
+  return { traces, flash, streaming };
 }
 
-export function AgentSystem({ view }: { view: SystemView }) {
+type ListTab = "recorded" | "sample";
+
+function Body({
+  view,
+  live,
+  selected,
+  onSelect,
+}: {
+  view: SystemView;
+  live: ReturnType<typeof useLive>;
+  selected: Selected;
+  onSelect: (next: Selected) => void;
+}) {
   const { map, traces } = view;
-  const [selected, setSelected] = useState<string | null>(null);
   const byId = new Map(map.nodes.map((node) => [node.id, node]));
-  const trace = traces.find((t) => t.id === selected) ?? null;
-  const lit = trace ? new Set(trace.steps.map((step) => step.node)) : null;
+  const available = live.traces?.available === true;
+  const recorded = available ? live.traces!.traces : [];
+  const trace: SampleTrace | LiveTrace | null =
+    selected === null ? null : selected.live ? (recorded.find((t) => t.id === selected.id) ?? null) : (traces.find((t) => t.id === selected.id) ?? null);
+  const [chosen, setChosen] = useState<ListTab | null>(null);
+  const tab: ListTab = trace !== null ? (trace.sample ? "sample" : "recorded") : available ? (chosen ?? "recorded") : "sample";
+  const stage = useRef<HTMLDivElement>(null);
+
+  const steps = trace?.steps ?? [];
+  const traceKey = trace === null ? null : `${trace.sample ? "sample" : "live"}:${trace.id}`;
+  const playback = usePlayback(steps, traceKey);
+  const shown = trace === null ? [] : steps.slice(0, playback.position + 1);
+  const lit = trace !== null ? new Set(shown.map((step) => step.node)) : live.flash.size > 0 ? live.flash : null;
+  const active = trace !== null && playback.position >= 0 ? (steps[playback.position]?.node ?? null) : null;
+  const pick = (next: Selected) => onSelect(selected !== null && next !== null && selected.live === next.live && selected.id === next.id ? null : next);
+  // Keep the map and the player on screen together while a trace plays.
+  const keepInView = () => stage.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+
+  const list =
+    tab === "recorded" ? (
+      <section className="trace-tab" aria-label="Recorded requests">
+        <p className="muted trace-tab-note">
+          Requests to this demo, newest first, from the demo store.{" "}
+          {servedNote(recorded)}
+        </p>
+        {trace !== null ? (
+          <TraceDetail key={traceKey} trace={trace} playback={playback} byId={byId} onBack={() => onSelect(null)} />
+        ) : recorded.length === 0 ? (
+          <p className="trace-hint">Nothing recorded yet. Ask the assistant a question, press Talk to a person, or Pay (demo), and it appears here.</p>
+        ) : (
+          <div className="trace-rows">
+            {recorded.map((t) => (
+              <TraceCard key={t.id} trace={t} selected={false} onSelect={() => pick({ live: true, id: t.id })} />
+            ))}
+          </div>
+        )}
+      </section>
+    ) : (
+      <section className="trace-tab" aria-label="Trace one action">
+        <p className="muted trace-tab-note">
+          Trace one action <SampleBadge />: pick a representative scenario to replay on the architecture map.
+        </p>
+        {trace !== null ? (
+          <TraceDetail key={traceKey} trace={trace} playback={playback} byId={byId} onBack={() => onSelect(null)} />
+        ) : (
+          <div className="trace-rows">
+            {traces.map((t) => (
+              <TraceCard key={t.id} trace={t} selected={false} onSelect={() => pick({ live: false, id: t.id })} />
+            ))}
+          </div>
+        )}
+      </section>
+    );
 
   return (
     <>
@@ -223,11 +332,16 @@ export function AgentSystem({ view }: { view: SystemView }) {
           <p className="muted">Read-only architecture: AI agents, MCP servers, deterministic code and fake services, generated from the code.</p>
         </div>
       </header>
-      <div className="map">
+      <div className={trace ? "map is-tracing" : "map"} ref={stage}>
         <div className="map-legend-bar">
           <Legend kinds={map.legend} />
+          {live.streaming && (
+            <span className="pill pill-strong live-pill" role="status">
+              Live
+            </span>
+          )}
           {trace ? (
-            <button type="button" className="btn btn-outline" onClick={() => setSelected(null)}>
+            <button type="button" className="btn btn-outline" onClick={() => onSelect(null)}>
               Full architecture
             </button>
           ) : (
@@ -235,25 +349,50 @@ export function AgentSystem({ view }: { view: SystemView }) {
           )}
         </div>
         <div className="map-scroll">
-          <Canvas map={map} lit={lit} />
+          <Canvas map={map} lit={lit} active={active} />
         </div>
+        {trace && <PlayerBar steps={steps} playback={playback} byId={byId} onDismiss={() => onSelect(null)} onPlay={keepInView} />}
       </div>
       <p className="callout">Money and stock are decided by code, never by a model.</p>
-      <section className="traces" aria-label="Trace one action">
-        <h2>
-          Trace one action <SampleBadge />
-        </h2>
-        <div className="trace-grid">
-          {traces.map((t) => (
-            <TraceCard key={t.id} trace={t} selected={t.id === selected} onSelect={() => setSelected(t.id === selected ? null : t.id)} />
-          ))}
+      <section className="traces inspect" aria-label="Inspect a trace">
+        <div className="inspect-head">
+          <h2>Inspect a trace</h2>
+          <div className="segmented inspect-tabs" role="tablist" aria-label="Trace lists">
+            {available && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "recorded"}
+                onClick={() => {
+                  setChosen("recorded");
+                  if (trace?.sample) onSelect(null);
+                }}
+              >
+                Recorded ({recorded.length})
+              </button>
+            )}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "sample"}
+              onClick={() => {
+                setChosen("sample");
+                if (trace && !trace.sample) onSelect(null);
+              }}
+            >
+              Sample data ({traces.length})
+            </button>
+          </div>
         </div>
-        {trace ? (
-          <StepList trace={trace} byId={byId} />
-        ) : (
-          <p className="trace-hint">Select a sample action above to highlight its path on the diagram and inspect its step list.</p>
-        )}
+        {list}
+        {trace === null && tab === "sample" && <p className="trace-hint">Select an action above to highlight its path on the diagram, replay it step by step and inspect it.</p>}
       </section>
     </>
   );
+}
+
+export function AgentSystem({ view }: { view: SystemView }) {
+  const [selected, setSelected] = useState<Selected>(null);
+  const live = useLive();
+  return <Body view={view} live={live} selected={selected} onSelect={setSelected} />;
 }
