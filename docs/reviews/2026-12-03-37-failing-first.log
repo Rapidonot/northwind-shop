@@ -305,3 +305,21 @@ unchanged. 4 failed before the re-pin, 4 pass after.
   test_38_b_pins.py (stop 5): retire it after the batch; test_37_behaviour_e2e.py pins the right answers for
   EV-034 and EV-179. Owners (advisor finding 3): new rows, #39 (check hardening: N2-siblings) and #40 (portal:
   one numbered sequence for cards and sources), added to PROGRESS and named in Open items.
+
+## The batch (2026-12-03/04)
+
+W1 assistant-smoke: $56.071774 before, $56.216564 after: +$0.144790 (budget $0.75). 21 cassettes added,
+none modified. make record: 17 passed, 2 failed:
+  - test_a_product_question_streams_and_cites_a_source: calls 1 == 2, the superseded cassette of the same
+    test beside the new one (as #36's W2). Passes once the 21 old cassettes are removed.
+  - test_a_price_changed_while_the_catalog_runs_is_the_one_quoted: the new first answer says "Standard
+    shipping on orders above $75 is free.", the true US threshold; the free-shipping exemption (#36 item 26)
+    did not read that word order and showed the money sentence. Stop 5; the user: "Accept the word order".
+    Fix: _FREE_SHIPPING reads "shipping on (all) orders above|over|of <figure> (or more) is|are free"; every
+    other guard of _free_shipping_figure unchanged. test_37_batch_fixes.py before: 5 failed (the four word
+    orders, US/US/US/UK, and the smoke answer's text), 5 passed (the guards: another figure, another
+    region, a possessive, a product's price, no free wording). After: 10 passed.
+Then Postgres stopped answering (connection refused on 5432; the machine restarted, 2026-12-04), so the
+smoke replay that proves the 21 old cassettes unused cannot run here. Without Postgres: with only the new
+cassettes, test_cache_prefix.py and test_tool_surface.py pass (17), apart from redteam's surface pin (its
+own window). The old cassettes are kept until the full replay runs (stop 3: the user's `make up`).

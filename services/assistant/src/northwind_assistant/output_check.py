@@ -1139,6 +1139,11 @@ _FREE_SHIPPING = re.compile(
     rf"|\bfree{_S}(?:standard{_S})?(?:shipping|delivery)\b"
     # Row #36 PR 2, window 2 (the user's decision 1 wording, 2026-11-29): the hyphenated form too.
     r"|\bfree[-‐‑](?:shipping|delivery)\b"
+    # Row #37 (assistant-smoke window, the user's decision at stop 5, 2026-12-04): "shipping on
+    # orders above $75 is free". The figure is one token; `_free_shipping_figure`'s other rules
+    # (the region's figure and currency, an order-amount lead, no possessive) still decide it.
+    rf"|\b(?:shipping|delivery){_S}on{_S}(?:all{_S})?orders?{_S}(?:above|over|of){_S}"
+    rf"[^\s!?]{{1,16}}(?:{_S}or{_S}more)?{_S}(?:is|are){_S}free\b"
 )
 # The same decision: "shipping in the US is free" counts, only with the caller's own region named.
 _REGION_NAMES: Mapping[str, str] = {
