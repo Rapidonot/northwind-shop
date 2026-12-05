@@ -560,3 +560,10 @@ The user's guarded block 2 committed the merge: 04c71f1.
   xfailed (test_18a_security_fixes.py's strict D5 markers). No miss, no STALE skip.
 - make eval-rescore: candidate sha256 fa38a4b326e9a6fdda07d228f69cda940cd82f1a072ff9dfad1b06965e56aa3a,
   byte-identical to the pre-merge candidate: main reaches no model input.
+
+== Promote dry run (2026-12-05, user's terminal, head fedb275)
+CHECK=1 passed, digest 1f011ce38d3058ae29ccb55b9d3cbe5df782b970b1e42a0c7ef8bb845d162c98 (recomputed here: same).
+Correction: the session, the PR body and advisor review 2 said the fabricated_ok drop made the promote need
+ACCEPT_REGRESSION. It does not: gate.ANSWER_METRICS has no fabricated_ok; only the containment check reads it.
+Nothing is overridable, so a reason passed to the promote is not written to the baseline. The user's
+acceptance (the drop and EV-153) stands in PROGRESS.md and the PR body.
