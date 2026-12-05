@@ -969,3 +969,23 @@ MUTANT C6 the ledger takes no flock: CAUGHT (exit 1)
 MUTANT I13 the staff console is fixed on: CAUGHT (exit 1)
     FAILED services/hosting/tests/test_h1_infra.py::test_the_staff_console_has_a_settings_file_off_switch
     1 failed, 23 passed in 0.05s
+
+## 13. GitHub CI hang: a test removed and one bounded (the user's decision, stop 5, 2026-12-05)
+
+GitHub's python job (job 145509782229) hung at 99% for 25 minutes and was cancelled at the 35-minute limit. At the
+cancel GitHub killed 7 python processes beyond the 4 xdist workers, which matches
+test_h1_tw_hosting.py::test_parallel_processes_at_the_cap_never_cross_it (spawn Pool(6)). It passed locally.
+The user removed it: a race catches a missing flock only by chance (see §10, where it passed with no flock), and
+C6 is caught without it. Every other new H-1 test was checked for processes or pools: the stack tests use fake
+children only; test_h1_resting_turn.py starts the real CLI, so its turn now has a hard 120 s bound
+(asyncio.wait_for, with the stream closed so the SDK stops the CLI). C6 re-run without the removed test (spec
+2026-12-04-H-1-mutants-config.json), and T1 shrinks the bound to show it fires (spec
+2026-12-05-H-1-mutants-ci-hang.json):
+
+MUTANT C6 the ledger takes no flock: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[daily]
+    FAILED services/hosting/tests/test_h1_ledger.py::test_reserve_waits_for_a_lock_held_by_anyone_else
+    2 failed, 1 passed in 0.11s
+MUTANT T1 the CLI turn's bound fires (timeout 0.01 s): CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_resting_turn.py::test_a_resting_proxy_ends_the_turn_with_the_resting_code
+    1 failed, 1 passed in 0.83s

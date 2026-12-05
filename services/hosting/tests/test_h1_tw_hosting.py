@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import json
 import logging
-import multiprocessing
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -48,34 +47,6 @@ def path(tmp_path: Path) -> Path:
     p = tmp_path / "ledger.jsonl"
     p.touch()
     return p
-
-
-# -- ledger: parallel callers across processes ---------------------------------------------------
-
-
-def _worker(args: tuple[str, int]) -> bool:
-    ledger_path, _n = args
-    ledger = HostedLedger(
-        Path(ledger_path),
-        daily_cap_usd=0.5,
-        total_cap_usd=100.0,
-        clock=lambda: NOW,
-    )
-    try:
-        ledger.reserve(model=MODEL, worst_case_usd=0.1)
-    except CapReached:
-        return False
-    return True
-
-
-def test_parallel_processes_at_the_cap_never_cross_it(path: Path) -> None:
-    """Separate processes share nothing but the file: exactly 5 of 24 callers fit in $0.50."""
-    ctx = multiprocessing.get_context("spawn")
-    with ctx.Pool(6) as pool:
-        results = pool.map(_worker, [(str(path), n) for n in range(24)])
-    assert sum(results) == 5
-    spent = ledger_at(path, daily=0.5).check()
-    assert spent.today_usd <= 0.5 + 1e-9
 
 
 # -- ledger: window, refusals, settle ------------------------------------------------------------
