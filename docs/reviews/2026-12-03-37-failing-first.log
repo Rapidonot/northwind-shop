@@ -520,3 +520,43 @@ baseline at HEAD carries a different prompt part from origin/main's (answerer_re
 the user's re-promote. Expected order; re-run in make ci.
 Correction (the PR body's count): against the baseline 23 items dropped a metric and 26 improved; EV-038
 did not drop (fabricated_ok 0 in both, groundedness 0.833 -> 0.875) and sits with EV-189 in class (a).
+
+== advisor-reviewer, second process review (2026-12-05; raw: docs/reviews/2026-12-03-37-advisor-review-2.raw.md)
+Diff base f0e1290, head 5bc9866; SHA lines match. One medium, three lows.
+- Medium, EV-153 (a regression this row probably caused, undecided): the user's decision, 2026-12-05:
+  accept it in the ACCEPT_REGRESSION reason, named with the fabricated_ok drop; logged in PROGRESS Open
+  items, owner #39 (the pre-tool reset removed the answer after "Since this is a comparison, I need to
+  give each price").
+- Low 2: the PR body now names the full free-shipping form the code accepts (the user's decision).
+- Low 3, smoke on its new cassettes alone: recorded at the time in commit 60ec2f2's message ("Replay on
+  the new cassettes alone: 19 passed"), not in this log; recorded here. The post-merge replay below runs on
+  the committed cassettes only.
+- Low 4: the PR body's "Waiting" section rewritten; "readers pass at the final head" now names 6e5579c.
+
+== Merge of origin/main 5376752 (OPS-1 part 2 #69, H-1 #70), 2026-12-05
+The user's guarded block 1: conflicts in COVERAGE.md and PROGRESS.md only; turn.py merged on its own.
+The session edited the two files, keeping both sides (CC-04 #37's note, CC-05 H-1's notes; rows #39, #40
+and H-1). Row #40 marked dropped and its Open item closed (the user's decision, 2026-12-04, confirmed
+2026-12-05). Every #37 line not kept was a base line main changed. turn.py holds both sides: PRODUCT_TOOL
+(import and _LIVE_TOOLS), trace_events, RESTING_TEXT and "resting" in ErrorCode. f0e1290..5376752 changes
+no assistant_id input (prompt.py, both tools.py, output_check.py) and nothing under evals/ or cassettes/.
+The user's guarded block 2 committed the merge: 04c71f1.
+
+== $0 proof after the merge (head 04c71f1; Postgres up)
+- uv sync: installs H-1's northwind-hosting.
+- make lint: clean (ruff, format, mypy 668 files, eslint, tsc).
+- make check: 1 failed, 16211 passed, 73 xfailed. The failure is this row's, not the merge's:
+  tests/governance/test_citations.py::test_every_cited_path_exists[data-flow.md]. docs/governance/
+  data-flow.md's "Internal-only docs" row cites EV-095's, EV-289's and RT-006's cassettes by name, and the
+  batch (windows 2 and 9) replaced them; the fixture-reader runs did not include tests/governance. Fixed as
+  each earlier re-recording row did: the paragraph cites the new cassettes, re-checked on the recordings
+  with stream deltas joined. P0009's name is in 20 cassettes (as before: redteam 2, eval-answers 6, r2 5,
+  r3 5, judge-repeat 2); 14 responses hold it (was 12: RT-006's and EV-095's first calls now search
+  {"text": "Ascent Pro Shell"}); every answer says it could not be found; the two judge v7 responses name
+  it only in "not in the catalog for the US region"; no response holds 28,000, StormVeil or Vietnam.
+  tests/governance: 210 passed.
+- Replay of every assistant suite, a2a-05-partner, the judge pins and H-1's recorded answer (18 files,
+  pytest -m ""): 547 passed, 1 skipped (test_a2a05_partner.py:909, the record-mode pre-window check), 7
+  xfailed (test_18a_security_fixes.py's strict D5 markers). No miss, no STALE skip.
+- make eval-rescore: candidate sha256 fa38a4b326e9a6fdda07d228f69cda940cd82f1a072ff9dfad1b06965e56aa3a,
+  byte-identical to the pre-merge candidate: main reaches no model input.
