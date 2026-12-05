@@ -348,3 +348,16 @@ pre-tool narration xfail, d43468d); scan clean.
 W4 assistant-orders: $57.098229 before, $57.207602 after: +$0.109373 (RUN_BUDGET 0.75). make record:
 11 passed, 29 calls recorded, no hits, so all 29 old cassettes go. Replay on the new ones alone: 11 passed;
 orders fixture readers (4 files): 294 passed, 1 xfailed (the same known chk07 xfail); scan clean.
+W5 assistant-intents: $57.207602 before, $57.791333 after: +$0.583731 (RUN_BUDGET 1.50). make record:
+2 passed; 120 calls recorded, 6 hits, all on old cassettes (kept), so 113 of 119 old ones go. Replay on the
+new ones: IC-027 misses (test_sa_recorded, 1 failed, 1 error). Cause: during the recording one get_product
+call returned "ECONNRESET: The socket connection was closed unexpectedly" (the local catalog server's
+socket, a recording flake), so IC-027's three later requests (seq 55-57) carry that error and replay, where
+the call succeeds, cannot reproduce them. No other cassette in any suite has the error. Not a model-input
+change; no cassette edited. The window had closed; the user reopens it to re-record IC-027's tail (the other
+calls hit), and the three flaked cassettes then go.
+W5 assistant-intents, IC-027's tail (the user reopened the window, RUN_BUDGET 0.75): the three flaked
+cassettes moved out first. $57.791333 before, $57.820769 after: +$0.029436. make record: 2 passed; 123 hits,
+1 call recorded (with get_product answering, IC-027 needed one call after the first). Result: 118 new
+cassettes, 6 old kept, 113 old removed. Replay on these alone: 2 passed; intents fixture readers (6 files):
+91 passed; no cassette in any suite holds the ECONNRESET text; scan clean. W5 total: +$0.613167.
