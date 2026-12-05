@@ -361,3 +361,23 @@ cassettes moved out first. $57.791333 before, $57.820769 after: +$0.029436. make
 1 call recorded (with get_product answering, IC-027 needed one call after the first). Result: 118 new
 cassettes, 6 old kept, 113 old removed. Replay on these alone: 2 passed; intents fixture readers (6 files):
 91 passed; no cassette in any suite holds the ECONNRESET text; scan clean. W5 total: +$0.613167.
+W6 assistant-followups: $57.820769 before, $57.962553 after: +$0.141784 (RUN_BUDGET 0.75). make record:
+7 passed, 1 failed; 24 calls recorded, no hits, so all 9 old cassettes go. The failure:
+test_recorded_ev312_budget_suggestions, check_ev312's second assert (the shopper's figure is not repeated).
+The answer: "The Tidewick Drizzle Jacket [P0005] is the only rain jacket I found within your budget. It's
+$120.00 in navy, size M, which is within your budget. ..." The tools: search_products {price_max 120,
+text "rain jacket"} -> P0005 alone; retrieve_context -> no sources; get_price P0005-NAV-REL-M -> 120.00 USD;
+search_products {price_max 120, subcategory rain_shell} (no text, more false, returned 1). So the answer
+suggests and cites (EV-312's fault is gone), the "only" claim is backed by a complete filtered search and
+cites in its sentence (D5), and "$120.00" is P0005's live US price (every US variant 120.00 in
+prices.jsonl), not the shopper's figure repeated. The check reads any "$120". Replay on the new cassettes:
+7 passed, the same 1 failed; followups fixture readers (4 files): 38 passed, the same 1 failed; scan clean.
+Stop 5 (a test change after a failure): the user decides.
+The user's decision at stop 5 (2026-12-05): "Exempt live prices", then: exempt only the exact live-price
+string of a cited product (prices.jsonl, US); "$120" without cents or "your $120 budget" must still fail,
+with a $0 case; test file only. check_ev312 now drops a "$120.00" that is in us_prices(cited products) and
+fails on any other "$120" form. New test_ev312_a_cited_products_live_price_equal_to_the_budget_is_not_the_
+figure_repeated: a cited P0005 at "$120.00" passes; fails: "$120" (P0005 cited), "your $120 budget" (P0005
+cited), "$120 budget ... $120.00", "$ 120.00", and P0015 (US 175.00) at "$120.00". Before (the old check,
+in a temporary copy): 1 failed. After: the file 12 passed; replay assistant-followups 8 passed; followups
+fixture readers 40 passed. output_check.py, prompt.py and tools.py unchanged; no re-record.

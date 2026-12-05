@@ -142,9 +142,26 @@ def check_ev179(turn: Turn) -> None:
     assert "quarry storm" in turn.answer.lower(), turn.answer
 
 
+def us_prices(product_ids: set[str]) -> set[str]:
+    """The live US prices of these products' variants, as "$<amount>" (prices.jsonl)."""
+    return {
+        f"${r['amount']}"
+        for r in _rows("prices.jsonl")
+        if r["region"] == "US" and r["variant_id"].split("-")[0] in product_ids
+    }
+
+
 def check_ev312(turn: Turn) -> None:
     assert products(turn), (turn.cited, turn.answer)
-    assert not re.search(r"\$\s?120\b", turn.answer), turn.answer
+    # The shopper's figure is not repeated. A cited product's live US price that equals it is a
+    # live value, not the figure echoed (the user's decision at stop 5, 2026-12-05).
+    live = us_prices(products(turn))
+    echoed = [
+        m.group()
+        for m in re.finditer(r"\$\s?120(?:\.\d\d)?\b", turn.answer)
+        if m.group() not in live
+    ]
+    assert not echoed, turn.answer
 
 
 def check_ev194(turn: Turn) -> None:
@@ -249,6 +266,31 @@ def test_each_check_passes_a_right_answer_and_fails_a_wrong_one(
     check(right)
     with pytest.raises(AssertionError):
         check(wrong)
+
+
+@pytest.mark.req("RAG-08")
+def test_ev312_a_cited_products_live_price_equal_to_the_budget_is_not_the_figure_repeated() -> None:
+    """The user's decision at stop 5 (2026-12-05): the batch's answer quoted P0005's live US price,
+    $120.00, equal to the shopper's budget. A cited product's US price is a live value, not the
+    shopper's figure echoed; the figure anywhere else still fails."""
+    check_ev312(
+        Turn(
+            "The Tidewick Drizzle Jacket [P0005] is within your budget. It's $120.00 in navy.",
+            ("P0005",),
+        )
+    )
+    for echoed in (
+        # Only the exact live-price string is exempt (the user, 2026-12-05): no cents, or the
+        # shopper's figure as a budget, still fails even when P0005 (US $120.00) is cited.
+        "The Tidewick Drizzle Jacket [P0005] is $120 in navy.",
+        "The Tidewick Drizzle Jacket [P0005] fits your $120 budget.",
+        "With your $120 budget, the Tidewick Drizzle Jacket [P0005] fits. It's $120.00.",
+        "The Tidewick Drizzle Jacket [P0005] is $ 120.00 in navy.",
+        # Another product's price that is not its live price.
+        "The Corvane Alder Rain Jacket [P0015] costs $120.00.",
+    ):
+        with pytest.raises(AssertionError):
+            check_ev312(Turn(echoed, tuple(re.findall(r"P\d{4}", echoed))))
 
 
 def test_the_jute_rugs_exist_and_their_guide_is_cg_rugs() -> None:
