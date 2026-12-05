@@ -505,3 +505,16 @@ owner #39".
     cross-cassette test cannot call searches(cassette, answered). After: the file 19 passed, the recorded
     check included (every recorded turn sends at most 3; EV-315's refused third ask not counted).
   - PROGRESS Open items: EV-313's false_policy over-block, owner #39; row #39's scope names it.
+W9, EV-038's tail (the user reopened the window, RUN_BUDGET 0.75, RUNNER_MINUTES 30): $62.984938 before,
+$63.025347 after: +$0.040409. make eval-live EVAL_SLICE=315: 798 hits, 2 recorded (EV-038's answer call
+and its judge call). Only EV-038 changed: "The Brook [P0179], Thistle [P0180], Alder [P0186] and Juniper
+[P0187] are the only four wool area rugs I found", exactly the US wool rugs in data/fixtures; the judge
+marks it unsupported (class (a)); fabricated_ok 0, groundedness 0.875 (baseline 0 and 0.833). Overall now
+fabricated_ok 0.937 (baseline 0.949); the other overall metrics as above. make eval-rescore (replay):
+the identical candidate, 315 answers. Every eval-answers fixture reader (16 files): 554 passed. No
+cassette in any suite holds an auth, socket or search-unavailable error. Scan clean. W9 total: +$4.993260.
+Cassettes: 776 added, 766 removed, 24 kept (800).
+evals/contexts/refinements.ndjson: rewritten by the run (34 -> 43 entries, 40 items). make eval-integrity
+fails now on 12 changed and 4 removed refinements: the replacement exemption opens only when the promoted
+baseline at HEAD carries a different prompt part from origin/main's (answerer_replaced), that is, after
+the user's re-promote. Expected order; re-run in make ci.
