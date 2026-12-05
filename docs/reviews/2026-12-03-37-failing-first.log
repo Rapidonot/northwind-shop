@@ -444,3 +444,7 @@ W7, after the order-refusal change (the user reopened the window, RUN_BUDGET 0.5
 "Orders can't be placed in chat. I'm an AI assistant.", no citations. Replay: 9 passed. A2A fixture readers
 (6 files): 262 passed, 1 skipped (the pre-window check, record mode only), 7 xfailed (test_18a's, older);
 scan clean. W7 total: +$0.064544. 9 cassettes replace 9.
+W8 eval-judge-pins: $58.027097 before, $58.032087 after: +$0.004990 (RUN_BUDGET 0.50). make record: 7 passed;
+1 call recorded (test_37_card_pin: an attribute claim citing only a search card is unsupported), 6 hits on
+#38's pins (the judge prompt is unchanged), so all 6 stay. Replay: 7 passed; readers (test_38_rubric_pins,
+test_37_card_pin): 7 passed; scan clean.
