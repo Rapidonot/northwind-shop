@@ -518,3 +518,5 @@ evals/contexts/refinements.ndjson: rewritten by the run (34 -> 43 entries, 40 it
 fails now on 12 changed and 4 removed refinements: the replacement exemption opens only when the promoted
 baseline at HEAD carries a different prompt part from origin/main's (answerer_replaced), that is, after
 the user's re-promote. Expected order; re-run in make ci.
+Correction (the PR body's count): against the baseline 23 items dropped a metric and 26 improved; EV-038
+did not drop (fabricated_ok 0 in both, groundedness 0.833 -> 0.875) and sits with EV-189 in class (a).
