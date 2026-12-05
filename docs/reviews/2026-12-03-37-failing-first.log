@@ -345,3 +345,6 @@ W3 assistant-cart: $57.040650 before, $57.098229 after: +$0.057579 (RUN_BUDGET 0
 11 calls recorded, no hits, so all 12 old cassettes go. Replay on the new ones alone: 1 passed; cart fixture
 readers (5 files): 217 passed, 1 xfailed (test_chk07_recorded_status return_damaged#2, the known non-strict
 pre-tool narration xfail, d43468d); scan clean.
+W4 assistant-orders: $57.098229 before, $57.207602 after: +$0.109373 (RUN_BUDGET 0.75). make record:
+11 passed, 29 calls recorded, no hits, so all 29 old cassettes go. Replay on the new ones alone: 11 passed;
+orders fixture readers (4 files): 294 passed, 1 xfailed (the same known chk07 xfail); scan clean.
