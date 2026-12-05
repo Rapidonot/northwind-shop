@@ -1060,6 +1060,29 @@ p {
   gap: 8px;
 }
 
+/* H-1: the hosted demo's "resting" banner and its Turnstile check, beside the input. */
+.chat-resting,
+.chat-check {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--ink);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.chat-check .chat-note {
+  margin: 0 0 6px;
+}
+
+/* OPS-1 part 2: the public-demo notice, beside the input, only when the gateway sends one. */
+.chat-demo-notice {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--ink);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
 .chat-field {
   flex: 1;
   display: flex;
@@ -1576,6 +1599,18 @@ p {
   cursor: pointer;
 }
 
+/* The user's console sweep, item 13 (2026-12-03): a visitor's message can be one long unbroken word, which
+   widened its card, the whole list and, on a phone, the page. Every box that holds visitor or model text
+   wraps anywhere and may shrink below its content. */
+.staff .trace-card,
+.staff .trace-title,
+.staff .trace-question,
+.staff .answer-box,
+.staff .trace-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .staff .trace-card.is-selected {
   border: 2px solid var(--ink);
   background: var(--tile);
@@ -1625,6 +1660,449 @@ p {
 .staff .trace-step-node {
   font-weight: 600;
   margin-right: 8px;
+}
+
+/* OPS-1 part 2: live highlighting, replay, guardrails, and cost and speed. */
+.staff .map-node.is-active .map-node-box {
+  stroke-width: 4;
+}
+
+.staff .live-pill {
+  margin-left: auto;
+  margin-right: 12px;
+}
+
+.staff .playback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+
+.staff .trace-step-list {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.staff .trace-step {
+  padding: 4px 6px;
+}
+
+.staff .trace-step.is-ahead {
+  color: var(--secondary);
+}
+
+.staff .trace-step.is-current {
+  outline: 2px solid var(--ink);
+  background: var(--ground);
+}
+
+.staff .trace-text {
+  margin: 8px 0;
+  white-space: pre-wrap;
+}
+
+.staff .trace-panels {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.staff .trace-panel {
+  padding: 12px 16px;
+  border: 1px solid var(--hairline);
+  background: var(--ground);
+}
+
+.staff .trace-panel h4,
+.staff .trace-panel h5 {
+  margin: 0 0 6px;
+}
+
+.staff .guardrail-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.staff .guardrail {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  padding: 6px;
+  border-top: 1px solid var(--hairline);
+}
+
+.staff .guardrail.is-current {
+  outline: 2px solid var(--ink);
+}
+
+.staff .guardrail-detail {
+  grid-column: 1 / -1;
+  font-size: 13px;
+}
+
+.staff .guardrail-state-fired {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.staff .guardrail-state-not_reported {
+  border-style: dashed;
+  color: var(--secondary);
+}
+
+.staff .guardrail-state-didnt_run {
+  color: var(--secondary);
+}
+
+.staff .guardrail-group summary {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  cursor: pointer;
+}
+
+.staff .guardrail-members {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--secondary);
+}
+
+.staff .cost-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  margin: 6px 0;
+}
+
+.staff .cost-table th,
+.staff .cost-table td {
+  text-align: left;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+/* OPS-1 part 2, the look's new layout (docs/design/staff/part2-mockup: the layout only).
+   While a trace is selected the map is capped so it and the player bar under it fit one screen. */
+.staff .map.is-tracing .map-svg {
+  max-height: calc(100vh - 260px);
+}
+
+.staff .player {
+  border-top: 1px solid var(--hairline);
+}
+
+.staff .player-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--hairline);
+  min-height: 44px;
+}
+
+.staff .player-chip {
+  margin-left: 0;
+}
+
+.staff .player-step-text {
+  font-size: 14px;
+}
+
+.staff .player-dismiss {
+  margin-left: auto;
+  color: var(--secondary);
+}
+
+.staff .player .playback {
+  justify-content: space-between;
+  margin: 0;
+  padding: 12px 16px;
+  gap: 12px 24px;
+}
+
+.staff .player-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.staff .player-buttons .btn {
+  padding: 8px 16px;
+}
+
+.staff .btn-pair {
+  display: inline-flex;
+}
+
+.staff .btn-pair .btn + .btn {
+  border-left: 0;
+}
+
+.staff .player-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.staff .step-dots {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.staff .step-dot {
+  display: block;
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  background: var(--ground);
+  cursor: pointer;
+}
+
+.staff .step-dot.is-done {
+  background: var(--hairline);
+}
+
+.staff .step-dot.is-current {
+  background: var(--ink);
+  transform: scale(1.25);
+}
+
+.staff .inspect {
+  margin-top: 24px;
+  border: 1px solid var(--hairline);
+}
+
+.staff .inspect-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.staff .inspect-head h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.staff .segmented button[aria-selected="true"] {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.staff .trace-tab-note {
+  margin: 0;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.staff .trace-rows {
+  display: grid;
+}
+
+.staff .trace-rows .trace-card {
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.staff .trace-rows .trace-card:last-child {
+  border-bottom: 0;
+}
+
+.staff .trace-rows .trace-card:hover {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+.staff .inspect .trace-hint {
+  margin: 0;
+  border: 0;
+}
+
+.staff .trace-detail {
+  padding: 16px;
+}
+
+.staff .trace-detail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.staff .trace-source {
+  color: var(--secondary);
+}
+
+.staff .trace-detail .trace-meta {
+  margin: 12px 0 4px;
+}
+
+.staff .trace-question {
+  margin: 0 0 12px;
+  font-size: 19px;
+}
+
+.staff .detail-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 -16px 16px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.staff .detail-tab {
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.staff .detail-tab.is-selected {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.staff .answer-box {
+  margin-bottom: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--hairline);
+  background: var(--tile);
+}
+
+.staff .answer-box h4 {
+  margin: 0 0 4px;
+  color: var(--secondary);
+}
+
+.staff .answer-box .trace-text {
+  margin: 0;
+}
+
+.staff .step-cards {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.staff .step-card {
+  padding: 0;
+  border: 1px solid var(--hairline);
+}
+
+.staff .step-card.is-current {
+  outline: 2px solid var(--ink);
+  outline-offset: -1px;
+}
+
+.staff .step-card.is-failed {
+  border-left: 4px solid var(--ink);
+}
+
+.staff .step-card-button {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  background: var(--ground);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.staff .step-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.staff .step-num {
+  color: var(--secondary);
+}
+
+.staff .step-active {
+  margin-left: auto;
+  font-weight: 700;
+}
+
+.staff .step-card .trace-step-label {
+  color: var(--secondary);
+  font-size: 14px;
+}
+
+.staff .step-status-failed {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.staff .step-status-stopped,
+.staff .step-status-escalated {
+  border-color: var(--ink);
+}
+
+.staff .guardrail-chips {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+.staff .detail-body .trace-panel {
+  padding: 0;
+  border: 0;
+}
+
+.staff .detail-body .guardrail {
+  margin-top: 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--hairline);
+}
+
+.staff .cost-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.staff .cost-tile {
+  display: grid;
+  gap: 6px;
+  padding: 12px 16px;
+  border: 1px solid var(--hairline);
+}
+
+.staff .cost-tile b {
+  font-size: 17px;
+}
+
+.staff .cost-tile-wide,
+.staff .cost-none {
+  grid-column: 1 / -1;
+}
+
+.staff .cost-table .num {
+  text-align: right;
 }
 
 /* tiles, bars and tables */

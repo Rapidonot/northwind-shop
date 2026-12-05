@@ -22,6 +22,8 @@ from northwind_gateway.staff.routes import ALL_METHODS, STAFF_PREFIX, guard
 pytestmark = pytest.mark.req("OPS-1")
 
 VIEWS = ("overview", "system", "activity", "handoffs", "orders", "stock")
+# OPS-1 part 2 (decision 0029): the trace list and the live stream, behind the same guard.
+PART2_ROUTES = ("traces", "stream")
 UNKNOWN = "/api/no-such-path-anywhere"
 
 
@@ -99,7 +101,7 @@ def test_on_each_view_answers_get_uncached_and_nothing_else(
 
 def test_every_staff_route_carries_the_guard() -> None:
     routes = _staff_routes()
-    assert {r.path for r in routes} == {f"{STAFF_PREFIX}/{v}" for v in VIEWS}
+    assert {r.path for r in routes} == {f"{STAFF_PREFIX}/{v}" for v in (*VIEWS, *PART2_ROUTES)}
     for route in routes:
         assert any(dep.call is guard for dep in route.dependant.dependencies), route.path
         # GET only (CHK-01's route pin): every other method is StaffGate's unknown-path 404.

@@ -1,0 +1,10 @@
+# H-1 (decision 0030): run northwind-reset.service every day at 04:00 UTC.
+[Unit]
+Description=Northwind hosted demo: daily reset at 04:00 UTC
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -46,6 +46,7 @@ from northwind_common.localenv import mcp_catalog_url, mcp_rag_url
 from northwind_common.mcp_token import signing_key
 from northwind_common.order_tool import mcp_orders_url
 from northwind_common.policy_tool import mcp_policy_url
+from northwind_gateway import live_trace
 from northwind_gateway.conversation import (
     ConversationKey,
     ConversationStore,
@@ -53,6 +54,7 @@ from northwind_gateway.conversation import (
     conversation_store,
 )
 from northwind_gateway.handoff_trigger import asks_for_person
+from northwind_gateway.hosted import TOO_LONG, max_message_chars
 from northwind_gateway.settings import shopper_caller
 
 log = logging.getLogger(__name__)
@@ -86,6 +88,14 @@ class CardNumberRefused(Exception):
     """Holds no text on purpose."""
 
 
+class MessageTooLong(Exception):  # noqa: N818 - a refusal
+    """H-1: over the hosted cap (the user's pick P5). Holds the cap only, never the message."""
+
+    def __init__(self, cap: int) -> None:
+        super().__init__()
+        self.cap = cap
+
+
 def _refusal(message: str) -> JSONResponse:
     body = {
         "isError": True,
@@ -100,13 +110,22 @@ def invalid_request(_request: Request, _error: Exception) -> JSONResponse:
     return _refusal(INVALID_MESSAGE)
 
 
-def card_refused(_request: Request, _error: Exception) -> JSONResponse:
+def too_long(_request: Request, error: Exception) -> JSONResponse:
+    cap = error.cap if isinstance(error, MessageTooLong) else MAX_MESSAGE_CHARS
+    return _refusal(TOO_LONG.format(n=cap))
+
+
+def card_refused(request: Request, _error: Exception) -> JSONResponse:
+    live_trace.refused(request.url.path)  # OPS-1 part 2: only that it was refused, no text
     return _refusal(CARD_MESSAGE)
 
 
 def checked_message(body: ChatRequest) -> str:
     if contains_card_data(body.message):
         raise CardNumberRefused
+    cap = max_message_chars()  # H-1: None unless HOSTED=1
+    if cap is not None and len(body.message) > cap:
+        raise MessageTooLong(cap)
     return body.message
 
 
@@ -231,8 +250,26 @@ async def chat(
     ],
     store: Annotated[ConversationStore, Depends(conversation_store)],
 ) -> AsyncIterable[ServerSentEvent]:
+    """OPS-1 part 2: each turn is one trace for the demo console (`live_trace`, decision 0029),
+    labelled by what the turn's own proxy says it serves (the user's live look, item 1)."""
+    served = await live_trace.served(services.runtime)
+    with live_trace.chat(caller, served):
+        async for event in _chat(message, caller, services, turn, store):
+            yield event
+
+
+async def _chat(
+    message: str,
+    caller: Caller,
+    services: ChatServices,
+    turn: tuple[ConversationKey | None, tuple[tuple[Role, str], ...]],
+    store: ConversationStore,
+) -> AsyncIterable[ServerSentEvent]:
     key, earlier = turn
-    if asks_for_person(message):
+    live_trace.asked(message)
+    matched = asks_for_person(message)
+    live_trace.person(matched)
+    if matched:
         # Row #23 (SA-06): honored at once, before any search or model call.
         yield ServerSentEvent(event="handoff", data={})
         yield ServerSentEvent(event="done", data={})
@@ -252,6 +289,7 @@ async def chat(
             earlier=earlier,
         ):
             failed = failed or isinstance(event, TurnError)
+            live_trace.streamed(event)
             if isinstance(event, TextDelta):
                 shown.append(event.text)
             elif isinstance(event, Reset):
@@ -261,6 +299,7 @@ async def chat(
         log.error("chat failed: %s", type(error).__name__)
         failed = True
         yield ServerSentEvent(event="error", data={"code": "internal"})
+    live_trace.answered("".join(shown), failed)
     if not failed:
         if key is not None:
             store.add(key, message, "".join(shown))

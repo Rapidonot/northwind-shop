@@ -332,6 +332,12 @@
     "edges": [
       {
         "from": "shopper-chat",
+        "to": "handoff-trigger",
+        "label": null,
+        "dashed": false
+      },
+      {
+        "from": "shopper-chat",
         "to": "query-understanding",
         "label": null,
         "dashed": false
@@ -344,6 +350,18 @@
       },
       {
         "from": "query-understanding",
+        "to": "northwind-rag",
+        "label": "first search · before the model",
+        "dashed": false
+      },
+      {
+        "from": "query-understanding",
+        "to": "shopper-assistant",
+        "label": null,
+        "dashed": false
+      },
+      {
+        "from": "northwind-rag",
         "to": "shopper-assistant",
         "label": null,
         "dashed": false
@@ -385,19 +403,19 @@
         "dashed": false
       },
       {
-        "from": "talk-to-person",
-        "to": "handoff-trigger",
+        "from": "handoff-trigger",
+        "to": "talk-to-person",
         "label": null,
         "dashed": false
       },
       {
-        "from": "handoff-trigger",
+        "from": "talk-to-person",
         "to": "handoff-desk",
         "label": null,
         "dashed": false
       },
       {
-        "from": "handoff-trigger",
+        "from": "talk-to-person",
         "to": "northwind-catalog",
         "label": "get_cart, no order",
         "dashed": false
@@ -428,18 +446,18 @@
       },
       {
         "from": "checkout-validate",
-        "to": "checkout-hold",
-        "label": null,
-        "dashed": false
-      },
-      {
-        "from": "checkout-hold",
         "to": "checkout-fraud",
         "label": null,
         "dashed": false
       },
       {
         "from": "checkout-fraud",
+        "to": "checkout-hold",
+        "label": null,
+        "dashed": false
+      },
+      {
+        "from": "checkout-hold",
         "to": "checkout-authorize",
         "label": null,
         "dashed": false
@@ -540,16 +558,12 @@
           "label": "Rules read a size filter (L) and an availability filter"
         },
         {
-          "node": "northwind-catalog",
-          "label": "eligible_products: which products have L in stock, IDs only"
+          "node": "northwind-rag",
+          "label": "First search, before the model: the jacket's specs and care guide"
         },
         {
           "node": "shopper-assistant",
-          "label": "Plans its tool calls"
-        },
-        {
-          "node": "northwind-rag",
-          "label": "retrieve_context: the jacket's specs and care guide"
+          "label": "Answers from the first search; plans its tool calls"
         },
         {
           "node": "northwind-catalog",
@@ -610,10 +624,6 @@
           "label": "if the shopper presses Talk to a person"
         },
         {
-          "node": "handoff-trigger",
-          "label": "Matched before any model call"
-        },
-        {
           "node": "handoff-desk",
           "label": "Intent, root cause and amounts from the order store, by code"
         },
@@ -652,12 +662,12 @@
           "label": "Digest matches; total under the order limit"
         },
         {
-          "node": "checkout-hold",
-          "label": "Stock held"
-        },
-        {
           "node": "checkout-fraud",
           "label": "Low risk"
+        },
+        {
+          "node": "checkout-hold",
+          "label": "Stock held"
         },
         {
           "node": "checkout-authorize",

@@ -1,0 +1,20 @@
+[project]
+name = "northwind-hosting"
+version = "0.0.0"
+description = "Hosted live demo: the capped hosted LLM proxy and its ledger (H-1, decision 0030)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "httpx2==2.16.0",
+    "northwind-common",
+    "northwind-llm-replay",
+    "starlette",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[tool.uv.sources]
+northwind-common = { workspace = true }
+northwind-llm-replay = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"

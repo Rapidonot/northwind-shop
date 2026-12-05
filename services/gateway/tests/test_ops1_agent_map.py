@@ -249,7 +249,6 @@ def test_the_damaged_parcel_trace_runs_the_chat_first_then_the_handoff() -> None
         "output-check",
         "answer",
         "talk-to-person",
-        "handoff-trigger",
         "handoff-desk",
         "care-subagent",
         "case-queue",

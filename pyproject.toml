@@ -12,6 +12,7 @@ dependencies = [
     "northwind-data",
     "northwind-evals",
     "northwind-gateway",
+    "northwind-hosting",
     "northwind-llm-replay",
     "northwind-mcp-catalog",
     "northwind-mcp-orders",
@@ -27,6 +28,7 @@ northwind-common = { workspace = true }
 northwind-data = { workspace = true }
 northwind-evals = { workspace = true }
 northwind-gateway = { workspace = true }
+northwind-hosting = { workspace = true }
 northwind-llm-replay = { workspace = true }
 northwind-mcp-catalog = { workspace = true }
 northwind-mcp-orders = { workspace = true }

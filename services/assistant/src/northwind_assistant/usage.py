@@ -49,6 +49,10 @@ class TurnUsage:
     # a duration only, never the message or the plan (NFR-04).
     qu_path: str = "off"
     qu_ms: int = 0
+    # OPS-1 part 2 (decision 0029): each call's own figures, beside the sums, for the staff
+    # console's cost per query. The same numbers the sums are made of; not in the telemetry line.
+    per_call: list[dict[str, Any]] = field(default_factory=list)
+    _label: str = field(default="assistant", repr=False)
     _outcome: str | None = field(default=None, repr=False)
     _model: str = ""
     _open: dict[str, Any] | None = field(default=None, repr=False)
@@ -67,6 +71,7 @@ class TurnUsage:
         if model:
             details = {"model": model, "usage": usage if isinstance(usage, Mapping) else {}}
             self.call_started(details)
+            self._label = "query understanding"
             self._close_call()
 
     def call_updated(self, usage: Any) -> None:
@@ -78,16 +83,27 @@ class TurnUsage:
         if self._open is None:
             return
         usage, self._open = self._open, None
+        label, self._label = self._label, "assistant"
         self.calls += 1
-        self.input_tokens += _count(usage, "input_tokens")
-        self.cache_read_tokens += _count(usage, "cache_read_input_tokens")
-        self.cache_write_tokens += _count(usage, "cache_creation_input_tokens")
-        self.output_tokens += _count(usage, "output_tokens")
+        tokens = {
+            "input_tokens": _count(usage, "input_tokens"),
+            "cache_read_tokens": _count(usage, "cache_read_input_tokens"),
+            "cache_write_tokens": _count(usage, "cache_creation_input_tokens"),
+            "output_tokens": _count(usage, "output_tokens"),
+        }
+        call: dict[str, Any] = {"label": label, "model": self._model, **tokens}
+        self.per_call.append(call)
+        self.input_tokens += tokens["input_tokens"]
+        self.cache_read_tokens += tokens["cache_read_tokens"]
+        self.cache_write_tokens += tokens["cache_write_tokens"]
+        self.output_tokens += tokens["output_tokens"]
         try:
             call_cost = cost_usd(self._model, usage)
         except (UnpricedModelError, AttributeError, OverflowError, TypeError, ValueError):
+            call["cost_usd"] = None
             self.cost_usd = None
             return
+        call["cost_usd"] = round(call_cost, 9)
         if self.cost_usd is not None:
             self.cost_usd = round(self.cost_usd + call_cost, 9)
 

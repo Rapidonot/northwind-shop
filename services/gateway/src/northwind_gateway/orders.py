@@ -151,7 +151,7 @@ async def orders(
     except Exception as error:  # noqa: BLE001 - its text must not reach the shopper or a log
         log.error("orders read failed: %s", type(error).__name__)
         return envelope(503, "transient", True, UNAVAILABLE)
-    placed = demo_orders().of(caller.shopper_id)
+    placed = demo_orders().of(caller.shopper_id, caller.session)  # H-1: hosted, this session's
     every = [*placed, *seeded]
     every.sort(key=lambda o: (o["placed_on"] or "", o["order_id"]), reverse=True)
     body = {"signed_in": True, "orders": every, "total": len(every)}

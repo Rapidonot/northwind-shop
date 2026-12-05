@@ -69,6 +69,7 @@ const EVERY_ERROR_CODE: Record<ErrorCode, true> = {
   retrieval_failed: true,
   model_unavailable: true,
   replay_miss: true,
+  resting: true, // H-1
   internal: true,
 };
 

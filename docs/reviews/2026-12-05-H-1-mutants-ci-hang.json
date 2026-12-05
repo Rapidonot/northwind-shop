@@ -1,0 +1,11 @@
+[
+ {
+  "name": "T1 the CLI turn's bound fires (timeout 0.01 s)",
+  "file": "services/hosting/tests/test_h1_resting_turn.py",
+  "old": "TURN_TIMEOUT_SECONDS = 120\n",
+  "new": "TURN_TIMEOUT_SECONDS = 0.01\n",
+  "tests": [
+   "services/hosting/tests/test_h1_resting_turn.py"
+  ]
+ }
+]
