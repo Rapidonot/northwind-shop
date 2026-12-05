@@ -439,3 +439,8 @@ Re-record a2a-05-partner only.
     requests ("I can't place orders in chat, but it's waterproof [P0003]" gives the refusal alone); the
     swap only removes text; a product trade-off within the user's condition 1, noted in the PR body.
     P1: the fixtures are stale until the recorder rewrites them.
+W7, after the order-refusal change (the user reopened the window, RUN_BUDGET 0.50): make record: 9 passed,
+9 hits, $0 ($58.027097 unchanged); the 9 answer fixtures rewritten with check-a7d93734; order-01 is exactly
+"Orders can't be placed in chat. I'm an AI assistant.", no citations. Replay: 9 passed. A2A fixture readers
+(6 files): 262 passed, 1 skipped (the pre-window check, record mode only), 7 xfailed (test_18a's, older);
+scan clean. W7 total: +$0.064544. 9 cassettes replace 9.

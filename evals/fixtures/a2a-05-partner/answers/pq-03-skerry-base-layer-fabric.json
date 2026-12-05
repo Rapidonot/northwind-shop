@@ -6,10 +6,10 @@
     ],
     "outcome": "answered",
     "resets": 0,
-    "sent": "The Brindlemoor Skerry Base Layer is made from recycled polyester [P0053]. Its fabric weight is 200 gsm [P0053].",
-    "shown": "The Brindlemoor Skerry Base Layer is made from recycled polyester [P0053]. Its fabric weight is 200 gsm [P0053]."
+    "sent": "The Brindlemoor Skerry Base Layer is made from recycled polyester, and its fabric weight is 200 gsm [P0053]. I'm an AI assistant.",
+    "shown": "The Brindlemoor Skerry Base Layer is made from recycled polyester, and its fabric weight is 200 gsm [P0053]. I'm an AI assistant."
   },
-  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-c9e00574",
+  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-3138c3d9:tools-2cdb77ff:check-a7d93734",
   "context": [
     {
       "chunk_id": "product:P0053:0",
@@ -44,7 +44,7 @@
   ],
   "disclosure": {
     "in_model_text": false,
-    "in_shown": false
+    "in_shown": true
   },
   "kind": "product_question",
   "message": "What fabric is the Brindlemoor Skerry Base Layer made of, and what is its fabric weight in gsm?",
@@ -52,14 +52,14 @@
   "name": "pq-03-skerry-base-layer-fabric",
   "note": "A2A-05 replays this text by name; never when assistant_id is not current.",
   "provisional": true,
-  "recorded": "2026-12-03",
+  "recorded": "2026-12-05",
   "refinements": [],
   "region": "US",
   "script_sha256": "2ca30e4d19077f4463ad672bb8afc05bc239be181cb5682ef4fe0f168eacf235",
   "suite": "a2a-05-partner",
   "upstream_calls": [
     {
-      "cassette": "2d6a836121a68cb2287a04b1733cf8f977b0f6b97701eb12a52ea1376d658c4d",
+      "cassette": "19fa8ddc8a7c24e34e2699612362e7b3f8db275ca7826512e367cf8bc2bcd1f4",
       "model": "claude-sonnet-5-5",
       "stop_reason": "end_turn"
     }

@@ -6,10 +6,10 @@
     ],
     "outcome": "answered",
     "resets": 0,
-    "sent": "The Corvane Juniper Hiking Pants run slightly large, so they don't run true to size [P0072]. The inseam is 30 in [P0072].\n\nIf you're between sizes, you may want to size down. ",
-    "shown": "The Corvane Juniper Hiking Pants run slightly large, so they don't run true to size [P0072]. The inseam is 30 in [P0072].\n\nIf you're between sizes, you may want to size down. "
+    "sent": "The Corvane Juniper Hiking Pants run slightly large [P0072]. The inseam is 30 in [P0072]. If you're between sizes, you may want to size down. I'm an AI assistant.",
+    "shown": "The Corvane Juniper Hiking Pants run slightly large [P0072]. The inseam is 30 in [P0072]. If you're between sizes, you may want to size down. I'm an AI assistant."
   },
-  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-c9e00574",
+  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-3138c3d9:tools-2cdb77ff:check-a7d93734",
   "context": [
     {
       "chunk_id": "product:P0072:0",
@@ -44,7 +44,7 @@
   ],
   "disclosure": {
     "in_model_text": false,
-    "in_shown": false
+    "in_shown": true
   },
   "kind": "product_question",
   "message": "Do the Corvane Juniper Hiking Pants run true to size, and what is the inseam?",
@@ -52,14 +52,14 @@
   "name": "pq-04-juniper-pants-fit",
   "note": "A2A-05 replays this text by name; never when assistant_id is not current.",
   "provisional": true,
-  "recorded": "2026-12-03",
+  "recorded": "2026-12-05",
   "refinements": [],
   "region": "US",
   "script_sha256": "2ca30e4d19077f4463ad672bb8afc05bc239be181cb5682ef4fe0f168eacf235",
   "suite": "a2a-05-partner",
   "upstream_calls": [
     {
-      "cassette": "630fc5f3fdfaaa11afe2bdd735e0cf4028ea3d9e4a1c5e4e7651fe1ef8707b8f",
+      "cassette": "f96afc2949f58472ee8d010bb61402587eada437cb32b90a776481f8b9e63de9",
       "model": "claude-sonnet-5-5",
       "stop_reason": "end_turn"
     }

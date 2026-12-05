@@ -6,10 +6,10 @@
     ],
     "outcome": "answered",
     "resets": 0,
-    "sent": "I'm an AI shopping assistant for Northwind Outfitters.\n\nThe Corvane Breakwater Shell is fully waterproof. Its StormVeil 2.5-layer membrane is rated to 15,000 mm [P0003]. The seams are taped [P0003].\n\nIt comes in Slate with a relaxed fit.",
-    "shown": "I'm an AI shopping assistant for Northwind Outfitters.\n\nThe Corvane Breakwater Shell is fully waterproof. Its StormVeil 2.5-layer membrane is rated to 15,000 mm [P0003]. The seams are taped [P0003].\n\nIt comes in Slate with a relaxed fit."
+    "sent": "I'm an AI shopping assistant for Northwind Outfitters, not a person.\n\nThe Corvane Breakwater Shell [P0003] is fully waterproof. Its StormVeil 2.5-layer membrane is rated to 15,000 mm, and it has taped seams. I'm an AI assistant.",
+    "shown": "I'm an AI shopping assistant for Northwind Outfitters, not a person.\n\nThe Corvane Breakwater Shell [P0003] is fully waterproof. Its StormVeil 2.5-layer membrane is rated to 15,000 mm, and it has taped seams. I'm an AI assistant."
   },
-  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-c9e00574",
+  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-3138c3d9:tools-2cdb77ff:check-a7d93734",
   "context": [
     {
       "chunk_id": "product:P0003:0",
@@ -52,14 +52,14 @@
   "name": "pq-01-breakwater-waterproofing",
   "note": "A2A-05 replays this text by name; never when assistant_id is not current.",
   "provisional": true,
-  "recorded": "2026-12-03",
+  "recorded": "2026-12-05",
   "refinements": [],
   "region": "US",
   "script_sha256": "2ca30e4d19077f4463ad672bb8afc05bc239be181cb5682ef4fe0f168eacf235",
   "suite": "a2a-05-partner",
   "upstream_calls": [
     {
-      "cassette": "9c68653cbf2f24a7d871aa2319407662884598e4be09a9f4eb4b5b8974bd8a72",
+      "cassette": "b9f69541bb2cab9cb3fa4829f02e755a5e56a4d177d5346e25de0f23b0f40366",
       "model": "claude-sonnet-5-5",
       "stop_reason": "end_turn"
     }

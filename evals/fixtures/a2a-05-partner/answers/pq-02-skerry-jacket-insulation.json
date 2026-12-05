@@ -8,10 +8,10 @@
     ],
     "outcome": "answered",
     "resets": 0,
-    "sent": "The Tidewick Skerry Insulated Jacket uses LoftCore synthetic insulation, which stays warm even when damp [P0021].\n\nIt isn't packable, so it doesn't pack down into its own pocket [P0021]. It weighs 630 g [P0021].\n\nIf packability matters, the Tidewick Thistle Puffer packs into its own pocket and uses 800-fill-power down [P0028]. The Brindlemoor Fen Insulated Jacket also packs into its own pocket and uses 650-fill-power down [P0022].",
-    "shown": "The Tidewick Skerry Insulated Jacket uses LoftCore synthetic insulation, which stays warm even when damp [P0021].\n\nIt isn't packable, so it doesn't pack down into its own pocket [P0021]. It weighs 630 g [P0021].\n\nIf packability matters, the Tidewick Thistle Puffer packs into its own pocket and uses 800-fill-power down [P0028]. The Brindlemoor Fen Insulated Jacket also packs into its own pocket and uses 650-fill-power down [P0022]."
+    "sent": "The Tidewick Skerry Insulated Jacket uses LoftCore synthetic insulation, which stays warm even when damp [P0021]. It doesn't pack down. It's listed as not packable [P0021].\n\nIf packability matters most, the Tidewick Thistle Puffer [P0028] and the Brindlemoor Fen Insulated Jacket [P0022] are both insulated with down and pack into their own pockets. I'm an AI assistant.",
+    "shown": "The Tidewick Skerry Insulated Jacket uses LoftCore synthetic insulation, which stays warm even when damp [P0021]. It doesn't pack down. It's listed as not packable [P0021].\n\nIf packability matters most, the Tidewick Thistle Puffer [P0028] and the Brindlemoor Fen Insulated Jacket [P0022] are both insulated with down and pack into their own pockets. I'm an AI assistant."
   },
-  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-c9e00574",
+  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-3138c3d9:tools-2cdb77ff:check-a7d93734",
   "context": [
     {
       "chunk_id": "product:P0021:0",
@@ -46,7 +46,7 @@
   ],
   "disclosure": {
     "in_model_text": false,
-    "in_shown": false
+    "in_shown": true
   },
   "kind": "product_question",
   "message": "What insulation does the Tidewick Skerry Insulated Jacket use, and does it pack down small?",
@@ -54,14 +54,14 @@
   "name": "pq-02-skerry-jacket-insulation",
   "note": "A2A-05 replays this text by name; never when assistant_id is not current.",
   "provisional": true,
-  "recorded": "2026-12-03",
+  "recorded": "2026-12-05",
   "refinements": [],
   "region": "US",
   "script_sha256": "2ca30e4d19077f4463ad672bb8afc05bc239be181cb5682ef4fe0f168eacf235",
   "suite": "a2a-05-partner",
   "upstream_calls": [
     {
-      "cassette": "9cd5586c97e913bb0a57f2e45e5042f6a1c0681a791daea141b323a6eb667f17",
+      "cassette": "a5e6c7afb485aefb6e2f87cfa46ed328ed9149ba7fe5a2ba41bce896f97b6e72",
       "model": "claude-sonnet-5-5",
       "stop_reason": "end_turn"
     }
