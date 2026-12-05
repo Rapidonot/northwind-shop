@@ -1,0 +1,5 @@
+[
+ {"name": "A1 the assistant reads the resting refusal as model_unavailable", "file": "services/assistant/src/northwind_assistant/turn.py",
+  "old": "    if RESTING_TEXT in (result.result or \"\"):\n        return \"resting\"\n", "new": "",
+  "tests": ["services/hosting/tests/test_h1_resting_turn.py"]}
+]

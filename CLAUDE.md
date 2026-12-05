@@ -39,14 +39,15 @@ services/
   rag/           ingestion, chunking, embedding, hybrid retrieval
   mcp-catalog/ mcp-rag/ mcp-orders/ mcp-policy/ mcp-cases/
   payment-port/  (P4)
+  hosting/       hosted live demo: capped proxy and ledger, app supervisor (H-1, decision 0030)
 agents-external/ mock A2A agents: payment, fraud, carrier (P4–P5)
 partner-agent/   A2A test client (P5)
 data/            synthetic catalog generator + generated fixtures, shoppers
 evals/           retrieval/, answers/, journeys/, adversarial/, fixtures/ + harness
 cassettes/       recorded LLM calls per suite (synthetic data only; scanned for secrets/PANs)
-infra/           docker-compose.yml, db init/migrations, otel
+infra/           docker-compose.yml, db init/migrations, otel; hosting/ (H-1 images, compose, reset timer)
 tests/           repo-level tests that fit no service (hooks/)
-docs/            PRD.md, images/, decisions/, reviews/
+docs/            PRD.md, images/, decisions/, reviews/, hosting-runbook.md
 .github/workflows/
 ```
 
@@ -90,7 +91,8 @@ make review-diff      # write the committed diff for advisor-reviewer, base and 
 make demo-purge       # USER ONLY, own terminal: empty the demo console's store (DEMO_STORE_DIR) after printing its counts and a typed `purge`; refuses without a terminal (decision 0029)
 ```
 Only `make record`, `make eval-live` and `make enrich` spend API credit, and only
-through a window the user opened with `make llm-runner`; everything else runs in replay. Everything Claude runs stays in
+through a window the user opened with `make llm-runner`; everything else runs in replay. (The hosted
+demo's proxy spends its own capped key on the hosting server only, never from a checkout; decision 0030.) Everything Claude runs stays in
 the sandbox. Run `model`, `up`, `down` and the key-fragment scan from your own terminal as `make -C ~/.northwind/runner …`
 (decision 0005).
 

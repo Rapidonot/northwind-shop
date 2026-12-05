@@ -1,0 +1,13 @@
+# H-1 (decision 0030): the hosted demo's daily reset. Restarts the `app` container only: carts,
+# conversations, demo orders, Pay (demo) stock and the message limits live in its memory. The ledger,
+# the off-switch flag and the demo store are on volumes and stay. Install: docs/hosting-runbook.md.
+[Unit]
+Description=Northwind hosted demo: daily reset (restart the app container)
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=northwind
+WorkingDirectory=/opt/northwind
+ExecStart=/usr/bin/docker compose --env-file /etc/northwind/compose.env -f infra/hosting/compose.hosted.yml restart app

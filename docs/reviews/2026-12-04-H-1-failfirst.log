@@ -1,0 +1,991 @@
+# H-1 fail-first log (2026-12-04)
+
+## 1. Hosted package, first run (genuine failure, before any fix)
+
+test_h1_proxy.py::test_a_flag_check_that_errors_means_live_is_off FAILED on the first build:
+`flag_says_off` caught FileNotFoundError from the store-directory stat as "no flag", so a missing
+store directory read as live on. Fixed by checking the directory in its own try (any OSError is
+off). After the fix: test_h1_proxy.py 25 passed. Mutant P1 below pins it.
+
+## 2. Mutants on the hosted ledger's cap code and the proxy's fail-closed checks
+
+Runner: docs/reviews/2026-12-04-H-1-mutants.py with docs/reviews/2026-12-04-H-1-mutants-hosting.json.
+Each mutant is applied in place, the named tests run, the file restored. CAUGHT = pytest exit != 0.
+
+(A first run reused a stale .pyc for equal-size mutants (L2 reported L1's failures, L4 L3's), so
+it was discarded. The runner now deletes __pycache__ before each mutant and writes no bytecode.)
+
+MUTANT L1 daily comparison dropped: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_ledger.py::test_the_daily_cap_stops_a_call_that_would_cross_it
+    FAILED services/hosting/tests/test_h1_ledger.py::test_yesterday_counts_toward_the_total_but_not_today
+    FAILED services/hosting/tests/test_h1_ledger.py::test_an_open_reservation_counts_at_its_worst_case
+    FAILED services/hosting/tests/test_h1_ledger.py::test_an_errored_call_keeps_its_reservation
+    FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[daily]
+    5 failed, 14 passed in 0.08s
+MUTANT L2 total comparison dropped: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_ledger.py::test_the_total_cap_stops_a_call_that_would_cross_it
+    FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[total]
+    2 failed, 17 passed in 0.07s
+MUTANT L3 daily > becomes >=: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_ledger.py::test_a_call_that_lands_exactly_on_a_cap_is_admitted
+    FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[daily]
+    2 failed, 17 passed in 0.07s
+MUTANT L4 total > becomes >=: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_ledger.py::test_a_call_that_lands_exactly_on_a_cap_is_admitted
+    FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[total]
+    2 failed, 17 passed in 0.07s
+MUTANT L5 daily window ignores the date: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_ledger.py::test_yesterday_counts_toward_the_total_but_not_today
+    FAILED services/hosting/tests/test_h1_ledger.py::test_the_day_turns_at_utc_midnight
+    2 failed, 17 passed in 0.07s
+MUTANT L6 daily window on the clock's own zone, not UTC: CAUGHT (exit 1)
+    E         comparison failed
+    FAILED services/hosting/tests/test_h1_ledger.py::test_the_day_turns_at_utc_midnight
+    1 failed, 18 passed in 0.07s
+MUTANT L7 an open reservation counts nothing: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_ledger.py::test_yesterday_counts_toward_the_total_but_not_today
+    FAILED services/hosting/tests/test_h1_ledger.py::test_the_day_turns_at_utc_midnight
+    FAILED services/hosting/tests/test_h1_ledger.py::test_an_open_reservation_counts_at_its_worst_case
+    FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[daily]
+    FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[total]
+    9 failed, 10 passed in 0.08s
+MUTANT L8 settle(None) releases at zero: CAUGHT (exit 1)
+    E         comparison failed
+    FAILED services/hosting/tests/test_h1_ledger.py::test_an_errored_call_keeps_its_reservation
+    1 failed, 18 passed in 0.07s
+MUTANT L9 admission read outside the lock that appends: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[daily]
+    FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[total]
+    2 failed in 0.12s
+MUTANT L10 the ledger is created when missing: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_ledger.py::test_a_missing_ledger_admits_nothing_and_is_never_created
+    FAILED services/hosting/tests/test_h1_ledger.py::test_a_settle_after_the_ledger_is_gone_raises_and_creates_nothing
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_missing_ledger_at_start_means_no_live_call
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_ledger_removed_while_running_means_no_live_call
+    4 failed, 40 passed in 0.19s
+MUTANT P1 a failed store-directory check reads as no flag: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_flag_check_that_errors_means_live_is_off
+    1 failed, 24 passed in 0.16s
+MUTANT P2 the key scan skips error statuses: CAUGHT (exit 1)
+            line, a passed-through upstream error included. Mutant: skip the scan for error statuses."""
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_reply_holding_the_key_is_never_sent_and_live_stops[error_passed_through]
+    1 failed, 24 passed in 0.15s
+MUTANT P3 a missing ledger reads as live: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_missing_ledger_at_start_means_no_live_call
+    1 failed, 24 passed in 0.15s
+MUTANT P4 an upstream error releases the reservation: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_an_upstream_error_keeps_the_reservation_at_its_worst_case
+    1 failed, 24 passed in 0.15s
+MUTANT P5 the flag file is not checked: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_the_flag_file_stops_live_at_once_and_removing_it_resumes
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_flag_check_that_errors_means_live_is_off
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_flag_check_that_errors_on_a_file_in_place_of_the_directory_is_off
+    3 failed, 22 passed in 0.18s
+MUTANT P6 live goes on without HOSTED_LIVE=1: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_live_is_off_unless_hosted_live_was_1_at_start
+    FAILED services/hosting/tests/test_h1_proxy.py::test_the_mode_answer_is_replay_only_when_nothing_can_go_live
+    2 failed, 23 passed in 0.17s
+MUTANT P7 a leak does not latch live off: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_reply_holding_the_key_is_never_sent_and_live_stops[error_passed_through]
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_reply_holding_the_key_is_never_sent_and_live_stops[escaped]
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_reply_holding_the_key_is_never_sent_and_live_stops[json_body]
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_reply_holding_the_key_is_never_sent_and_live_stops[raw]
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_reply_holding_the_key_is_never_sent_and_live_stops[split_across_deltas]
+    5 failed, 20 passed in 0.17s
+MUTANT P8 the replay key leaves out the query string: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_recorded_answer.py::test_a_real_suggested_question_gets_its_recorded_answer_with_live_off
+    1 failed, 1 passed in 0.06s
+MUTANT P9 recordings are not served first: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_recorded_answer.py::test_a_real_suggested_question_gets_its_recorded_answer_with_live_off
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_recorded_request_is_served_free_with_live_off
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_recorded_request_is_served_free_with_live_on
+    FAILED services/hosting/tests/test_h1_proxy.py::test_nothing_is_written_but_the_ledger
+    4 failed, 23 passed in 0.17s
+
+## 3. The assistant's resting code
+
+MUTANT A1 the assistant reads the resting refusal as model_unavailable: CAUGHT (exit 1)
+    ERROR    northwind_assistant.turn:turn.py:403 assistant turn failed: ResultError
+    ERROR    northwind_assistant.turn:turn.py:420 assistant turn failed: model_unavailable
+    FAILED services/hosting/tests/test_h1_resting_turn.py::test_a_resting_proxy_ends_the_turn_with_the_resting_code
+    1 failed, 1 passed in 1.53s
+
+## 4. Gateway: limits, Turnstile, status, isolation, one worker
+
+First run of test_h1_hosted.py and test_h1_serve.py: all passed (43), so their failing-first evidence is
+the mutants below.
+
+MUTANT G1 a missing client IP passes: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_hosted.py::test_a_limited_route_with_no_client_ip_is_refused[GET-/api/products]
+    FAILED services/gateway/tests/test_h1_hosted.py::test_a_limited_route_with_no_client_ip_is_refused[GET-/api/staff/overview]
+    FAILED services/gateway/tests/test_h1_hosted.py::test_an_empty_or_listed_client_ip_is_refused[]
+    FAILED services/gateway/tests/test_h1_hosted.py::test_an_empty_or_listed_client_ip_is_refused[203.0.113.7, 198.51.100.9]
+    FAILED services/gateway/tests/test_h1_hosted.py::test_two_client_ip_headers_are_refused
+    9 failed, 27 passed in 2.00s
+MUTANT G2 an unreachable or timed-out siteverify passes: CAUGHT (exit 1)
+    ERROR    northwind_gateway.hosted:hosted.py:331 turnstile check failed: ConnectTimeout
+    ERROR    northwind_gateway.hosted:hosted.py:331 turnstile check failed: ConnectError
+    FAILED services/gateway/tests/test_h1_hosted.py::test_an_unreachable_or_timed_out_check_is_refused[failure0]
+    FAILED services/gateway/tests/test_h1_hosted.py::test_an_unreachable_or_timed_out_check_is_refused[failure1]
+    2 failed, 34 passed in 1.90s
+MUTANT G3 no session limit: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_hosted.py::test_the_session_limit_answers_429_at_message_21
+    1 failed, 35 passed in 1.89s
+MUTANT G4 no IP limit: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_hosted.py::test_the_ip_limit_answers_429_at_message_41_and_resets_next_utc_day
+    1 failed, 35 passed in 1.98s
+MUTANT G5 a refused message still spends the session's count: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_hosted.py::test_the_ip_limit_answers_429_at_message_41_and_resets_next_utc_day
+    1 failed, 35 passed in 1.99s
+MUTANT G6 the IP window never turns over: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_hosted.py::test_the_ip_limit_answers_429_at_message_41_and_resets_next_utc_day
+    1 failed, 35 passed in 2.00s
+MUTANT G7 hosted cookies lack Secure: CAUGHT (exit 1)
+    ERROR    northwind_gateway.cart:cart.py:67 cart read failed: ExceptionGroup
+    FAILED services/gateway/tests/test_h1_hosted.py::test_hosted_cookies_are_secure
+    1 failed, 35 passed in 1.89s
+MUTANT G8 hosted demo orders ignore the session: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_hosted.py::test_hosted_demo_orders_are_kept_per_session
+    FAILED services/gateway/tests/test_h1_hosted.py::test_two_signed_in_sessions_see_only_their_own_orders
+    2 failed, 34 passed in 2.00s
+MUTANT G9 no hosted length cap: CAUGHT (exit 1)
+    ERROR    northwind_assistant.tools:tools.py:361 search failed: ExceptionGroup
+    ERROR    northwind_assistant.turn:turn.py:514 first search failed: transient
+    FAILED services/gateway/tests/test_h1_hosted.py::test_the_hosted_length_cap_is_500
+    1 failed, 35 passed in 1.89s
+MUTANT G10 new sessions are not counted: CAUGHT (exit 1)
+    ERROR    northwind_gateway.cart:cart.py:67 cart read failed: ExceptionGroup
+    ERROR    northwind_gateway.cart:cart.py:67 cart read failed: ExceptionGroup
+    ERROR    northwind_gateway.cart:cart.py:67 cart read failed: ExceptionGroup
+    ERROR    northwind_gateway.cart:cart.py:67 cart read failed: ExceptionGroup
+    FAILED services/gateway/tests/test_h1_hosted.py::test_new_sessions_per_ip_per_hour
+    1 failed, 35 passed in 2.80s
+MUTANT G11 writes are not rate limited: CAUGHT (exit 1)
+    ERROR    northwind_gateway.cart:cart.py:67 cart read failed: ExceptionGroup
+    FAILED services/gateway/tests/test_h1_hosted.py::test_cart_writes_per_session_per_minute
+    1 failed, 35 passed in 1.93s
+MUTANT G12 staff reads are not rate limited: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_hosted.py::test_staff_reads_per_ip_per_minute
+    1 failed, 35 passed in 2.27s
+MUTANT G13 the session middleware never marks a new session: CAUGHT (exit 1)
+    ERROR    northwind_gateway.cart:cart.py:67 cart read failed: ExceptionGroup
+    ERROR    northwind_gateway.cart:cart.py:67 cart read failed: ExceptionGroup
+    ERROR    northwind_gateway.cart:cart.py:67 cart read failed: ExceptionGroup
+    ERROR    northwind_gateway.cart:cart.py:67 cart read failed: ExceptionGroup
+    FAILED services/gateway/tests/test_h1_hosted.py::test_new_sessions_per_ip_per_hour
+    1 failed, 35 passed in 2.01s
+MUTANT G14 a passed check is not remembered: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_hosted.py::test_a_passed_check_is_remembered_for_the_session
+    FAILED services/gateway/tests/test_h1_hosted.py::test_the_session_limit_answers_429_at_message_21
+    FAILED services/gateway/tests/test_h1_hosted.py::test_the_ip_limit_answers_429_at_message_41_and_resets_next_utc_day
+    3 failed, 33 passed in 1.97s
+MUTANT G15 a failed check is let through: CAUGHT (exit 1)
+    ERROR    northwind_gateway.hosted:hosted.py:331 turnstile check failed: ConnectTimeout
+    ERROR    northwind_gateway.hosted:hosted.py:331 turnstile check failed: ConnectError
+    FAILED services/gateway/tests/test_h1_hosted.py::test_a_failed_check_is_refused_and_not_counted
+    FAILED services/gateway/tests/test_h1_hosted.py::test_an_unreachable_or_timed_out_check_is_refused[failure0]
+    FAILED services/gateway/tests/test_h1_hosted.py::test_an_unreachable_or_timed_out_check_is_refused[failure1]
+    3 failed, 33 passed in 2.02s
+MUTANT G16 hosted demo-status left off (no hosted branch): CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_hosted.py::test_demo_status_and_healthz_need_no_client_header
+    1 failed, 35 passed in 2.00s
+MUTANT S1 the hosted gateway accepts more workers: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_serve.py::test_hosted_refuses_another_worker_count[2]
+    FAILED services/gateway/tests/test_h1_serve.py::test_hosted_refuses_another_worker_count[4]
+    FAILED services/gateway/tests/test_h1_serve.py::test_hosted_refuses_another_worker_count[0]
+    3 failed, 4 passed in 0.05s
+MUTANT S2 the entrypoint passes the configured worker count: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_serve.py::test_unhosted_ignores_web_concurrency_but_still_runs_one_worker
+    1 failed, 6 passed in 0.05s
+
+## 5. Portal mutants (src/hosted.test.tsx, Vitest)
+
+MUTANT W1 Send is never held for the check: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (15 tests | 3 failed) 360ms
+     Test Files  1 failed (1)
+          Tests  3 failed | 12 passed (15)
+MUTANT W2 the token is not dropped after one use: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (15 tests | 1 failed) 426ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 14 passed (15)
+MUTANT W3 an accepted message does not end the check: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (15 tests | 1 failed) 1420ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 14 passed (15)
+MUTANT W4 a Turnstile refusal does not ask for a new check: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (15 tests | 1 failed) 1412ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 14 passed (15)
+MUTANT W5 the resting banner shows while live: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (15 tests | 1 failed) 415ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 14 passed (15)
+MUTANT W6 the resting turn is worded as a replay miss: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (15 tests | 1 failed) 1437ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 14 passed (15)
+MUTANT S1 the token header is not sent: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (15 tests | 1 failed) 411ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 14 passed (15)
+MUTANT S2 403 and 429 are not read as refusals: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (15 tests | 2 failed) 2430ms
+     Test Files  1 failed (1)
+          Tests  2 failed | 13 passed (15)
+MUTANT S3 the refusal code is dropped: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (15 tests | 1 failed) 1415ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 14 passed (15)
+MUTANT D1 live is read loosely: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (15 tests | 1 failed) 411ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 14 passed (15)
+MUTANT D2 hosted is read loosely: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (15 tests | 1 failed) 422ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 14 passed (15)
+MUTANT D3 any site key is taken: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (15 tests | 1 failed) 414ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 14 passed (15)
+MUTANT D4 a failed status read is taken as hosted: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (15 tests | 1 failed) 421ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 14 passed (15)
+MUTANT T1 the script is loaded without explicit render: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (15 tests | 1 failed) 417ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 14 passed (15)
+MUTANT T2 the script is added on every mount: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (15 tests | 1 failed) 1426ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 14 passed (15)
+MUTANT T3 an expired token is kept: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (15 tests | 1 failed) 411ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 14 passed (15)
+
+## 6. Stack and infra mutants (test_h1_stack.py, test_h1_infra.py)
+
+First run stopped by hand: mutant K5 made the supervisor loop forever (the fake sleep returned at once and no test bounded it), and the runner had no timeout. stack.py was restored by hand and checked (no mutant left). Fixes: the stack tests now fail after 50 ticks, and the runner times out at 300 s (a hang counts as caught, logged as TIMEOUT). The full set was run again below.
+
+MUTANT K1 the stack accepts the hosted key in its environment: CAUGHT (exit 1)
+            # Present at all is refused: the variable must not be passed to this container.
+    FAILED services/hosting/tests/test_h1_stack.py::test_refuses_with_the_hosted_key_in_its_environment
+    FAILED services/hosting/tests/test_h1_stack.py::test_refuses_with_an_empty_hosted_key_too
+    2 failed, 11 passed in 0.05s
+MUTANT K2 the stack runs without HOSTED: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_stack.py::test_refuses_without_hosted
+    1 failed, 12 passed in 0.05s
+MUTANT K3 the token key is not fresh (the given one is kept): CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_stack.py::test_a_given_token_key_is_replaced
+    1 failed, 12 passed in 0.05s
+MUTANT K4 the gateway is started without serve (uvicorn directly): CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_stack.py::test_starts_the_four_mcp_servers_and_the_gateway_through_serve
+    1 failed, 12 passed in 0.05s
+MUTANT K5 a child's exit is not noticed: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_stack.py::test_any_child_exiting_stops_the_rest_and_exits_1[1]
+    FAILED services/hosting/tests/test_h1_stack.py::test_any_child_exiting_stops_the_rest_and_exits_1[2]
+    FAILED services/hosting/tests/test_h1_stack.py::test_any_child_exiting_stops_the_rest_and_exits_1[3]
+    FAILED services/hosting/tests/test_h1_stack.py::test_any_child_exiting_stops_the_rest_and_exits_1[4]
+    FAILED services/hosting/tests/test_h1_stack.py::test_a_child_that_will_not_stop_is_killed
+    9 failed, 4 passed in 0.07s
+MUTANT K6 a stubborn child is never killed: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_stack.py::test_a_child_that_will_not_stop_is_killed
+    1 failed, 12 passed in 0.05s
+MUTANT K7 one port is shared: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_stack.py::test_the_ports_are_distinct
+    1 failed, 12 passed in 0.05s
+MUTANT I1 the gateway's port is published: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_no_service_publishes_a_port
+    1 failed, 18 passed in 0.06s
+MUTANT I2 the key file is given to the app too: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_the_hosted_key_file_is_given_to_the_hosted_proxy_alone
+    1 failed, 18 passed in 0.06s
+MUTANT I3 live is on by default: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_the_hosted_proxy_is_hosted_and_live_is_off_unless_set
+    1 failed, 18 passed in 0.06s
+MUTANT I4 the ledger is off the volume: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_the_ledger_and_the_flag_live_on_a_named_volume
+    1 failed, 18 passed in 0.06s
+MUTANT I5 two gateway workers: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_the_gateway_runs_as_one_process
+    1 failed, 18 passed in 0.06s
+MUTANT I6 an arm64 platform pin: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_no_platform_is_pinned - ...
+    1 failed, 18 passed in 0.06s
+MUTANT I7 env files enter the image: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_the_dockerignore_keeps_secrets_and_git_out
+    1 failed, 18 passed in 0.06s
+MUTANT I8 git enters the image: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_the_dockerignore_keeps_secrets_and_git_out
+    1 failed, 18 passed in 0.06s
+MUTANT I9 Caddy buffers the SSE stream: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_caddy_streams_api_and_allows_turnstile_only
+    1 failed, 18 passed in 0.06s
+MUTANT I10 the reset takes the volumes down: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_the_reset_restarts_the_app_only_at_four_utc
+    1 failed, 18 passed in 0.07s
+MUTANT I11 the app runs as root: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_the_python_image_runs_unprivileged_and_copies_only_the_context
+    1 failed, 18 passed in 0.06s
+MUTANT I12 the app records: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_the_app_is_hosted_and_reaches_the_hosted_proxy
+    FAILED services/hosting/tests/test_h1_infra.py::test_nothing_records - Assert...
+    2 failed, 17 passed in 0.06s
+
+## 7. Repo pins that make check caught (2026-12-04)
+
+- `test_mcp_token.py::test_no_source_reaches_bare_verify` (name-based on purpose) flagged `hosted.py`: the Turnstile port method was named `verify`. Renamed to `check_token` (port, SiteVerify, both fakes); the pin is unchanged.
+- `tests/governance/test_data_flow.py::test_every_service_directory_has_a_row`: `services/hosting/` had no row in `docs/governance/data-flow.md`. Row added; the gateway row now names siteverify and the hosted proxy (HOSTED=1 only).
+- Both pass again; every mutant spec above still matches its file exactly once (checked after the rename).
+
+## 8. Security-review fix mutants (each reverts one fix; docs/reviews/2026-12-04-H-1-security-review.md)
+
+MUTANT R1 the runner gate's checks are skipped: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_request_the_runner_would_refuse_never_goes_live[<lambda>-field]
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_request_the_runner_would_refuse_never_goes_live[<lambda>-content]
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_beta_the_runner_would_refuse_never_goes_live
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_query_the_runner_would_refuse_never_goes_live
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_body_with_duplicate_keys_never_goes_live
+    8 failed, 31 passed in 0.18s
+MUTANT R2 server tools pass the gate: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_request_the_runner_would_refuse_never_goes_live[<lambda>-tool]
+    1 failed, 38 passed in 0.18s
+MUTANT R3 the leak scan uses the whole key: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_the_public_key_prefix_alone_is_no_leak
+    1 failed, 38 passed in 0.16s
+MUTANT R4 a leak does not set the flag file: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_leak_sets_the_off_flag_so_a_restart_stays_off
+    1 failed, 38 passed in 0.16s
+MUTANT R5 only httpx errors are caught upstream: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_any_upstream_failure_keeps_the_worst_case_and_answers_the_envelope
+    1 failed, 38 passed in 0.20s
+MUTANT R6 a ledger OSError is not mapped: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_ledger_write_that_fails_rests_and_never_calls_upstream
+    1 failed, 38 passed in 0.21s
+MUTANT R7 ANTHROPIC_ variables are let in: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_stack.py::test_refuses_any_anthropic_credential[extra0]
+    FAILED services/hosting/tests/test_h1_stack.py::test_refuses_any_anthropic_credential[extra1]
+    2 failed, 15 passed in 0.05s
+MUTANT R8 key-shaped values are let in: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_stack.py::test_refuses_any_anthropic_credential[extra2]
+    1 failed, 16 passed in 0.05s
+MUTANT R9 every child gets the Turnstile secret: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_stack.py::test_the_turnstile_secret_reaches_the_gateway_only
+    1 failed, 16 passed in 0.05s
+MUTANT R10 the handoff needs no checked session: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_a_handoff_from_an_unchecked_session_is_refused
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_a_turnstile_token_on_the_handoff_itself_is_not_taken
+    2 failed, 13 passed in 0.61s
+MUTANT R11 the handoff spends no message: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_a_handoff_spends_one_message_from_the_session_budget
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_a_handoff_spends_one_message_from_the_ip_budget
+    2 failed, 13 passed in 0.61s
+MUTANT R12 hosted shopper turns are not capped: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_a_hosted_shopper_turn_is_capped_at_the_hosted_length
+    1 failed, 14 passed in 0.61s
+MUTANT R13 hosted signed-in handoffs share the shopper identity: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_a_signed_in_handoff_identity[1-session]
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_two_hosted_signed_in_sessions_get_their_own_case
+    2 failed, 13 passed in 0.63s
+MUTANT R14 IPv6 counted by the full address: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_client_key - Asse...
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_one_ipv6_64_shares_one_daily_budget
+    2 failed, 13 passed in 0.63s
+MUTANT R15 siteverify gets the /64 key: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_siteverify_gets_the_visitors_own_address
+    1 failed, 14 passed in 0.67s
+MUTANT R16 the status is never cached: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_the_status_asks_the_proxy_at_most_once_per_window
+    1 failed, 14 passed in 0.61s
+MUTANT R17 web also reaches the hosted proxy: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_every_service_is_on_exactly_its_networks
+    FAILED services/hosting/tests/test_h1_infra.py::test_only_the_app_reaches_the_hosted_proxy_and_the_database
+    2 failed, 21 passed in 0.06s
+MUTANT R18 the llm network has internet: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_the_pair_networks_are_internal_and_each_egress_has_one_service
+    1 failed, 22 passed in 0.06s
+MUTANT R19 no body limit in Caddy: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_caddy_streams_api_and_allows_turnstile_only
+    1 failed, 22 passed in 0.06s
+MUTANT R20 Talk to a person before the check: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (17 tests | 1 failed) 416ms
+         × waits for a session that passed the check (the gateway refuses the handoff before) 7ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 16 passed (17)
+
+R6 re-run after its test changed to patch os.fsync directly (mypy):
+MUTANT R6 a ledger OSError is not mapped: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_ledger_write_that_fails_rests_and_never_calls_upstream
+    1 failed, 38 passed in 0.23s
+
+## 9. Scoped re-review fix mutants (docs/reviews/2026-12-04-H-1-security-rereview.md; spec 2026-12-04-H-1-mutants-rereview.json)
+
+MUTANT N1 no hosted transcript total: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_a_hosted_transcript_is_capped_in_total_whatever_the_roles_say
+    1 failed, 17 passed in 0.59s
+MUTANT N1b the total counts shopper turns only: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_a_hosted_transcript_is_capped_in_total_whatever_the_roles_say
+    1 failed, 17 passed in 0.57s
+MUTANT N2 every status request reads the proxy: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_status_requests_at_once_share_one_proxy_read
+    1 failed, 17 passed in 0.58s
+MUTANT N2b a failed read is reused: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_a_failed_shared_read_does_not_stick
+    1 failed, 17 passed in 0.59s
+MUTANT N9 a test prefix goes live: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_test_prefix_never_goes_live[/_t/some-test]
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_test_prefix_never_goes_live[/_t/b64.c29tZS10ZXN0]
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_test_prefix_never_goes_live[/_t/]
+    3 failed, 41 passed in 0.19s
+MUTANT N10 the directory is not synced: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_the_off_flag_and_its_directory_entry_are_synced
+    1 failed, 43 passed in 0.16s
+MUTANT N10b the flag file is not synced: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_the_off_flag_and_its_directory_entry_are_synced
+    1 failed, 43 passed in 0.18s
+MUTANT N11 the handoff ignores turnstile_required: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 1 failed) 1566ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 17 passed (18)
+MUTANT N11b the chat keeps the old check: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 1 failed) 1567ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 17 passed (18)
+
+## 10. Startup refusals and the ledger flock (advisor-reviewer findings 1 and 4; spec 2026-12-04-H-1-mutants-config.json)
+
+First run, before the deterministic lock test existed: C6 (no flock) was caught by the thread race in one of its two
+cases only, and the spawned-process test passed with it. A race catches by chance, so test_h1_ledger.py gained
+test_reserve_waits_for_a_lock_held_by_anyone_else, which holds the lock from another open file. Run with it:
+
+MUTANT C1 HOSTED=1 is not required: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_tw_hosting.py::test_only_hosted_1_starts_the_proxy[0]
+    FAILED services/hosting/tests/test_h1_tw_hosting.py::test_only_hosted_1_starts_the_proxy[true]
+    FAILED services/hosting/tests/test_h1_tw_hosting.py::test_only_hosted_1_starts_the_proxy[yes]
+    FAILED services/hosting/tests/test_h1_tw_hosting.py::test_only_hosted_1_starts_the_proxy[]
+    FAILED services/hosting/tests/test_h1_tw_hosting.py::test_only_hosted_1_starts_the_proxy[2]
+    6 failed, 45 passed in 0.27s
+MUTANT C2 record mode is not refused: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_config.py::test_record_mode_is_refused
+    FAILED services/hosting/tests/test_h1_tw_hosting.py::test_record_mode_is_refused_even_with_live_on
+    2 failed, 49 passed in 0.27s
+MUTANT C3 a write path inside a checkout is not refused: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_config.py::test_a_write_path_inside_a_checkout_is_refused[HOSTED_LEDGER_PATH]
+    FAILED services/hosting/tests/test_h1_config.py::test_a_write_path_inside_a_checkout_is_refused[HOSTED_STORE_DIR]
+    FAILED services/hosting/tests/test_h1_tw_hosting.py::test_the_repo_itself_is_refused_for_ledger_and_store_and_nothing_is_created
+    3 failed, 48 passed in 0.26s
+MUTANT C4 a worktree .git file is not a checkout: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_config.py::test_a_worktree_dot_git_file_counts_as_a_checkout
+    FAILED services/hosting/tests/test_h1_config.py::test_this_repo_is_a_checkout
+    FAILED services/hosting/tests/test_h1_tw_hosting.py::test_the_repo_itself_is_refused_for_ledger_and_store_and_nothing_is_created
+    3 failed, 48 passed in 0.26s
+MUTANT C5 only the path itself is checked, not its parents: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_config.py::test_a_write_path_inside_a_checkout_is_refused[HOSTED_LEDGER_PATH]
+    FAILED services/hosting/tests/test_h1_config.py::test_a_write_path_inside_a_checkout_is_refused[HOSTED_STORE_DIR]
+    FAILED services/hosting/tests/test_h1_config.py::test_a_worktree_dot_git_file_counts_as_a_checkout
+    FAILED services/hosting/tests/test_h1_config.py::test_this_repo_is_a_checkout
+    FAILED services/hosting/tests/test_h1_tw_hosting.py::test_the_repo_itself_is_refused_for_ledger_and_store_and_nothing_is_created
+    5 failed, 46 passed in 0.26s
+MUTANT C6 the ledger takes no flock: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[daily]
+    FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[total]
+    FAILED services/hosting/tests/test_h1_ledger.py::test_reserve_waits_for_a_lock_held_by_anyone_else
+    3 failed, 1 passed in 0.21s
+
+## 11. Every spec re-run at the final code (advisor-reviewer finding 5), after the security and re-review fixes
+
+108 mutants in 8 specs. 105 caught by a failing test (exit 1) on the first pass. Three were not, and are fixed:
+- P7 SURVIVED: since L1 the off flag also keeps live off, so no test saw the in-memory latch alone. New test
+  test_a_leak_latches_live_off_even_when_the_flag_cannot_be_written (the blocked-key-noflag case).
+- G5, G6 SPEC ERROR: the M2 fix moved the counting into _take_message (new indentation). Specs updated; the first
+  G6 retry kept the old indentation in its replacement and "caught" with a collection error (exit 2), which does
+  not count; fixed and re-run.
+
+Re-run of the three:
+MUTANT P7 a leak does not latch live off: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_leak_latches_live_off_even_when_the_flag_cannot_be_written
+    1 failed, 44 passed in 0.17s
+MUTANT G5 a refused message still spends the session's count: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_hosted.py::test_the_ip_limit_answers_429_at_message_41_and_resets_next_utc_day
+    1 failed, 35 passed in 2.14s
+MUTANT G6 the IP window never turns over: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_hosted.py::test_the_ip_limit_answers_429_at_message_41_and_resets_next_utc_day
+    1 failed, 35 passed in 1.91s
+
+First pass, all specs:
+=== spec 2026-12-04-H-1-mutants-hosting.json
+runner exit 1
+MUTANT L1 daily comparison dropped: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_ledger.py::test_the_daily_cap_stops_a_call_that_would_cross_it
+    FAILED services/hosting/tests/test_h1_ledger.py::test_yesterday_counts_toward_the_total_but_not_today
+    FAILED services/hosting/tests/test_h1_ledger.py::test_an_open_reservation_counts_at_its_worst_case
+    FAILED services/hosting/tests/test_h1_ledger.py::test_an_errored_call_keeps_its_reservation
+    FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[daily]
+    5 failed, 15 passed in 0.59s
+MUTANT L2 total comparison dropped: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_ledger.py::test_the_total_cap_stops_a_call_that_would_cross_it
+    FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[total]
+    2 failed, 18 passed in 0.59s
+MUTANT L3 daily > becomes >=: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_ledger.py::test_a_call_that_lands_exactly_on_a_cap_is_admitted
+    FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[daily]
+    2 failed, 18 passed in 0.57s
+MUTANT L4 total > becomes >=: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_ledger.py::test_a_call_that_lands_exactly_on_a_cap_is_admitted
+    FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[total]
+    2 failed, 18 passed in 0.58s
+MUTANT L5 daily window ignores the date: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_ledger.py::test_yesterday_counts_toward_the_total_but_not_today
+    FAILED services/hosting/tests/test_h1_ledger.py::test_the_day_turns_at_utc_midnight
+    2 failed, 18 passed in 0.58s
+MUTANT L6 daily window on the clock's own zone, not UTC: CAUGHT (exit 1)
+    E         comparison failed
+    FAILED services/hosting/tests/test_h1_ledger.py::test_the_day_turns_at_utc_midnight
+    1 failed, 19 passed in 0.58s
+MUTANT L7 an open reservation counts nothing: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_ledger.py::test_the_day_turns_at_utc_midnight
+    FAILED services/hosting/tests/test_h1_ledger.py::test_an_open_reservation_counts_at_its_worst_case
+    FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[daily]
+    FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[total]
+    FAILED services/hosting/tests/test_h1_ledger.py::test_reserve_waits_for_a_lock_held_by_anyone_else
+    10 failed, 10 passed in 0.60s
+MUTANT L8 settle(None) releases at zero: CAUGHT (exit 1)
+    E         comparison failed
+    FAILED services/hosting/tests/test_h1_ledger.py::test_an_errored_call_keeps_its_reservation
+    1 failed, 19 passed in 0.57s
+MUTANT L9 admission read outside the lock that appends: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[daily]
+    FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[total]
+    2 failed in 0.13s
+MUTANT L10 the ledger is created when missing: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_ledger.py::test_a_missing_ledger_admits_nothing_and_is_never_created
+    FAILED services/hosting/tests/test_h1_ledger.py::test_a_settle_after_the_ledger_is_gone_raises_and_creates_nothing
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_missing_ledger_at_start_means_no_live_call
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_ledger_removed_while_running_means_no_live_call
+    4 failed, 60 passed in 0.75s
+MUTANT P1 a failed store-directory check reads as no flag: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_flag_check_that_errors_means_live_is_off
+    1 failed, 43 passed in 0.17s
+MUTANT P2 the key scan skips error statuses: CAUGHT (exit 1)
+            line, a passed-through upstream error included. Mutant: skip the scan for error statuses."""
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_reply_holding_the_key_is_never_sent_and_live_stops[error_passed_through]
+    1 failed, 43 passed in 0.16s
+MUTANT P3 a missing ledger reads as live: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_missing_ledger_at_start_means_no_live_call
+    1 failed, 43 passed in 0.17s
+MUTANT P4 an upstream error releases the reservation: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_an_upstream_error_keeps_the_reservation_at_its_worst_case
+    FAILED services/hosting/tests/test_h1_proxy.py::test_any_upstream_failure_keeps_the_worst_case_and_answers_the_envelope
+    2 failed, 42 passed in 0.19s
+MUTANT P5 the flag file is not checked: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_the_flag_file_stops_live_at_once_and_removing_it_resumes
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_flag_check_that_errors_means_live_is_off
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_flag_check_that_errors_on_a_file_in_place_of_the_directory_is_off
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_leak_sets_the_off_flag_so_a_restart_stays_off
+    4 failed, 40 passed in 0.21s
+MUTANT P6 live goes on without HOSTED_LIVE=1: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_live_is_off_unless_hosted_live_was_1_at_start
+    FAILED services/hosting/tests/test_h1_proxy.py::test_the_mode_answer_is_replay_only_when_nothing_can_go_live
+    2 failed, 42 passed in 0.19s
+MUTANT P7 a leak does not latch live off: SURVIVED (exit 0)
+    44 passed in 0.16s
+MUTANT P8 the replay key leaves out the query string: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_recorded_answer.py::test_a_real_suggested_question_gets_its_recorded_answer_with_live_off
+    1 failed, 1 passed in 0.07s
+MUTANT P9 recordings are not served first: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_recorded_answer.py::test_a_real_suggested_question_gets_its_recorded_answer_with_live_off
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_recorded_request_is_served_free_with_live_off
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_recorded_request_is_served_free_with_live_on
+    FAILED services/hosting/tests/test_h1_proxy.py::test_nothing_is_written_but_the_ledger
+    4 failed, 42 passed in 0.18s
+=== spec 2026-12-04-H-1-mutants-gateway.json
+runner exit 1
+MUTANT G1 a missing client IP passes: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_hosted.py::test_a_limited_route_with_no_client_ip_is_refused[GET-/api/products]
+    FAILED services/gateway/tests/test_h1_hosted.py::test_a_limited_route_with_no_client_ip_is_refused[GET-/api/staff/overview]
+    FAILED services/gateway/tests/test_h1_hosted.py::test_an_empty_or_listed_client_ip_is_refused[]
+    FAILED services/gateway/tests/test_h1_hosted.py::test_an_empty_or_listed_client_ip_is_refused[203.0.113.7, 198.51.100.9]
+    FAILED services/gateway/tests/test_h1_hosted.py::test_two_client_ip_headers_are_refused
+    9 failed, 27 passed in 2.36s
+MUTANT G2 an unreachable or timed-out siteverify passes: CAUGHT (exit 1)
+    ERROR    northwind_gateway.hosted:hosted.py:364 turnstile check failed: ConnectTimeout
+    ERROR    northwind_gateway.hosted:hosted.py:364 turnstile check failed: ConnectError
+    FAILED services/gateway/tests/test_h1_hosted.py::test_an_unreachable_or_timed_out_check_is_refused[failure0]
+    FAILED services/gateway/tests/test_h1_hosted.py::test_an_unreachable_or_timed_out_check_is_refused[failure1]
+    2 failed, 34 passed in 1.89s
+MUTANT G3 no session limit: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_hosted.py::test_the_session_limit_answers_429_at_message_21
+    1 failed, 35 passed in 2.10s
+MUTANT G4 no IP limit: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_hosted.py::test_the_ip_limit_answers_429_at_message_41_and_resets_next_utc_day
+    1 failed, 35 passed in 1.88s
+MUTANT G5 a refused message still spends the session's count: SPEC ERROR (old text found 0 times)
+MUTANT G6 the IP window never turns over: SPEC ERROR (old text found 0 times)
+MUTANT G7 hosted cookies lack Secure: CAUGHT (exit 1)
+    ERROR    northwind_gateway.cart:cart.py:67 cart read failed: ExceptionGroup
+    FAILED services/gateway/tests/test_h1_hosted.py::test_hosted_cookies_are_secure
+    1 failed, 35 passed in 1.96s
+MUTANT G8 hosted demo orders ignore the session: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_hosted.py::test_hosted_demo_orders_are_kept_per_session
+    FAILED services/gateway/tests/test_h1_hosted.py::test_two_signed_in_sessions_see_only_their_own_orders
+    2 failed, 34 passed in 2.20s
+MUTANT G9 no hosted length cap: CAUGHT (exit 1)
+    ERROR    northwind_assistant.tools:tools.py:361 search failed: ExceptionGroup
+    ERROR    northwind_assistant.turn:turn.py:514 first search failed: transient
+    FAILED services/gateway/tests/test_h1_hosted.py::test_the_hosted_length_cap_is_500
+    1 failed, 35 passed in 2.00s
+MUTANT G10 new sessions are not counted: CAUGHT (exit 1)
+    ERROR    northwind_gateway.cart:cart.py:67 cart read failed: ExceptionGroup
+    ERROR    northwind_gateway.cart:cart.py:67 cart read failed: ExceptionGroup
+    ERROR    northwind_gateway.cart:cart.py:67 cart read failed: ExceptionGroup
+    ERROR    northwind_gateway.cart:cart.py:67 cart read failed: ExceptionGroup
+    FAILED services/gateway/tests/test_h1_hosted.py::test_new_sessions_per_ip_per_hour
+    1 failed, 35 passed in 1.97s
+MUTANT G11 writes are not rate limited: CAUGHT (exit 1)
+    ERROR    northwind_gateway.cart:cart.py:67 cart read failed: ExceptionGroup
+    FAILED services/gateway/tests/test_h1_hosted.py::test_cart_writes_per_session_per_minute
+    1 failed, 35 passed in 1.89s
+MUTANT G12 staff reads are not rate limited: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_hosted.py::test_staff_reads_per_ip_per_minute
+    1 failed, 35 passed in 1.88s
+MUTANT G13 the session middleware never marks a new session: CAUGHT (exit 1)
+    ERROR    northwind_gateway.cart:cart.py:67 cart read failed: ExceptionGroup
+    ERROR    northwind_gateway.cart:cart.py:67 cart read failed: ExceptionGroup
+    ERROR    northwind_gateway.cart:cart.py:67 cart read failed: ExceptionGroup
+    ERROR    northwind_gateway.cart:cart.py:67 cart read failed: ExceptionGroup
+    FAILED services/gateway/tests/test_h1_hosted.py::test_new_sessions_per_ip_per_hour
+    1 failed, 35 passed in 2.20s
+MUTANT G14 a passed check is not remembered: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_hosted.py::test_a_passed_check_is_remembered_for_the_session
+    FAILED services/gateway/tests/test_h1_hosted.py::test_the_session_limit_answers_429_at_message_21
+    FAILED services/gateway/tests/test_h1_hosted.py::test_the_ip_limit_answers_429_at_message_41_and_resets_next_utc_day
+    3 failed, 33 passed in 1.94s
+MUTANT G15 a failed check is let through: CAUGHT (exit 1)
+    ERROR    northwind_gateway.hosted:hosted.py:364 turnstile check failed: ConnectTimeout
+    ERROR    northwind_gateway.hosted:hosted.py:364 turnstile check failed: ConnectError
+    FAILED services/gateway/tests/test_h1_hosted.py::test_a_failed_check_is_refused_and_not_counted
+    FAILED services/gateway/tests/test_h1_hosted.py::test_an_unreachable_or_timed_out_check_is_refused[failure0]
+    FAILED services/gateway/tests/test_h1_hosted.py::test_an_unreachable_or_timed_out_check_is_refused[failure1]
+    3 failed, 33 passed in 1.90s
+MUTANT G16 hosted demo-status left off (no hosted branch): CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_hosted.py::test_demo_status_and_healthz_need_no_client_header
+    1 failed, 35 passed in 1.86s
+MUTANT S1 the hosted gateway accepts more workers: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_serve.py::test_hosted_refuses_another_worker_count[2]
+    FAILED services/gateway/tests/test_h1_serve.py::test_hosted_refuses_another_worker_count[4]
+    FAILED services/gateway/tests/test_h1_serve.py::test_hosted_refuses_another_worker_count[0]
+    3 failed, 4 passed in 0.05s
+MUTANT S2 the entrypoint passes the configured worker count: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_serve.py::test_unhosted_ignores_web_concurrency_but_still_runs_one_worker
+    1 failed, 6 passed in 0.05s
+=== spec 2026-12-04-H-1-mutants-app.json
+runner exit 0
+MUTANT A1 the assistant reads the resting refusal as model_unavailable: CAUGHT (exit 1)
+    ERROR    northwind_assistant.turn:turn.py:403 assistant turn failed: ResultError
+    ERROR    northwind_assistant.turn:turn.py:420 assistant turn failed: model_unavailable
+    FAILED services/hosting/tests/test_h1_resting_turn.py::test_a_resting_proxy_ends_the_turn_with_the_resting_code
+    1 failed, 1 passed in 1.40s
+=== spec 2026-12-04-H-1-mutants-portal.json
+runner exit 0
+MUTANT W1 Send is never held for the check: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 3 failed) 502ms
+     Test Files  1 failed (1)
+          Tests  3 failed | 15 passed (18)
+MUTANT W2 the token is not dropped after one use: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 1 failed) 563ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 17 passed (18)
+MUTANT W3 an accepted message does not end the check: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 3 failed) 3590ms
+         × waits for a session that passed the check (the gateway refuses the handoff before) 1076ms
+     Test Files  1 failed (1)
+          Tests  3 failed | 15 passed (18)
+MUTANT W4 a Turnstile refusal does not ask for a new check: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 1 failed) 1566ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 17 passed (18)
+MUTANT W5 the resting banner shows while live: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 1 failed) 566ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 17 passed (18)
+MUTANT W6 the resting turn is worded as a replay miss: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 1 failed) 1608ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 17 passed (18)
+MUTANT S1 the token header is not sent: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 1 failed) 556ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 17 passed (18)
+MUTANT S2 403 and 429 are not read as refusals: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 2 failed) 2597ms
+     Test Files  1 failed (1)
+          Tests  2 failed | 16 passed (18)
+MUTANT S3 the refusal code is dropped: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 1 failed) 1574ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 17 passed (18)
+MUTANT D1 live is read loosely: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 1 failed) 576ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 17 passed (18)
+MUTANT D2 hosted is read loosely: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 1 failed) 564ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 17 passed (18)
+MUTANT D3 any site key is taken: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 1 failed) 567ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 17 passed (18)
+MUTANT D4 a failed status read is taken as hosted: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 1 failed) 562ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 17 passed (18)
+MUTANT T1 the script is loaded without explicit render: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 1 failed) 572ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 17 passed (18)
+MUTANT T2 the script is added on every mount: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 1 failed) 1575ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 17 passed (18)
+MUTANT T3 an expired token is kept: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 1 failed) 563ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 17 passed (18)
+=== spec 2026-12-04-H-1-mutants-infra.json
+runner exit 0
+MUTANT K1 the stack accepts the hosted key in its environment: CAUGHT (exit 1)
+            # Present at all is refused: the variable must not be passed to this container.
+    FAILED services/hosting/tests/test_h1_stack.py::test_refuses_with_the_hosted_key_in_its_environment
+    FAILED services/hosting/tests/test_h1_stack.py::test_refuses_with_an_empty_hosted_key_too
+    2 failed, 15 passed in 0.05s
+MUTANT K2 the stack runs without HOSTED: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_stack.py::test_refuses_without_hosted
+    1 failed, 16 passed in 0.05s
+MUTANT K3 the token key is not fresh (the given one is kept): CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_stack.py::test_a_given_token_key_is_replaced
+    1 failed, 16 passed in 0.05s
+MUTANT K4 the gateway is started without serve (uvicorn directly): CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_stack.py::test_starts_the_four_mcp_servers_and_the_gateway_through_serve
+    FAILED services/hosting/tests/test_h1_stack.py::test_the_turnstile_secret_reaches_the_gateway_only
+    2 failed, 15 passed in 0.05s
+MUTANT K5 a child's exit is not noticed: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_stack.py::test_any_child_exiting_stops_the_rest_and_exits_1[2]
+    FAILED services/hosting/tests/test_h1_stack.py::test_any_child_exiting_stops_the_rest_and_exits_1[3]
+    FAILED services/hosting/tests/test_h1_stack.py::test_any_child_exiting_stops_the_rest_and_exits_1[4]
+    FAILED services/hosting/tests/test_h1_stack.py::test_a_child_that_will_not_stop_is_killed
+    FAILED services/hosting/tests/test_h1_stack.py::test_the_turnstile_secret_reaches_the_gateway_only
+    10 failed, 7 passed in 0.07s
+MUTANT K6 a stubborn child is never killed: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_stack.py::test_a_child_that_will_not_stop_is_killed
+    1 failed, 16 passed in 0.05s
+MUTANT K7 one port is shared: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_stack.py::test_the_ports_are_distinct
+    1 failed, 16 passed in 0.05s
+MUTANT I1 the gateway's port is published: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_no_service_publishes_a_port
+    1 failed, 22 passed in 0.06s
+MUTANT I2 the key file is given to the app too: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_the_hosted_key_file_is_given_to_the_hosted_proxy_alone
+    1 failed, 22 passed in 0.06s
+MUTANT I3 live is on by default: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_the_hosted_proxy_is_hosted_and_live_is_off_unless_set
+    1 failed, 22 passed in 0.06s
+MUTANT I4 the ledger is off the volume: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_the_ledger_and_the_flag_live_on_a_named_volume
+    1 failed, 22 passed in 0.06s
+MUTANT I5 two gateway workers: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_the_gateway_runs_as_one_process
+    1 failed, 22 passed in 0.06s
+MUTANT I6 an arm64 platform pin: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_no_platform_is_pinned - ...
+    1 failed, 22 passed in 0.06s
+MUTANT I7 env files enter the image: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_the_dockerignore_keeps_secrets_and_git_out
+    1 failed, 22 passed in 0.06s
+MUTANT I8 git enters the image: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_the_dockerignore_keeps_secrets_and_git_out
+    1 failed, 22 passed in 0.06s
+MUTANT I9 Caddy buffers the SSE stream: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_caddy_streams_api_and_allows_turnstile_only
+    1 failed, 22 passed in 0.06s
+MUTANT I10 the reset takes the volumes down: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_the_reset_restarts_the_app_only_at_four_utc
+    1 failed, 22 passed in 0.06s
+MUTANT I11 the app runs as root: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_the_python_image_runs_unprivileged_and_copies_only_the_context
+    1 failed, 22 passed in 0.06s
+MUTANT I12 the app records: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_the_app_is_hosted_and_reaches_the_hosted_proxy
+    FAILED services/hosting/tests/test_h1_infra.py::test_nothing_records - Assert...
+    2 failed, 21 passed in 0.06s
+=== spec 2026-12-04-H-1-mutants-review.json
+runner exit 0
+MUTANT R1 the runner gate's checks are skipped: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_request_the_runner_would_refuse_never_goes_live[<lambda>-field]
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_request_the_runner_would_refuse_never_goes_live[<lambda>-content]
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_beta_the_runner_would_refuse_never_goes_live
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_query_the_runner_would_refuse_never_goes_live
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_body_with_duplicate_keys_never_goes_live
+    8 failed, 36 passed in 0.18s
+MUTANT R2 server tools pass the gate: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_request_the_runner_would_refuse_never_goes_live[<lambda>-tool]
+    1 failed, 43 passed in 0.16s
+MUTANT R3 the leak scan uses the whole key: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_the_public_key_prefix_alone_is_no_leak
+    1 failed, 43 passed in 0.16s
+MUTANT R4 a leak does not set the flag file: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_leak_sets_the_off_flag_so_a_restart_stays_off
+    1 failed, 43 passed in 0.17s
+MUTANT R5 only httpx errors are caught upstream: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_any_upstream_failure_keeps_the_worst_case_and_answers_the_envelope
+    1 failed, 43 passed in 0.21s
+MUTANT R6 a ledger OSError is not mapped: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_ledger_write_that_fails_rests_and_never_calls_upstream
+    1 failed, 43 passed in 0.22s
+MUTANT R7 ANTHROPIC_ variables are let in: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_stack.py::test_refuses_any_anthropic_credential[extra0]
+    FAILED services/hosting/tests/test_h1_stack.py::test_refuses_any_anthropic_credential[extra1]
+    2 failed, 15 passed in 0.05s
+MUTANT R8 key-shaped values are let in: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_stack.py::test_refuses_any_anthropic_credential[extra2]
+    1 failed, 16 passed in 0.05s
+MUTANT R9 every child gets the Turnstile secret: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_stack.py::test_the_turnstile_secret_reaches_the_gateway_only
+    1 failed, 16 passed in 0.05s
+MUTANT R10 the handoff needs no checked session: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_a_handoff_from_an_unchecked_session_is_refused
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_a_turnstile_token_on_the_handoff_itself_is_not_taken
+    2 failed, 16 passed in 0.61s
+MUTANT R11 the handoff spends no message: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_a_handoff_spends_one_message_from_the_session_budget
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_a_handoff_spends_one_message_from_the_ip_budget
+    2 failed, 16 passed in 0.61s
+MUTANT R12 hosted shopper turns are not capped: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_a_hosted_shopper_turn_is_capped_at_the_hosted_length
+    1 failed, 17 passed in 0.60s
+MUTANT R13 hosted signed-in handoffs share the shopper identity: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_a_signed_in_handoff_identity[1-session]
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_two_hosted_signed_in_sessions_get_their_own_case
+    2 failed, 16 passed in 0.61s
+MUTANT R14 IPv6 counted by the full address: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_client_key - Asse...
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_one_ipv6_64_shares_one_daily_budget
+    2 failed, 16 passed in 0.61s
+MUTANT R15 siteverify gets the /64 key: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_siteverify_gets_the_visitors_own_address
+    1 failed, 17 passed in 0.61s
+MUTANT R16 the status is never cached: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_the_status_asks_the_proxy_at_most_once_per_window
+    1 failed, 17 passed in 0.59s
+MUTANT R17 web also reaches the hosted proxy: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_every_service_is_on_exactly_its_networks
+    FAILED services/hosting/tests/test_h1_infra.py::test_only_the_app_reaches_the_hosted_proxy_and_the_database
+    2 failed, 21 passed in 0.06s
+MUTANT R18 the llm network has internet: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_the_pair_networks_are_internal_and_each_egress_has_one_service
+    1 failed, 22 passed in 0.06s
+MUTANT R19 no body limit in Caddy: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_caddy_streams_api_and_allows_turnstile_only
+    1 failed, 22 passed in 0.06s
+MUTANT R20 Talk to a person before the check: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 2 failed) 490ms
+         × waits for a session that passed the check (the gateway refuses the handoff before) 7ms
+     Test Files  1 failed (1)
+          Tests  2 failed | 16 passed (18)
+=== spec 2026-12-04-H-1-mutants-rereview.json
+runner exit 0
+MUTANT N1 no hosted transcript total: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_a_hosted_transcript_is_capped_in_total_whatever_the_roles_say
+    1 failed, 17 passed in 0.62s
+MUTANT N1b the total counts shopper turns only: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_a_hosted_transcript_is_capped_in_total_whatever_the_roles_say
+    1 failed, 17 passed in 0.61s
+MUTANT N2 every status request reads the proxy: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_status_requests_at_once_share_one_proxy_read
+    1 failed, 17 passed in 0.61s
+MUTANT N2b a failed read is reused: CAUGHT (exit 1)
+    FAILED services/gateway/tests/test_h1_review_fixes.py::test_a_failed_shared_read_does_not_stick
+    1 failed, 17 passed in 0.62s
+MUTANT N9 a test prefix goes live: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_test_prefix_never_goes_live[/_t/some-test]
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_test_prefix_never_goes_live[/_t/b64.c29tZS10ZXN0]
+    FAILED services/hosting/tests/test_h1_proxy.py::test_a_test_prefix_never_goes_live[/_t/]
+    3 failed, 41 passed in 0.18s
+MUTANT N10 the directory is not synced: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_the_off_flag_and_its_directory_entry_are_synced
+    1 failed, 43 passed in 0.17s
+MUTANT N10b the flag file is not synced: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_proxy.py::test_the_off_flag_and_its_directory_entry_are_synced
+    1 failed, 43 passed in 0.17s
+MUTANT N11 the handoff ignores turnstile_required: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 1 failed) 1581ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 17 passed (18)
+MUTANT N11b the chat keeps the old check: CAUGHT (exit 1)
+     ❯ src/hosted.test.tsx (18 tests | 1 failed) 1578ms
+     Test Files  1 failed (1)
+          Tests  1 failed | 17 passed (18)
+=== spec 2026-12-04-H-1-mutants-config.json
+runner exit 0
+MUTANT C1 HOSTED=1 is not required: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_tw_hosting.py::test_only_hosted_1_starts_the_proxy[0]
+    FAILED services/hosting/tests/test_h1_tw_hosting.py::test_only_hosted_1_starts_the_proxy[true]
+    FAILED services/hosting/tests/test_h1_tw_hosting.py::test_only_hosted_1_starts_the_proxy[yes]
+    FAILED services/hosting/tests/test_h1_tw_hosting.py::test_only_hosted_1_starts_the_proxy[]
+    FAILED services/hosting/tests/test_h1_tw_hosting.py::test_only_hosted_1_starts_the_proxy[2]
+    6 failed, 45 passed in 0.27s
+MUTANT C2 record mode is not refused: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_config.py::test_record_mode_is_refused
+    FAILED services/hosting/tests/test_h1_tw_hosting.py::test_record_mode_is_refused_even_with_live_on
+    2 failed, 49 passed in 0.27s
+MUTANT C3 a write path inside a checkout is not refused: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_config.py::test_a_write_path_inside_a_checkout_is_refused[HOSTED_LEDGER_PATH]
+    FAILED services/hosting/tests/test_h1_config.py::test_a_write_path_inside_a_checkout_is_refused[HOSTED_STORE_DIR]
+    FAILED services/hosting/tests/test_h1_tw_hosting.py::test_the_repo_itself_is_refused_for_ledger_and_store_and_nothing_is_created
+    3 failed, 48 passed in 0.26s
+MUTANT C4 a worktree .git file is not a checkout: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_config.py::test_a_worktree_dot_git_file_counts_as_a_checkout
+    FAILED services/hosting/tests/test_h1_config.py::test_this_repo_is_a_checkout
+    FAILED services/hosting/tests/test_h1_tw_hosting.py::test_the_repo_itself_is_refused_for_ledger_and_store_and_nothing_is_created
+    3 failed, 48 passed in 0.26s
+MUTANT C5 only the path itself is checked, not its parents: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_config.py::test_a_write_path_inside_a_checkout_is_refused[HOSTED_LEDGER_PATH]
+    FAILED services/hosting/tests/test_h1_config.py::test_a_write_path_inside_a_checkout_is_refused[HOSTED_STORE_DIR]
+    FAILED services/hosting/tests/test_h1_config.py::test_a_worktree_dot_git_file_counts_as_a_checkout
+    FAILED services/hosting/tests/test_h1_config.py::test_this_repo_is_a_checkout
+    FAILED services/hosting/tests/test_h1_tw_hosting.py::test_the_repo_itself_is_refused_for_ledger_and_store_and_nothing_is_created
+    5 failed, 46 passed in 0.26s
+MUTANT C6 the ledger takes no flock: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[daily]
+    FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[total]
+    FAILED services/hosting/tests/test_h1_ledger.py::test_reserve_waits_for_a_lock_held_by_anyone_else
+    3 failed, 1 passed in 0.21s
+
+## 12. The staff console off-switch (L9, the user's decision 2026-12-05; spec 2026-12-04-H-1-mutants-infra.json, I13)
+
+MUTANT I13 the staff console is fixed on: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_the_staff_console_has_a_settings_file_off_switch
+    1 failed, 23 passed in 0.05s
+
+## 13. GitHub CI hang: a test removed and one bounded (the user's decision, stop 5, 2026-12-05)
+
+GitHub's python job (job 145509782229) hung at 99% for 25 minutes and was cancelled at the 35-minute limit. At the
+cancel GitHub killed 7 python processes beyond the 4 xdist workers, which matches
+test_h1_tw_hosting.py::test_parallel_processes_at_the_cap_never_cross_it (spawn Pool(6)). It passed locally.
+The user removed it: a race catches a missing flock only by chance (see §10, where it passed with no flock), and
+C6 is caught without it. Every other new H-1 test was checked for processes or pools: the stack tests use fake
+children only; test_h1_resting_turn.py starts the real CLI, so its turn now has a hard 120 s bound
+(asyncio.wait_for, with the stream closed so the SDK stops the CLI). C6 re-run without the removed test (spec
+2026-12-04-H-1-mutants-config.json), and T1 shrinks the bound to show it fires (spec
+2026-12-05-H-1-mutants-ci-hang.json):
+
+MUTANT C6 the ledger takes no flock: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[daily]
+    FAILED services/hosting/tests/test_h1_ledger.py::test_reserve_waits_for_a_lock_held_by_anyone_else
+    2 failed, 1 passed in 0.11s
+MUTANT T1 the CLI turn's bound fires (timeout 0.01 s): CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_resting_turn.py::test_a_resting_proxy_ends_the_turn_with_the_resting_code
+    1 failed, 1 passed in 0.83s

@@ -83,7 +83,11 @@ INSUFFICIENT_EVIDENCE = (
     "a bit more about what you're looking for?"
 )
 
-ErrorCode = Literal["retrieval_failed", "model_unavailable", "replay_miss", "internal"]
+# H-1: `resting` is the hosted demo's proxy saying no live call can be made now (live off, a cap
+# reached, no ledger) and nothing recorded matched. Its own code, so the portal can say so.
+ErrorCode = Literal["retrieval_failed", "model_unavailable", "replay_miss", "resting", "internal"]
+# The hosted proxy's fixed refusal text (`northwind_hosting.proxy.RESTING`, pinned equal in a test).
+RESTING_TEXT = "the live demo is resting"
 # Row #36 PR 2: who reads the answer. A partner agent (A2A) has no bag, checkout or screen.
 Surface = Literal["portal", "partner"]
 
@@ -266,6 +270,8 @@ def _result_error(result: ResultMessage) -> ErrorCode | None:
         return None
     if "cassette miss" in (result.result or ""):
         return "replay_miss"
+    if RESTING_TEXT in (result.result or ""):
+        return "resting"
     return "model_unavailable"
 
 

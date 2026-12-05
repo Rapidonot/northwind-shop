@@ -12,7 +12,7 @@ prompt, a tool argument, a tool result or a log, so no random value reaches the 
   key for two purposes is accepted for the lab under the per-purpose-keys open item (#10 L7, #10b
   L3).
 - It is `HttpOnly`, `SameSite=Strict` and `Path=/api`. It has no `Secure` flag, because the lab
-  serves plain HTTP on localhost.
+  serves plain HTTP on localhost, except with `HOSTED=1` (H-1), where the site is HTTPS.
 - Only `SESSION_PATHS` get a session, so the health check needs no key.
 - Without the key, a request gets no session, which fails closed: the cart tools refuse
   (`session_required`) and GET /api/cart answers 503. The key is read again on the next request.
@@ -58,6 +58,11 @@ PR2_PATHS = (
     "/api/checkout/summary",
     "/api/checkout/pay",
 )
+# H-1 (decision 0030): the hosted demo's switch, read on every request. Hosted, the cookies are
+# `Secure` (the site is HTTPS behind Cloudflare), and a newly issued session is marked in the
+# request's state for `hosted.HostedLimits` (new sessions per IP per hour).
+HOSTED_ENV = "HOSTED"
+ISSUED_STATE_KEY = "northwind_session_issued"
 SESSION_PATHS = ("/api/chat", "/api/cart", SIGNIN_PATH, HANDOFF_PATH, *SHOP_PATHS, *PR2_PATHS)
 LABEL = b"northwind-session-v1"
 # Row #27 (CHK-06): the demo sign-in.
@@ -91,6 +96,15 @@ def verified(key: bytes, value: str) -> str | None:
     return session if hmac.compare_digest(_mac(key, session), mac) else None
 
 
+def hosted_on() -> bool:
+    """H-1: read on every request, so the switch never sticks."""
+    return os.environ.get(HOSTED_ENV) == "1"
+
+
+def _cookie_attributes() -> str:
+    return "HttpOnly; SameSite=Strict; Path=/api" + ("; Secure" if hosted_on() else "")
+
+
 def demo_signin_enabled() -> bool:
     """Read on every request, so the flag never sticks."""
     return os.environ.get(DEMO_SIGNIN_ENV) == "1"
@@ -117,7 +131,7 @@ def verified_shopper(key: bytes, session: str, value: str) -> str | None:
 
 def shopper_cookie_header(key: bytes, session: str, shopper: str) -> tuple[bytes, bytes]:
     signed = sign_shopper(key, session, shopper)
-    value = f"{SHOPPER_COOKIE}={signed}; HttpOnly; SameSite=Strict; Path=/api"
+    value = f"{SHOPPER_COOKIE}={signed}; {_cookie_attributes()}"
     return (b"set-cookie", value.encode("ascii"))
 
 
@@ -147,7 +161,7 @@ def _cookie_value(scope: Scope, name: str = COOKIE) -> str:
 
 
 def set_cookie_header(key: bytes, session: str) -> tuple[bytes, bytes]:
-    value = f"{COOKIE}={sign(key, session)}; HttpOnly; SameSite=Strict; Path=/api"
+    value = f"{COOKIE}={sign(key, session)}; {_cookie_attributes()}"
     return (b"set-cookie", value.encode("ascii"))
 
 
@@ -187,6 +201,8 @@ def session_middleware(app: ASGIApp, key: Callable[[], bytes] | None = None) -> 
             session = secrets.token_hex(16)
         state: dict[str, Any] = dict(scope.get("state") or {})
         state[STATE_KEY] = session
+        if issue and hosted_on():  # H-1: only hosted, so nothing else's state changes
+            state[ISSUED_STATE_KEY] = True
         if not issue and demo_signin_enabled():  # row #27: a new session has no sign-in yet
             sent = _cookie_value(scope, SHOPPER_COOKIE)
             shopper = verified_shopper(cookie_key, session, sent) if sent else None

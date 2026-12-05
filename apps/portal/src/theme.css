@@ -1060,6 +1060,20 @@ p {
   gap: 8px;
 }
 
+/* H-1: the hosted demo's "resting" banner and its Turnstile check, beside the input. */
+.chat-resting,
+.chat-check {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--ink);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.chat-check .chat-note {
+  margin: 0 0 6px;
+}
+
 /* OPS-1 part 2: the public-demo notice, beside the input, only when the gateway sends one. */
 .chat-demo-notice {
   margin: 0 0 8px;

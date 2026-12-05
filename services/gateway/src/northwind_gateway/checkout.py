@@ -347,7 +347,9 @@ class CheckoutDesk:
     def hold_bag(self, shopper: str, session: str, order: Order) -> None:
         self.unemptied.setdefault((shopper, session), []).append(order)
 
-    def escalate_unfinished(self, order: Order, summary: Summary) -> None:
+    def escalate_unfinished(
+        self, order: Order, summary: Summary, session: str | None = None
+    ) -> None:
         """Re-review N2: an order whose placement raised is escalated in the desk's own store (for a
         person) and shown on hold in the shopper's history, so the refusal that names it never
         points at an order the shopper can't see."""
@@ -356,9 +358,11 @@ class CheckoutDesk:
             self.orders.orders[order.order_id] = replace(
                 stored, status=OrderStatus.ESCALATED, escalation="placement_error"
             )
-        if not any(o["order_id"] == order.order_id for o in demo_orders().of(order.shopper_id)):
+        placed = demo_orders().of(order.shopper_id, session)
+        if not any(o["order_id"] == order.order_id for o in placed):
             demo_orders().record(
                 shopper=order.shopper_id,
+                session=session,
                 order_id=order.order_id,
                 placed_on=_now().date().isoformat(),
                 status="on_hold",
@@ -643,7 +647,7 @@ async def pay(
             # fixed envelope, never a bare 500. The order stays in the desk for a person.
             log.error("checkout placement failed: %s", type(error).__name__)
             desk.hold_bag(shopper, caller.session or "", order)
-            desk.escalate_unfinished(order, shown)
+            desk.escalate_unfinished(order, shown, caller.session)
             status = 503
             content = {
                 "isError": True,
@@ -669,6 +673,7 @@ async def _outcome(
     placed = result.outcome == "placed"
     demo_orders().record(
         shopper=order.shopper_id,
+        session=caller.session,
         order_id=order.order_id,
         placed_on=_now().date().isoformat(),
         status="confirmed" if placed else "on_hold",

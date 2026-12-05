@@ -5,6 +5,11 @@ does not see them (a known limit, decision 0027). Each is held by the shopper it
 the allow-listed fields of `list_orders` only: no token, address, amount moved or escalation reason.
 `checkout.py` records them; `orders.py` reads them. Neither this module nor `orders.py` can place,
 pay or confirm anything.
+
+H-1 (decision 0030): on the hosted demo every visitor signs in as the same synthetic shopper, so
+with `HOSTED=1` an order is held by (shopper, session): a visitor sees only the orders their own
+session placed. With it off, the session is ignored and nothing changes. The console (`everyone`)
+gets the shopper only, never a session id.
 """
 
 from __future__ import annotations
@@ -16,20 +21,28 @@ from dataclasses import dataclass, field
 from functools import cache
 from typing import Any
 
+from northwind_gateway.session import hosted_on
+
 # The same plain words as mcp-orders' `STATUS_WORDING` for the two statuses a demo order can have
 # (pinned equal by `test_sa01_pr2_orders.py`).
 STATUS_TEXT: Mapping[str, str] = {"confirmed": "not yet with the carrier", "on_hold": "on hold"}
 
 
+def _owner(shopper: str, session: str | None) -> tuple[str, str | None]:
+    """Hosted: the shopper and the session; otherwise the shopper alone (as before H-1)."""
+    return (shopper, session if hosted_on() else None)
+
+
 @dataclass
 class DemoOrders:
-    _by_shopper: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    _by_shopper: dict[tuple[str, str | None], list[dict[str, Any]]] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
     def record(
         self,
         *,
         shopper: str,
+        session: str | None = None,
         order_id: str,
         placed_on: str,
         status: str,
@@ -55,7 +68,7 @@ class DemoOrders:
             "demo": True,
         }
         with self._lock:
-            self._by_shopper.setdefault(shopper, []).append(entry)
+            self._by_shopper.setdefault(_owner(shopper, session), []).append(entry)
 
     def everyone(self) -> list[tuple[str, dict[str, Any]]]:
         """OPS-1: every shopper's demo orders, as (shopper, copy of the entry), for the read-only
@@ -64,13 +77,13 @@ class DemoOrders:
         with self._lock:
             return [
                 (shopper, copy.deepcopy(entry))
-                for shopper, entries in self._by_shopper.items()
+                for (shopper, _session), entries in self._by_shopper.items()
                 for entry in entries
             ]
 
-    def of(self, shopper: str) -> list[dict[str, Any]]:
+    def of(self, shopper: str, session: str | None = None) -> list[dict[str, Any]]:
         with self._lock:
-            return [dict(entry) for entry in self._by_shopper.get(shopper, [])]
+            return [dict(entry) for entry in self._by_shopper.get(_owner(shopper, session), [])]
 
 
 @cache
