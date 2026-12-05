@@ -173,6 +173,24 @@ copy, or ask for a follow-up row to commit the digests.
   `hosted-key.env`, `C up -d hosted-proxy`, then remove the off-switch (above). `blocked-key-noflag` means the
   flag could not be written: live is still off until a restart, so rotate before anything restarts the proxy.
 
+### The public staff console and what visitors type
+
+The staff console (`/staff`) is public, with decision 0029's notice, and it shows what visitors type: on a public
+site that is real data, not synthetic (your decision, 2026-12-05; decision 0030). It is kept in the demo store
+volume until you purge it.
+
+- **Console off:** add `DEMO_STAFF_DASHBOARD=0` to `/etc/northwind/compose.env`, then `C up -d app`. Every staff
+  path then answers 404 and nothing more is written to the store. **On again:** remove the line (the default is
+  on), then `C up -d app`. Either way the restart also clears carts, conversations and limits, as the daily reset
+  does.
+- **Empty the demo store** (what `make demo-purge` runs). Stop the gateway first, since a running one would keep
+  writing after the purge:
+  ```
+  C stop app
+  C run --rm --no-deps app python -m northwind_gateway.demo_purge   # prints the counts, asks you to type: purge
+  C start app
+  ```
+
 ## 9. Daily reset at 04:00 UTC
 
 ```
@@ -181,8 +199,8 @@ sudo systemctl daemon-reload && sudo systemctl enable --now northwind-reset.time
 systemctl list-timers northwind-reset.timer      # next run 04:00 UTC
 ```
 The reset restarts only the `app` container. That clears carts, conversations, demo orders, Pay (demo) stock and
-the message limits. The ledger, the off-switch and the demo store (on volumes) stay. Emptying the demo store is
-`make demo-purge`, by hand, as today.
+the message limits. The ledger, the off-switch and the demo store (on volumes) stay. Emptying the demo store is by
+hand, in §8 ("Empty the demo store").
 
 ## 10. Updating
 

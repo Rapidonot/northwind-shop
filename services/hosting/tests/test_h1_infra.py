@@ -119,6 +119,14 @@ def test_the_hosted_proxy_is_hosted_and_live_is_off_unless_set(compose: dict[str
     assert env["HOSTED_TOTAL_CAP_USD"] == f"${{HOSTED_TOTAL_CAP_USD:-{DEFAULT_TOTAL_CAP_USD:g}}}"
 
 
+def test_the_staff_console_has_a_settings_file_off_switch(compose: dict[str, Any]) -> None:
+    """L9, the user's decision (2026-12-05): the console stays public with its notice, and
+    `DEMO_STAFF_DASHBOARD=0` in the settings file turns it off at the next `app` restart."""
+    env = env_of(services(compose)["app"])
+    assert env["DEMO_STAFF_DASHBOARD"] == "${DEMO_STAFF_DASHBOARD:-1}"
+    assert env["DEMO_STORE_DIR"] == "/var/lib/northwind/demo-store"
+
+
 def _mounts(service: dict[str, Any]) -> dict[str, str]:
     out: dict[str, str] = {}
     for volume in service.get("volumes", []):

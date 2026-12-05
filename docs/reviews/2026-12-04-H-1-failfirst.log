@@ -963,3 +963,9 @@ MUTANT C6 the ledger takes no flock: CAUGHT (exit 1)
     FAILED services/hosting/tests/test_h1_ledger.py::test_parallel_calls_at_the_cap_never_cross_it[total]
     FAILED services/hosting/tests/test_h1_ledger.py::test_reserve_waits_for_a_lock_held_by_anyone_else
     3 failed, 1 passed in 0.21s
+
+## 12. The staff console off-switch (L9, the user's decision 2026-12-05; spec 2026-12-04-H-1-mutants-infra.json, I13)
+
+MUTANT I13 the staff console is fixed on: CAUGHT (exit 1)
+    FAILED services/hosting/tests/test_h1_infra.py::test_the_staff_console_has_a_settings_file_off_switch
+    1 failed, 23 passed in 0.05s

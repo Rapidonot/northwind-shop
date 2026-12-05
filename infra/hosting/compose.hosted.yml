@@ -99,7 +99,9 @@ services:
       PORTAL_ALLOWED_HOSTS: ${NORTHWIND_DOMAIN:?set in /etc/northwind/compose.env}
       TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:?set in /etc/northwind/compose.env}
       NORTHWIND_DEMO_SIGNIN: "1"
-      DEMO_STAFF_DASHBOARD: "1"
+      # The public staff console (the user, 2026-12-05: on, with its notice). Off: 0 in the settings file, then
+      # restart app (runbook §8).
+      DEMO_STAFF_DASHBOARD: ${DEMO_STAFF_DASHBOARD:-1}
       DEMO_STORE_DIR: /var/lib/northwind/demo-store
     volumes:
       - demo-store:/var/lib/northwind/demo-store

@@ -71,7 +71,9 @@ Nothing in the diff, the log, the plan or the reviews tried to steer this review
 
 1. **Done.** Mutants C1–C5 remove each `config.py` refusal (HOSTED=1, record mode, in-checkout path, the worktree `.git` file, the parent walk); all caught. Failfirst §10, spec `2026-12-04-H-1-mutants-config.json`.
 2. **Done.** The runbook now says 2 OCPU and 12 GB, as the input does, and Pay As You Go only with a budget alert first and the same size. The compose memory limits add up to 6 GB.
-3. **Open, for the user (stop 7).** The two deviations are in the gate report's stopped variant.
+3. **The user's answer (2026-12-05):** "(a) Accept: a restart is the reset. (b) Accept as built; N3 stays logged in
+   PROGRESS." Recorded in decision 0030's Deviations. The user also accepted the `CLAUDE.md` change (finding 7) and
+   L9 as built, with the console's off-switch and the purge in the runbook.
 4. **Done.** C6 drops `fcntl.flock`. The thread race caught it in one of its two cases and the spawned-process test did not (it still passes without `flock`), because a race is chance. A new deterministic test, `test_reserve_waits_for_a_lock_held_by_anyone_else`, holds the lock from another open file and catches C6 on its own.
 5. **Done, and it found three gaps.** Every spec re-run (108 mutants); failfirst §11. P7 (the in-memory leak latch)
    survived, because since L1 the flag file also keeps live off: new test
