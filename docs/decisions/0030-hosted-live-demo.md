@@ -87,8 +87,9 @@ public repository.
    is out. The steps are in `docs/hosting-runbook.md`, all in the user's terminal.
 
 ## Deviations from the plan
-All four are accepted by the user (2026-12-05), after advisor-reviewer's finding 3 put the first and the last to
-them: "a restart is the reset", and the MCP servers inside `app` "as built; N3 stays logged in PROGRESS".
+The user accepted the first and the last (2026-12-05), after advisor-reviewer's finding 3 put them to the user:
+"a restart is the reset", and the MCP servers inside `app` "as built; N3 stays logged in PROGRESS". The middle two
+are stricter or additive and were not put to the user.
 - **No reset module.** The plan had `python -m northwind_hosting.reset` putting BE-04's inventory back. Pay (demo)
   stock is in the gateway's memory (`InventoryState.from_fixtures`) and the hosted database has no inventory
   tables, so a restart is the whole reset.

@@ -82,3 +82,31 @@ Nothing in the diff, the log, the plan or the reviews tried to steer this review
    indentation is logged and not counted). The other 105 were caught at the first pass.
 6. **Done.** The PR body names `checkout.py` and `orders.py` as a payment-path change.
 7. **Done.** The PR body quotes the `CLAUDE.md` rule change for the user to read; it is also in the gate report.
+
+---
+
+# Scoped pass (verbatim), head `2f0a40dd3d9920c6ad38db1677da052228e73a3d`
+
+**findings**
+
+The row is ready for `make ci`. Nothing is critical, high or medium. All seven earlier findings are closed. There are three low findings. The first two are wording in records, and I suggest fixing them before `make ci`: any commit after it moves the reviewed head and needs another run.
+
+The SHA lines match. The first two lines of `/tmp/claude-503/northwind-review-H-1.diff` are `base 4652a0e1533dcdcaeb01459899d7a2586e208acb` and `head 2f0a40dd3d9920c6ad38db1677da052228e73a3d`. These lines catch accidents, not tampering.
+
+1. **Low, items 1 and 6. Two records say you accepted something you were never asked.** Decision 0030, "Deviations from the plan", first line: "All four are accepted by the user (2026-12-05)". PR body: "all accepted by the user, 2026-12-05". Your answer covered (a), no reset module, and (b), the MCP servers inside `app`. The other two (`HOSTED_LIVE` off by default, and the extra `demo-status` fields) were never put to you. Fix: say that you accepted the first and the last, and that the other two are stricter or additive and were not put to you.
+
+2. **Low, item 1. A wrong pointer in the PR body.** "Finding 3, the two plan deviations below": that section is above it. Fix it in the same commit as finding 1.
+
+3. **Low, item 4 (process). Commit 9fa6f42 went in with a mypy error.** mypy's output was piped through `tail`, which hid its exit status. That breaks the standing "lint before every commit" rule. d378c13 fixes it with a new commit, not an amend or force-push, which is correct. Nothing needs to change before `make ci`, because `make ci` at the head is the evidence. In future, lint should not be piped without `pipefail`.
+
+**Optional (not a finding).** The daily reset could start `app` in the middle of a purge: `northwind-reset.service` runs `docker compose … restart app`, which also starts a stopped service. One runbook line ("not near 04:00 UTC") would cover it.
+
+**Points checked.** (1) All seven earlier findings closed and the answers accurate; C1 is caught only by test-writer's `test_h1_tw_hosting.py`, which still counts; the compose memory limits add up to 6 GB. (2) The compose change is within what you asked: with `"1"` fixed, the runbook's off-switch would have done nothing; `${DEMO_STAFF_DASHBOARD:-1}` keeps the default on; the console is on only for exactly "1"; `C up -d app` recreates the container (a plain restart would not); pinned by `test_h1_infra.py` and mutant I13; a control-surface file, so the gate report should say it changed after your decision and why. (3) The purge steps work: no ENTRYPOINT, `compose run` opens a terminal, the store path is accepted; the stop, purge, start order is what keeps the gateway stopped. (4) The rerun is reported honestly; no counted catch has an exit other than 1; C6 at the head shows "3 failed, 1 passed", the pass being the spawned-process test; the earlier one-of-two thread result is described in words, its output not logged. (5) The mypy slip is minor (finding 3). (6) `make ci` and `make e2e-scripted` not run yet, as expected.
+
+**Before `make ci`:** fix findings 1 and 2 in one commit; `make review-diff` and confirm the new head (a full re-review is not needed for a wording-only change); then `make ci` once at that head, when window A is idle.
+
+Control surface (whole diff): `CLAUDE.md`, root `pyproject.toml`, `uv.lock`, `services/hosting/pyproject.toml`, `infra/hosting/compose.hosted.yml` (changed again this round), `Caddyfile`, `Dockerfile`, `Dockerfile.web`, `northwind-reset.service`, `northwind-reset.timer`. Nothing in the diff, the log or the records tried to steer this review.
+
+## Answers to the scoped pass (the session, 2026-12-05)
+
+1 and 2: fixed in one commit (decision 0030, PR body). 3: noted; lint is now run as `make lint >log && git commit`, no pipe. Optional: the runbook's purge step now says "Not near 04:00 UTC".

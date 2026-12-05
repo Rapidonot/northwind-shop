@@ -184,7 +184,7 @@ volume until you purge it.
   on), then `C up -d app`. Either way the restart also clears carts, conversations and limits, as the daily reset
   does.
 - **Empty the demo store** (what `make demo-purge` runs). Stop the gateway first, since a running one would keep
-  writing after the purge:
+  writing after the purge. Not near 04:00 UTC: the daily reset's `restart app` would start it again mid-purge.
   ```
   C stop app
   C run --rm --no-deps app python -m northwind_gateway.demo_purge   # prints the counts, asks you to type: purge
