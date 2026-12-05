@@ -341,3 +341,7 @@ change that prompt), so those 2 stay and 30 old ones go. A first replay without 
 (search ValueError: fastembed tried huggingface.co), the session's mistake, not the cassettes': make sets
 the path, a bare pytest does not. With it: replay 28 passed; redteam fixture readers 197 passed; smoke
 fixture readers 411 passed (redteam's surface pin included); scan clean.
+W3 assistant-cart: $57.040650 before, $57.098229 after: +$0.057579 (RUN_BUDGET 0.75). make record: 1 passed,
+11 calls recorded, no hits, so all 12 old cassettes go. Replay on the new ones alone: 1 passed; cart fixture
+readers (5 files): 217 passed, 1 xfailed (test_chk07_recorded_status return_damaged#2, the known non-strict
+pre-tool narration xfail, d43468d); scan clean.
