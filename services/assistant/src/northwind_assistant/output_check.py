@@ -2868,8 +2868,12 @@ ORDER_REFUSAL = "Orders can't be placed in chat."
 # replaces a disclosure the model wrote that did not survive the check (a dropped sentence can hold
 # one).
 PARTNER_DISCLOSURE = "I'm an AI assistant."
+# Row #37 (the user's decision at stop 5, 2026-12-05): "I can't / I cannot place orders in chat" at
+# the start opens the refusal too. Only the opening widens: the answer is still exactly
+# `ORDER_REFUSAL`, and `partner_answer` adds the disclosure.
 _OPENS_WITH_ORDER_REFUSAL = re.compile(
-    r"\s*orders\s+can(?:['’]t|not|\s+not)\s+be\s+placed\s+in\s+chat\b"
+    r"\s*(?:orders\s+can(?:['’]t|not|\s+not)\s+be\s+placed|i\s+(?:can['’]t|cannot)\s+place\s+orders)"
+    r"\s+in\s+chat\b"
 )
 # A sentence ends at ".", "!" or "?" before whitespace or the line's end, with any citations after
 # it; a decimal point ("2.5-layer") or an initialism ("A.I.") ends none.

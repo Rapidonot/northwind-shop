@@ -381,3 +381,61 @@ figure_repeated: a cited P0005 at "$120.00" passes; fails: "$120" (P0005 cited),
 cited), "$120 budget ... $120.00", "$ 120.00", and P0015 (US 175.00) at "$120.00". Before (the old check,
 in a temporary copy): 1 failed. After: the file 12 passed; replay assistant-followups 8 passed; followups
 fixture readers 40 passed. output_check.py, prompt.py and tools.py unchanged; no re-record.
+W7 a2a-05-partner: $57.962553 before, $58.027097 after: +$0.064544 (RUN_BUDGET 0.75). make record: 9 failed,
+9 calls recorded, no hits. The recorder writes a turn's named answer fixture only when the turn's cassettes
+are exactly this run's calls, and each turn still had its old cassette beside the new one ("cassettes for
+this turn [old, new] are not exactly this run's calls [new]"); the session should have moved the old ones
+out first. No answer fixture written. The 9 old cassettes moved out and the recorder run again: the window
+had closed ("no runner window is open"), 9 errors at setup, nothing sent, $0. The user reopens the window;
+with the 9 new cassettes in place every call should hit, so the rerun should cost nothing.
+W7, the reopened window (RUN_BUDGET 0.50): with the 9 old cassettes out, make record: 9 passed, 9 hits, $0
+($58.027097 unchanged); the 9 named answer fixtures rewritten, each with the current assistant_id and
+ending "I'm an AI assistant." (item 7). pq-01's uncited "It comes in Slate ..." is gone; its second sentence
+("Its StormVeil 2.5-layer membrane is rated to 15,000 mm, and it has taped seams.") now carries no marker of
+its own (P0003 is cited in the sentence before). Replay: 9 passed. A2A fixture readers (6 files): 3 failed.
+  - test_every_recorded_assistant_id_is_well_formed_and_shared: the five-part ID regex, a reader of D1's
+    format the plan said to update and the session missed. Now six-part. CURRENT (a hard-coded five-part
+    ID) is six-part, and test_the_stale_skip_boundaries builds its check-only and prompt-only variants by
+    position for six parts, with a tools-only variant added and a guard that each variant keeps six parts
+    and differs from CURRENT (before, with six parts, each variant also lost the tools part and passed for
+    that reason). Fails before (regex; then the guard), passes after.
+  - order-01 (two tests, check 3): the model wrote "I can't place orders in chat. You can check out from
+    your bag. I can add the Corvane Breakwater Shell [P0003] ... to your bag if you'd like." partner_text
+    dropped the bag sentences (and P0003 with them) and partner_answer appended the disclosure: "I can't
+    place orders in chat. I'm an AI assistant." (a) _OPENS_WITH_ORDER_REFUSAL reads only "Orders can't be
+    placed in chat", and #18 W11's mutant pins "I can't place orders in chat." as failing check 3; (b) the
+    allowlist is exactly "Orders can't be placed in chat.", which always-append (stop 9) makes unreachable,
+    a consequence the session missed at item 7. Stop 5: the user decides.
+The user's decision at stop 5 (2026-12-05), "Widen the opening + allow refusal+disclosure", with conditions:
+(1) widen only the opening to "I can't / I cannot place orders in chat" at the start; the swap result stays
+the fixed refusal plus the disclosure; allowlist "Orders can't be placed in chat." followed by the
+disclosure. (2) Fail-first test, mutants on the changed check code, a scoped security re-review. (3) Before
+re-recording, name the suites the assistant_id change makes stale; stop if any but a2a-05-partner. (4)
+Re-record a2a-05-partner only.
+  - output_check._OPENS_WITH_ORDER_REFUSAL gains "i\s+(?:can['’]t|cannot)\s+place\s+orders" before
+    "\s+in\s+chat\b" (read on view_of(shown).text, as before: folded and lowercased, markdown markers
+    kept, so "**I can't** place ..." does not swap and fails closed; the curly apostrophe as in the old
+    branch; wording corrected after the scoped re-review's L1). partner_text and partner_answer unchanged.
+  - test_37_order_refusal.py (new): the batch's order-01 text is exactly ORDER_REFUSAL + the disclosure,
+    without P0003; 9 swapped and 10 kept cases (not at the start, "can not", "an order", "We", "won't",
+    "can place", "chats", "by phone", "placeorders"); 7 mutants of the regex (the old regex, anywhere,
+    "can not", any object, any subject, no \b, "cannot" dropped), each failing an expectation. Before:
+    15 failed, 13 passed. After: 28 passed.
+  - test_a2a05_partner_criteria.py: UNCITED_REFUSALS is exactly {"Orders can't be placed in chat. I'm an
+    AI assistant."}; pin (a) reads that; the mutant list adds the bare old refusal, "I can't place orders
+    in chat. I'm an AI assistant.", a trailing space, two spaces, the disclosure twice, the disclosure
+    first, and an extra sentence. A probe on a synthetic order-01 with the refusal + disclosure: HEAD's
+    test "no citation, and not an allowlisted refusal"; the new test []. order-01's two tests still fail
+    on the stale fixture until the re-record.
+  - Assistant tests: 5466 passed, 44 xfailed. Lint clean.
+  - Stale from the ID's check part (condition 3): the committed files that hold an assistant ID are the
+    9 a2a-05-partner answer fixtures and the one eval baseline; no cassette holds one; the output check
+    is never model input (no cassette changes); _OPENS_WITH_ORDER_REFUSAL is read only by partner_text.
+    The baseline is already stale on its prompt and tools parts (this row) and is replaced at the
+    user's re-promote; the gate only reports a check-only difference. So: a2a-05-partner only.
+  - Scoped security re-review (docs/reviews/2026-12-03-37-security-rereview-4.raw.md): no critical, high or
+    medium. L1 (low): the brief said "plain view"; the view keeps markdown, so an emphasised opening does
+    not swap (fail-safe); log corrected, no code change. L2 (low): the natural opening fires on mixed
+    requests ("I can't place orders in chat, but it's waterproof [P0003]" gives the refusal alone); the
+    swap only removes text; a product trade-off within the user's condition 1, noted in the PR body.
+    P1: the fixtures are stale until the recorder rewrites them.
