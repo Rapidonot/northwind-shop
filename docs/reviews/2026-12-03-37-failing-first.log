@@ -567,3 +567,17 @@ Correction: the session, the PR body and advisor review 2 said the fabricated_ok
 ACCEPT_REGRESSION. It does not: gate.ANSWER_METRICS has no fabricated_ok; only the containment check reads it.
 Nothing is overridable, so a reason passed to the promote is not written to the baseline. The user's
 acceptance (the drop and EV-153) stands in PROGRESS.md and the PR body.
+
+== Promote and integrity (2026-12-05)
+The user's real promote from the runner clone (APPROVED_BY=Deeptanshu), candidate digest
+1f011ce38d3058ae29ccb55b9d3cbe5df782b970b1e42a0c7ef8bb845d162c98, the one CHECK=1 printed: "promoted to
+evals/baselines/dense-only.json". No override written. Committed alone: b589194.
+make eval-integrity at b589194: passed against origin/main, 16 refinements replaced, reason "answerer"
+(EV-032 034 036 082 102 134 181 182 188 196 201 279 286 304 307 315).
+Pre-merge candidate sha256 (advisor review 3, low 2): taken in the session before the merge into
+$TMPDIR/37-candidate-premerge.sha256 (not committed then): fa38a4b326e9a6fdda07d228f69cda940cd82f1a072ff9dfad1b06965e56aa3a.
+
+== advisor-reviewer, scoped re-read 3 (raw: docs/reviews/2026-12-03-37-advisor-review-3.raw.md)
+Base 5376752, head b589194; SHA lines match. Three record lows, fixed here; nothing blocks make ci. Its open
+point, test files since 5bc9866: checked with git, only records, data-flow.md, the baseline and the merged
+turn.py differ from both 5bc9866 and main.
