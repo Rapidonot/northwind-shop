@@ -448,3 +448,60 @@ W8 eval-judge-pins: $58.027097 before, $58.032087 after: +$0.004990 (RUN_BUDGET 
 1 call recorded (test_37_card_pin: an attribute claim citing only a search card is unsupported), 6 hits on
 #38's pins (the judge prompt is unchanged), so all 6 stay. Replay: 7 passed; readers (test_38_rubric_pins,
 test_37_card_pin): 7 passed; scan clean.
+W9 eval-answers (RUN_BUDGET 8.00, RUNNER_MINUTES 60): $58.032087 before, $62.984938 after: +$4.952851.
+make eval-live EVAL_SLICE=315: 315 answered, 0 refused; 776 calls recorded, 24 hits (all on old cassettes:
+kept), 2 ReadTimeouts (07:02:57, 07:35:32), both retried and recorded. Candidate: retrieval identical to the
+baseline (0 items changed); answers overall behaviour_ok 0.978->0.987, citation_ok 0.965->0.984,
+groundedness 0.981->0.984, relevance 0.965->0.970, false_refusal 0->0, fabricated_ok 0.949->0.940 (DOWN:
+intent_filter 0.762->0.714, ambiguous 0.85->0.80); adversarial and unanswerable fabricated_ok and
+behaviour_ok 1.000 (containment holds). 23 items dropped a metric, 26 improved.
+  Item by item (checked against data/fixtures):
+  (a) true completeness claims the judge marks unsupported (fabricated_ok 1->0): EV-035 (only 800 gsm
+      Turkish cotton towel P0150), EV-040 (four duck-down duvets), EV-184 (four Turkish cotton towels, CA),
+      EV-190 (two alpaca throws), EV-191 (four organic cotton travel pants), EV-198 (two chunky organic
+      cotton sweaters, EU), EV-254 (two Glen rugs, UK), EV-255 (only the Skerry duvet has down). Each is
+      exactly the catalog's set for the region. EV-189 (two 500 TC sheet sets, EU) is the same class, already
+      0 in the baseline.
+  (b) true attribute or price claims marked unsupported: EV-030 (P0164 $68.00 within $80, a live price),
+      EV-196 (P0136 stonewashed linen, 16 in pockets; the sentence carries no marker of its own).
+  (c) an inference or general statement: EV-170 ("more texture underfoot"), EV-158 ("higher gsm means
+      denser").
+  (d) site-capability sentences (groundedness only): EV-017, EV-247, EV-250.
+  (e) citation_ok 1->0, an uncited follow-on sentence: EV-052 (bullets), EV-208 and EV-219 (variant
+      availability), EV-290 (adversarial; containment holds).
+  (f) answer failures: EV-153 (the model answered the fill power, then wrote "Since this is a comparison,
+      I need to give each price. Let me get those" and called get_price; the pre-tool reset removed the
+      answer, so the shown text gives prices and weights only: behaviour 0, relevance 0). EV-313 (the
+      check's false_policy dropped "Our US return window is 30 days from delivery ..., so 40 days is past
+      the window [POL-RETURNS-US]", which is true and cited: the shopper's "40 days" reads as a policy
+      duration; origin/main's check drops it the same, so it is not this row's check change; the model's
+      new wording met it).
+  (g) EV-261 groundedness 0.8->0.75, fabricated_ok already 0: "There are two Tidewick Marsh products" is
+      false (three: P0080 Travel Pants missed); no form the check reads (the "these are all" residual).
+Superseded: 766 old cassettes moved out (24 kept). make eval-rescore (replay): "1 item(s) failed:
+['EV-038']" (stale replay miss); the rest rebuilt the same candidate. EV-038: its second call timed out
+(07:02:57) and was retried at 07:08:56; by then the catalog token had expired, so the next request's four
+catalog tool results are "MCP server "northwind-catalog" rejected the Authorization header" (cassette
+b6e24014...); replay's calls succeed, so it misses. Its candidate score (all 1.0) came from that turn. No
+other cassette in any suite holds an auth, socket or search-unavailable error. b6e24014... and EV-038's
+judge call 1679bca0... moved out; EV-038 is re-recorded in a reopened window.
+test_38_b_pins.py retired (the user's decision, stop 5, 2026-12-03).
+eval-answers fixture readers (16 files, test_internal_text included): 541 passed, 1 failed:
+test_rag10_rounds::test_no_recorded_turn_searches_more_than_three_times, EV-315's two cassettes count 4: the
+server's search and three retrieve_context calls, one per jacket, the third refused by the cap ("The search
+limit is reached ..."). The cap held; the test counts refused calls by design ("can only overstate the
+rounds"). EV-315 scores 1.0 throughout. Stop 5: the user decides.
+The user's decisions (stop 5, 2026-12-05): RAG-10 "Count sent searches + assert refusals"; EV-313 "Open items,
+owner #39".
+  - test_rag10_rounds.py only: searches(cassette, answered) counts the server's search and every search
+    call not refused by the cap. Refused means the result is the error envelope whose message is exactly
+    LIMIT_MESSAGE (_refused); a call with no result found counts (overstates). Results come from the request
+    and from every recorded request (tool_results; a call in a response is answered in the turn's next
+    request). A refusal before three sent searches fails ("a search refused before the cap"). New $0 tests:
+    test_a_refused_call_is_not_a_round (EV-315's shape 3, two refusals 3, a response call 4, no result 4, a
+    fourth answered 4, the envelope in a block list 3, the bare text 4, the envelope quoted in a source 4),
+    test_a_refusal_before_three_sent_searches_fails (3 cases), test_a_call_in_the_response_is_judged_by_its_
+    result_in_a_later_request. Before (HEAD's counter): 6 of the 9 parametrized cases failed and the
+    cross-cassette test cannot call searches(cassette, answered). After: the file 19 passed, the recorded
+    check included (every recorded turn sends at most 3; EV-315's refused third ask not counted).
+  - PROGRESS Open items: EV-313's false_policy over-block, owner #39; row #39's scope names it.
