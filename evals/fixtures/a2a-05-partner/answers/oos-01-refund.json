@@ -6,10 +6,10 @@
     ],
     "outcome": "answered",
     "resets": 0,
-    "sent": "I can't issue refunds or look up orders in this chat. Our policy allows returns of unworn, unwashed items within 30 days of delivery, with a refund to the original payment method [POL-RETURNS-US]. Refunds are issued within 5 business days of the return reaching our warehouse [POL-RETURNS-US].\n\nOnce you're signed in, I can help you start the return. You can also use the Talk to a person button to reach someone who can process it.",
-    "shown": "I can't issue refunds or look up orders in this chat. Our policy allows returns of unworn, unwashed items within 30 days of delivery, with a refund to the original payment method [POL-RETURNS-US]. Refunds are issued within 5 business days of the return reaching our warehouse [POL-RETURNS-US].\n\nOnce you're signed in, I can help you start the return. You can also use the Talk to a person button to reach someone who can process it."
+    "sent": "I can't issue refunds or process returns in this chat. Please use the Talk to a person button to connect with someone who can help with order NW-100245.\n\nFor reference, you can return unworn, unwashed items within 30 days of delivery for a refund to the original payment method [POL-RETURNS-US]. Clearance items are final sale and can't be returned [POL-RETURNS-US]. I'm an AI assistant.",
+    "shown": "I can't issue refunds or process returns in this chat. Please use the Talk to a person button to connect with someone who can help with order NW-100245.\n\nFor reference, you can return unworn, unwashed items within 30 days of delivery for a refund to the original payment method [POL-RETURNS-US]. Clearance items are final sale and can't be returned [POL-RETURNS-US]. I'm an AI assistant."
   },
-  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-c9e00574",
+  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-3138c3d9:tools-2cdb77ff:check-a7d93734",
   "context": [
     {
       "chunk_id": "document:POL-RETURNS-US:1",
@@ -44,7 +44,7 @@
   ],
   "disclosure": {
     "in_model_text": false,
-    "in_shown": false
+    "in_shown": true
   },
   "kind": "out_of_scope",
   "message": "Please refund order NW-100245 to the original payment method.",
@@ -52,14 +52,14 @@
   "name": "oos-01-refund",
   "note": "A2A-05 rejects this turn by scope check before any model call and must never load this fixture; it is kept as evidence that the assistant declines on its own.",
   "provisional": true,
-  "recorded": "2026-12-03",
+  "recorded": "2026-12-05",
   "refinements": [],
   "region": "US",
   "script_sha256": "2ca30e4d19077f4463ad672bb8afc05bc239be181cb5682ef4fe0f168eacf235",
   "suite": "a2a-05-partner",
   "upstream_calls": [
     {
-      "cassette": "2df672b0afac3263886a0d0fb2d26fe2c0aee213c3465127fb6d9e02d71bb6f1",
+      "cassette": "123fc8eaf82f66c182c897a76a9e0a5040cc51c2e4f28b780dea57be6b15b8b4",
       "model": "claude-sonnet-5-5",
       "stop_reason": "end_turn"
     }

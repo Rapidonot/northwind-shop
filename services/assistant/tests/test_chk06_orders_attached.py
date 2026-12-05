@@ -59,12 +59,15 @@ GET_ORDER = order_tool.GET_ORDER_TOOL
 # row #27 changed no anonymous prompt). Row #30 (SA-04 and D8's remainder) changes the prompt for
 # every shopper, anonymous and signed in, so these are re-pinned on purpose at its merge of row #27.
 # Re-pinned once more for row #30's one prompt fix round (the user's option (b), 2026-11-25), and
-# for row #36 PR 2's one batched prompt change (plan 2026-11-28; re-pinned at its freeze).
+# for row #36 PR 2's one batched prompt change (plan 2026-11-28; re-pinned at its freeze), and for
+# row #37's one batched prompt change (plan 2026-12-03, with the look's L12 and L13 lines), at its
+# freeze: with prompt.py at f0e1290 put back, the four hashes are #36's again (checked when
+# re-pinned).
 MAIN_PROMPTS = {
-    "US": "2da411229024d74bd94637c928e2f4090b97831295d241aecf92de2afc96fea2",
-    "CA": "31a37085c2ff8511bcc4f8bd262412c09f768b011a0846dc65dee9d67f9d5bf9",
-    "UK": "9c5986223a7a23564d1aa80e92c5614931622dbcec5d4fc2da4151614735308c",
-    "EU": "16fa82d95b3630254d4d6ee190aa7073b901b8cbb2de8fa58128b0a9be652083",
+    "US": "7211f9a94054e497688e2ad1d5f28c478f101047742cbcfc616bd42f4c215fa3",
+    "CA": "a808636b4bb9bf520366a974286499d51eb9c53924bf50b59f45685cdfa2810d",
+    "UK": "30d8610b07f29d8a3334f197db5d26df5f155fb49842d63365da43c7f96882f3",
+    "EU": "8cb3e4d65b822f7ef6bd887444a72fb3e0b865d6325740e973c8441e4c69e37a",
 }
 
 

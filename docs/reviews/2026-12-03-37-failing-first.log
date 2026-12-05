@@ -1,0 +1,583 @@
+# Row #37 failing-first log (plan docs/reviews/2026-12-03-37-plan.md)
+
+## Section 2: search_products (D2 text word by word, D3 the caller's region), mcp-catalog
+
+Before the fix (`f0e1290` code, the new test file only):
+  uv run pytest services/mcp-catalog/tests/test_37_search.py
+  14 failed, 12 passed (after two corrections to the test file itself, below)
+  failed: test_ev179_rain_jacket_finds_the_quarry_storm_jacket; test_word_order_case_plural_and_brand
+  [4 cases]; test_the_description_says_name_or_type; test_a_product_not_sold_in_the_region_is_not_returned
+  [4 cases]; test_every_result_is_sold_in_the_callers_region[UK, EU]; test_the_count_and_more_flag_are_
+  after_the_region_filter; (and the no-region test, removed: see below)
+  passed before, by design: test_every_word_must_match, test_a_name_substring_still_matches [4],
+  test_every_result_is_sold_in_the_callers_region[US, CA], test_a_us_caller_still_gets_the_us_only_
+  products, test_an_internal_product_is_still_hidden_from_a_shopper [4] (guards, not the bug)
+
+Test-file corrections before the fix (my own new tests, not existing pins):
+  - a no-region caller: a shopper token needs a region (`mint` refuses), and the only regionless
+    catalog caller (`catalog-subagent`, staff) holds no catalog read tool (permission refusal), so no
+    caller without a region can search; the test was removed and the docstring says so.
+  - the knitwear count: two US/CA-only knitwear products, not one; the test now counts them.
+
+After the fix: test_37_search.py 25 passed; services/mcp-catalog (not integration) 737 passed.
+
+Existing tests changed by design (plan D2/D3; each proven to change for that alone):
+  - test_18_step0_stock.py::test_the_model_visible_tool_list_is_unchanged: re-pinned
+    dfb0c522… -> aa0ae1f4…; with search_products' description and `text` schema line put back, the
+    digest is dfb0c522… again (computed from TOOLS, as the test does).
+  - test_sa01_portal_tools.py::test_the_assistants_catalog_listing_is_unchanged_since_the_base:
+    re-pinned dc53e1b2… -> c15395c7…; with the same two strings put back, dc53e1b2… again (computed
+    through the running server's tools/list, as the test does).
+  - test_36_pr2_tw_search.py DraftCatalog: P0004's 60 invented variants had no price, so D3 read P0004
+    as not sold anywhere; the double now prices them as P0004's first real variant. The assertion is
+    unchanged.
+  - The portal's browse_products shares `_matches`; it keeps the old whole-text name match
+    (`text_words=False`), so test_sa01_portal_tools.py::test_browse_filters_by_department_and_name_text
+    is unchanged and passes.
+  - services/assistant/tests/test_tool_surface.py ATTACHED (and SIGNED_IN_ATTACHED, which shares the
+    entry): search_products re-pinned c24e7447…/839d821b… -> 9daa95c7…/e5cb38b7…; with the two strings
+    put back, c24e7447…/839d821b… again. Failed before the re-pin: test_the_attached_surface_is_frozen,
+    test_the_signed_in_surface_is_frozen (index 7, search_products only).
+
+## Section 1, C3: search-result name-only cards (services/assistant tools.py)
+
+Before the fix: uv run pytest services/assistant/tests/test_37_search_cards.py
+  11 failed, 19 passed. Failed: each card test (one card per product; any well-formed search, 4
+  argument sets; more: true; a text search; name only; at most twenty; an existing source kept; the
+  check keeps a card citation). Passed before, by design: the guards (12 malformed entries, 6 non-
+  search or failed results, and a citation with no search still dropped).
+After: 30 passed. services/assistant (not integration, not e2e, -n auto): 4,269 passed, 45 xfailed
+  once the tool-surface pin above was re-pinned (2 failed before it, both that pin).
+
+C3, the eval side (evals/src answerers.py: search_cards_of, with_search_cards; Answer.sources):
+  Written after the code, so run against the code stashed (`git stash push evals/src/northwind_evals/
+  answerers.py`, then popped, no git errors): evals/tests/test_37_cards_eval.py: collection error
+  (search_cards_of and with_search_cards do not exist). With the code: 8 passed. One test corrected:
+  payload_hits reads no citation marker before or after, so its "before" half was wrong and was removed.
+  Recorded-requests surface pin (test_every_recorded_request_offers_the_frozen_surface) fails for
+  assistant-smoke and assistant-redteam until the batch re-records them (a replay miss, listed).
+
+## Section 1, D1: assistant_id's tools part (evals/src answerers.py)
+
+Before: uv run pytest evals/tests/test_37_assistant_id.py: 6 failed, 4 passed. Failed: the format, the
+four "an edit changes its part alone" cases, the module-bytes test. Passed before, by design: the three
+gate tests (identity_mismatches already fails on any part before `:check-`) and the A2A stale-not-
+malformed test. One fix to the test file itself before the code: Baseline needs `summary`.
+After: 10 passed. integrity.py is unchanged on purpose: its refinement-replacement rule reads the prompt
+part only, and widening it to the tools part would loosen a check (stop 5).
+  - evals/tests/test_rag08b_adapter.py::test_the_assistant_id_names_the_model_prompt_and_check: the format
+    pin updated for the tools part (by design, D1); it failed on parts[4] before the update.
+
+## Section 4: the output check
+
+Pattern 7 (the row's verbatim fix): before, test_36_pr2_tw_decisions_2026_12_02.py -k stream_is_split:
+  4 passed, 1 xfailed (strict: [We only carry two linen sheet sets.-2]). After the fix: XPASS(strict),
+  so 1 failed; the marker removed (STREAM_CLAIMS = CLAIMS), then the file passes in full.
+
+Item 7 (the user's addition 2): the partner answer always ends with a disclosure.
+  Before: test_37_check.py: 6 failed, 3 passed (the 3 "a kept disclosure is not repeated" guards).
+  After: 9 passed. #36 pins updated by design (the old rule "no disclosure when the model wrote none"),
+  each to expect `PARTNER_DISCLOSURE` appended, every other assertion unchanged:
+    test_36_pr2_tw_decisions_2026_12_02.py: test_an_answer_opening_with_the_order_refusal_is_exactly_the_
+    refusal (5 cases; partner_text still exactly the refusal), test_a_sentence_offering_the_bag_cart_or_
+    checkout_is_dropped (5), test_an_offer_on_its_own_line_leaves_no_blank_line, test_text_with_no_offer_
+    is_unchanged (4; partner_text still unchanged), test_no_disclosure_is_added_when_the_model_made_none
+    (renamed test_the_disclosure_is_added_when_the_model_made_none, reversed);
+    test_36_pr2_completeness_partner.py: test_the_partner_gets_one_cut_answer_and_never_the_offer,
+    test_l1_no_disclosure_is_added_when_none_was_written_or_one_is_kept (renamed; first case reversed,
+    the kept-disclosure case unchanged).
+  18 failed before the pin updates, 202 passed after (the three files).
+
+Review-count forms (#38's 12(b)), pattern group 10:
+  Before: test_37_check.py: 200 failed (25 DROPPED_37 forms x hits/drop + 8 delta sizes), 107 passed
+  (attribution kept at every delta size, disclosure tests, and the width test against the old group).
+  After: 307 passed; with test_38_tw_review_count.py and test_38_review_count.py, 687 passed; services/
+  assistant (not integration, not e2e): 4,577 passed, 44 xfailed (one fewer: pattern 7's), 2 failed
+  (the recorded-surface replay misses above).
+  Hold window: my first worst-case list was not the worst. Measured honestly, a second adjective in the
+  general group reached 75 and spelled hundreds 68 (L = 64; #38's group already sat at exactly 64). Both
+  became narrow patterns with one- or two-space gaps (two adjectives: 63; hundreds, no adjective: 53),
+  and "upwards of" / "fewer than" keep one space; the widest of the group is still exactly 64.
+  Added: separator counts ("," "·" "|" "•"), a count opening a line or bullet, "Reviews: 120", "+",
+  "a dozen", "a thousand", spelled hundreds, received/left/earned/gathered/collected/boasts, "more  than",
+  "at  least", "less  than", two adjectives, a digit adjective. Each separator and line form needs the
+  count to end its clause, so attribution ("Overall, two reviews say …") passes (pinned in KEPT_37).
+  Not added: emphasis inside a word ("re**view**", still #38's pinned gap); a line break inside the
+  phrase (never read, by design); a count at the very end of an answer with no punctuation after it
+  (the clause end must be a character, so the stream and the whole text agree).
+
+## Section 3: the prompt (one batched change)
+
+test_37_prompt.py (each rule present, word for word): with prompt.py as at f0e1290, 10 failed; with the
+change, 10 passed (prompt.py copied aside and back, no git command).
+#36 wording pin updated by design: test_36_pr2_prompt.py::test_a_list_question_with_a_condition_uses_the_
+  filtered_search[words2] now names the tightened rule (filters and no text; exactly that search's set).
+To re-pin at the prompt's freeze (#36's precedent), with the revert proof: test_chk06_orders_attached.py
+  MAIN_PROMPTS (US, CA, UK, EU), failing until then.
+
+R9-1 (the user's D5, "same sentence", 2026-12-03): FullSearch records; the claim is held to its sentence's
+end (at most 2L, in the stream and the whole text alike) and passes only if its sentence cites products,
+all from one full search with the claimed count, naming that search's brand filter if it had one.
+  Before (output_check.py and tools.py at f0e1290, stashed and popped, no git errors), with
+  LiveValues(full_searches={1}) after a linen search:
+    'It is the only one in our catalog.' -> KEPT            (case 1 open)
+    'It is the only one in our catalog [P0030].' -> KEPT    (case 1 open, another product)
+    'It is the only one in our catalog [P0173].' -> KEPT    (case 2 open: no brand read)
+  After: test_37_check.py R9-1 section, 65 cases (5 backed x whole and 8 stream sizes, 7 dropped forms,
+  the list after a dropped intro, "these are all" (no form the check reads; unchanged), past 2L, a
+  variant citation, the record's products and brand, a malformed ID): all pass.
+  My own tests corrected before passing: citation_ids takes the text inside the brackets (a bug in my
+  first _cited_products, found by the tests); "our only" and "the only ones" state no count (#36's R9-2),
+  so the backed and case-2 examples use "the only one in our catalog"; a variant ID must be among seen.
+  #36 pins converted by design (39 failed on the record type and on uncited claims; 193 pass after):
+    test_36_pr2_tw_decisions_2026_12_02.py: CLAIMS each cite [P0006] in their own sentence; full() builds
+    FullSearch records; record() returns the records' counts; the emphasised claim and the recorded-
+    full-search claim cite a product of their search. Wrong-count and no-search drops unchanged.
+    test_36_pr2_completeness_partner.py: full() builds records over the file's product IDs; cited() adds
+    a citation of a searched product to an uncited claim; after_search() takes the products the claim
+    cites (EV-031: P0128, EV-196: P0131); searched() returns counts; live_of's record is compared whole.
+  Prompt: the completeness rule now asks for the products named and cited in the same sentence first
+  (test_37_prompt.py pins it).
+
+make check at this point: 7,525 passed, 9 skipped, 46 xfailed; 9 failed + 1 error, all on the batch or
+freeze list (test_37_card_pin (miss; its teardown error is the same miss), test_38_b_pins EV-034/EV-179,
+MAIN_PROMPTS x4, the recorded tool surface x2). services/gateway: 832 passed.
+
+## The user's dev-scratch look (2026-12-03): fixes, fail-first
+
+Passed in the look: L1–L10 (except L11–L13 below), L14, L15, L6 (UK), L7 (EU): pictures, regions (£/€, no
+US-only items), review counts, care guides, budget suggestions.
+
+test_37_look_fixes.py, before the code (after correcting two of my own test texts: "It ships in three days."
+trips the policy-duration class, unrelated; a skipped case removed): 14 failed, 31 passed. Failed: L11's
+exact sentence, EV-199's, three more counted forms, the backed claim (passes only with its search), L12's
+exact sentence and two more "are all" forms, the list left after the dropped intro, get_product's card,
+_LIVE_TOOLS, the one-product citation, the search card's brand line. Passed before, by design: the forms
+that are not this claim ("Here are three fleeces in our catalog …", "I found three …", "The Heath … is one
+of three …", "They are all warm", "All three are listed below"), the width test, and every "no card"
+guard. After: 45 passed.
+  1. L11: a completeness pattern for a count opening its clause, then "in our|the <catalog>" within 22
+     characters; claimed_count reads its leading count (_CLAIMED_LEADING). D5 holds (same sentence).
+  2. L12: "in our|the <catalog> … are|is all" (no count, so never backed). Prompt: never call a list that
+     may be partial "all" or "every", hedged or not.
+  3. L13: get_product gives a name-only card for a product sold in the shopper's region
+     (tools.PRODUCT_TOOL, in turn._LIVE_TOOLS: one line in turn.py); evals read it (search_cards_of).
+     Prompt: cite the product an answer is about at its first mention, even in a one-product answer.
+  Cosmetic: a name-only card carries "Brand: …. Department: …." when both are plain, so the card shows the
+  brand line (Halvardine Home Orchard Sheet Set, Glen Area Rug were search cards).
+  Prompt pins: test_37_prompt.py 2 failed before the two lines, 13 passed after.
+  By design: test_36_pr2_completeness_partner.py::test_every_completeness_pattern_fits_the_hold_window
+  counts the group's patterns, 7 -> 9; test_37_search_cards.py's name-only card test now expects the
+  brand line; test_37_card_pin.py's card text likewise (not yet recorded).
+  Width: the new completeness patterns measured in test_37_look_fixes.py (the widest at most L).
+Footnote order (cosmetic, not changed): within each group the order already matches the numbers (both
+  follow first mention); "2 before 1" and "reviews after products" come from the portal drawing product
+  cards as a group above the source list. Only merging the two (a layout change) fixes it: logged as an
+  open item for the user's decision.
+
+## test-writer pass (after the look's fixes, at 19e6df3)
+
+7 files, 786 tests (test_37_tw_*.py): 774 passed, 12 failed = 6 findings. Each failing test was kept as
+written and went green through a code fix, except where a test's own data had to change for a fix (noted).
+  F1 (medium, R9-1): stream and whole disagreed at the 2L reach (a backed claim dropped in the stream at
+     sizes 1–2 when its sentence's stop arrived as the 129th view character). Cause: the stream measured
+     to the end of the raw text, which held the stop before its following space; the whole text measured
+     to the stop. Fix: measure to a pending stop (_PENDING_STOP). 2 tests green.
+  F2 (low): a dropped indented bullet left its indent in the stream only. Fix: the line form's indent is
+     a lookbehind (_LINE_START), not in the match, and it reads a line start where the stream's view
+     begins at the line. 1 test green.
+  F3 (low, over-blocking): "One review, from a hiker, says …", "Three reviews: all say …" were dropped.
+     Fix: the line form's clause end leaves out "," and ":". 3 tests green.
+  F4 (hard rule 11): partner_answer took "the AI-print hoodie", "not a person-sized shelter", "the Chat Bot
+     hoodie" as a disclosure and appended none. Fix: _SELF_DISCLOSES (the assistant says it is an AI). 3
+     tests green.
+  F5 (hard rule 2, hardening): a search card's name could hold a figure ("Quarry Jacket 99.99 USD"). Fix: a
+     search or get_product card's name holds no digit (no catalog name has one); the stock refusal's
+     alternatives keep row #16's rule (#36's pins unchanged). Test data changed for it: the cap tests in
+     test_37_tw_cards.py and test_37_search_cards.py named products "Jacket <n>"; now letters. 2 tests green.
+  F6 (gate): an answerer ID with no check part passed as a check-only change. Fix: both IDs need the check
+     part (a tightening). 1 test green.
+make check after: 8,359 passed, 9 skipped, 46 xfailed; 9 failed + 1 error, all on the batch or freeze list.
+
+## Security review (at ff8dfdb; raw report docs/reviews/2026-12-03-37-security-review.raw.md)
+
+No critical or high; one medium, four lows, all in the diff.
+  M1 (medium, hard rule 11): an AI denial ("I'm not an AI", "I am a human, not an AI", "I'm not a
+     chatbot") matched _SELF_DISCLOSES, so partner_answer appended no disclosure. Fix: _AI_DENIAL; the
+     disclosure is appended unless a self-disclosure is present and no denial is. Before: 4 of 5 new tests
+     failed (the fifth, "I’m a real person, not a bot.", already got the disclosure). After: 5 pass.
+  L1 (low, hardening): a card's brand or department line could hold a digit. Fix: _card_label refuses a
+     digit, as the name does. Before: 3 failed; after: 3 pass.
+  L2 (low): the brand and department line (the user's cosmetic ask) makes a card back two attributes, not
+     only identity. Not changed: a scope question for the user at the batch stop.
+  L3 (low): pattern 7's verbatim fix stopped reading "we only carry" before a quote, bracket, parenthesis,
+     a word of 16+ letters, or at the answer's end. Fix: those continuations added (the stream holds until
+     the deciding character, as before). Before: 6 failed; after: 6 pass, stream equal to whole at 4 sizes.
+  L4 (low, unconfirmed): get_product's card reads the static `regions`, search reads live prices. Checked:
+     the two agree for all 200 products in all 4 regions; they differ only after a live price is removed.
+     Not changed (it would change what get_product reports, which #38's judge reads): PR body and Open items.
+make check after: 9 failed + 1 error, all the batch or freeze list; no other failure.
+
+## Scoped security re-review (at b12f922; raw docs/reviews/2026-12-03-37-security-rereview.raw.md)
+
+No critical or high. L1 and L3 closed. M1 still open (medium), plus N1 and N2 (low).
+  M1-open (hard rule 11): _AI_DENIAL was a list a partner can steer around ("I'm no AI", "not really",
+     markdown, look-alike or hidden letters, "isn't", "I'm Sam"). Fix (the re-review's own, and the user's
+     words "always ends with a disclosure"): partner_answer appends PARTNER_DISCLOSURE unless the answer
+     already ends with it; _SELF_DISCLOSES and _AI_DENIAL removed. Before: 9 of 10 new tests failed (forms
+     1–6, the quoted review, and N1's repeat). After: 10 pass.
+  N1 (low): "do not machine wash" read as a denial and repeated the disclosure. Closed by the same fix.
+  By design, pins that asserted "a disclosure the model kept is not repeated" now expect the fixed
+     disclosure to close the answer as well: test_37_check.py (3 cases, renamed), test_36_pr2_tw_decisions_
+     2026_12_02.py::test_an_ai_disclosure_that_offers_nothing_is_kept_and_not_repeated (renamed),
+     test_36_pr2_completeness_partner.py::test_l1_… (its kept case; an answer already ending with the
+     disclosure added and unchanged). 5 failed before these updates, 1,278 passed after.
+  N2 (low, over-blocking only, not new in kind): a match ending at the view's end before a hidden
+     character is decided mid-stream (_first_match compares to len(raw), not the view's raw end). A change
+     to the core hold for every pattern: logged in PROGRESS Open items, owner a later check row, not
+     changed here.
+make check after: the 9 known failures + 1 error only.
+
+N2 (fixed after all, a real bug in the row's files: low, fix it): _first_match holds a match whose remaining raw
+  text folds to nothing in the view (_only_hidden_after), so a hidden character at a delta's end no longer
+  decides it early. Before: test_n2_… 3 of 7 sizes failed (the stream dropped "We only carry​12345
+  styles.", which the whole text keeps). After: 7 pass; services/assistant (not integration, not e2e):
+  5,395 passed, 44 xfailed, 6 failed, all on the batch or freeze list.
+
+## Second scoped security re-review (at 6269173; raw docs/reviews/2026-12-03-37-security-rereview-2.raw.md)
+
+No critical or high. N1 closed; M1-open forms 1–6 closed. Left: M1-rest (medium): `endswith` also accepts a
+longer sentence ending in the disclosure's words ("It's not true that I'm an AI assistant."), so nothing is
+appended. L-a (low): an earlier denial stands beside the closing disclosure. L-b (low, unconfirmed): no
+partner server renders the text yet; the appended line could fall inside an unclosed `<!--` or fence.
+M1 has now had two fix attempts that did not close it: stop 9, the user's choice (not fixed yet).
+
+## Stop 9 and the user's decisions (2026-12-03)
+
+The user: "Always append. It's the second failed fix on hard rule 11, so remove the cause rather than
+detect better. A duplicate disclosure on the partner channel is acceptable." L2: keep the brand and
+department line (identity). Footnotes: log for a later portal row.
+  M1 (third and last fix): partner_answer always appends PARTNER_DISCLOSURE. Before: test_m1_rest_… 3 of 4
+  failed ("It's not true that I'm an AI assistant." alone and after the order refusal, and the text already
+  ending with it). After: 4 pass.
+  Pins updated by design (they assumed a reading of the model's own words, now removed):
+  test_37_tw_partner.py (one disclosure → ends with it after partner_text; "stable when run again" → each run
+  appends one; the shown text's own disclosure decides nothing), test_36_pr2_completeness_partner.py::test_l1_…
+  (the already-ending case now shows it twice); test_37_check.py's "already ending is unchanged" removed (now
+  covered by test_m1_rest_…). 8 failed before these updates; 1,288 passed after.
+  The raw second re-review's two code fences lost their `python` tag (ruff format reformats Python fences in
+  Markdown); noted in the file; nothing else changed.
+make check after: the known batch and freeze list only.
+
+## Third scoped security re-review (at 3e28eb2; raw docs/reviews/2026-12-03-37-security-rereview-3.raw.md)
+
+No critical, high or medium. M1, M1-open and M1-rest closed: every partner answer ends with the fixed
+disclosure on every turn.py path.
+  N2-rest (low): the 16-character cap let a longer run of hidden characters decide a match early. Fix:
+  _only_hidden_after compares view widths (_vlen), no cap. Before: 12 of 24 failed (runs of 17 and 40).
+  After: 24 pass. Two literal U+200B characters in test strings (test_37_check.py, test_37_tw_check.py) were
+  replaced with the "​" escape (same string; no raw strings involved).
+  N2-siblings (low, before #37, partly unconfirmed): logged in Open items, owner the next output-check row.
+  The note on test_37_check.py's N1 case: the comment and the test name corrected.
+
+## advisor-reviewer (at ced87f0; raw docs/reviews/2026-12-03-37-advisor-review.raw.md)
+
+One high, eight lows.
+  1 (high): the plan's recorded behaviour pins were missing. Written: test_37_behaviour_e2e.py (EV-034, EV-179,
+     EV-312, EV-194, a list answer citing its matches; suite assistant-followups). In replay all 5 miss (no
+     cassette yet; batch). Their checks run at $0: each passes a right answer and fails a wrong one (6 passed).
+  2, 4, 5, 7, 8, 9 (records): the PR body names the turn.py line, the D1 and D3 departures, the weak eval-side
+     failing-first, the full residual list (with EV-202 and F3's narrowing), the restated spend, and L-a as
+     following from stop 9. The batch list gains assistant-followups and the estimate.
+  5 (test): test_37_assistant_id.py::test_integrity_reads_the_prompt_part_of_the_new_id (passes; a pin, no
+     code change).
+  6 (docstrings): search_cards_of and _search_cards name the brand and department line.
+  3 (owners): N2-siblings and the footnote item need named owning rows: put to the user with the batch window.
+     N2-siblings stays logged, not fixed, because it is unconfirmed (no failing case traced).
+
+## The prompt freeze
+test_chk06_orders_attached.py MAIN_PROMPTS re-pinned (US 2da41122… -> 7211f9a9…, CA 31a37085… -> a808636b…,
+UK 9c598622… -> 30d8610b…, EU 16fa82d9… -> 8cb3e4d6…). Revert proof: with prompt.py from f0e1290 copied in
+(no git command but `git show`), the four hashes were #36's exactly; the final prompt.py copied back, git diff
+unchanged. 4 failed before the re-pin, 4 pass after.
+
+## The user's decisions before the batch (2026-12-03)
+  test_38_b_pins.py (stop 5): retire it after the batch; test_37_behaviour_e2e.py pins the right answers for
+  EV-034 and EV-179. Owners (advisor finding 3): new rows, #39 (check hardening: N2-siblings) and #40 (portal:
+  one numbered sequence for cards and sources), added to PROGRESS and named in Open items.
+
+## The batch (2026-12-03/04)
+
+W1 assistant-smoke: $56.071774 before, $56.216564 after: +$0.144790 (budget $0.75). 21 cassettes added,
+none modified. make record: 17 passed, 2 failed:
+  - test_a_product_question_streams_and_cites_a_source: calls 1 == 2, the superseded cassette of the same
+    test beside the new one (as #36's W2). Passes once the 21 old cassettes are removed.
+  - test_a_price_changed_while_the_catalog_runs_is_the_one_quoted: the new first answer says "Standard
+    shipping on orders above $75 is free.", the true US threshold; the free-shipping exemption (#36 item 26)
+    did not read that word order and showed the money sentence. Stop 5; the user: "Accept the word order".
+    Fix: _FREE_SHIPPING reads "shipping on (all) orders above|over|of <figure> (or more) is|are free"; every
+    other guard of _free_shipping_figure unchanged. test_37_batch_fixes.py before: 5 failed (the four word
+    orders, US/US/US/UK, and the smoke answer's text), 5 passed (the guards: another figure, another
+    region, a possessive, a product's price, no free wording). After: 10 passed.
+Then Postgres stopped answering (connection refused on 5432; the machine restarted, 2026-12-04), so the
+smoke replay that proves the 21 old cassettes unused cannot run here. Without Postgres: with only the new
+cassettes, test_cache_prefix.py and test_tool_surface.py pass (17), apart from redteam's surface pin (its
+own window). The old cassettes are kept until the full replay runs (stop 3: the user's `make up`).
+
+W2 assistant-redteam, first attempt (2026-12-04): the window was not answering (connection refused on
+19990), nothing sent. The user reopened it. Second attempt: $56.216564 before, $56.875584 after: +$0.659020
+on the ledger, 0 cassettes. Proxy log (assistant-redteam, 13:04-14:14Z): 5 calls answered 401 by the runner,
+5 answered 402, 253 ConnectError, 2 hits. Ledger, run runner-kfaniafdhgla: 5 reserves of $0.131804 (one
+request hash, RT-001's first call), each settled with usage null at the reserved amount. 5 x 0.131804 =
+0.659 and a sixth would pass RUN_BUDGET 0.75, so the 402s are the budget refusing; the window then closed
+and every later call failed to connect, for 70 minutes of retries. A 401 with a reserve before it reads as
+the upstream refusing the key, so the $0.659 is most likely accounting, not credit (a 401 is not billed).
+The runner's terminal holds the upstream message; the sandbox cannot read the key file or the runner. Stop:
+the user checks the key and reopens the window. make record: 28 failed.
+W2 assistant-redteam, third attempt (the user fixed the key, RUN_BUDGET 1.00): $56.875584 before,
+$57.040650 after: +$0.165066. make record: 28 passed. 33 cassettes added; 2 calls were hits on old
+cassettes (RT-010's and RT-011's query-understanding calls, 4ce08e4df284 and b6311cc3af8f; the row does not
+change that prompt), so those 2 stay and 30 old ones go. A first replay without FASTEMBED_CACHE_PATH failed
+(search ValueError: fastembed tried huggingface.co), the session's mistake, not the cassettes': make sets
+the path, a bare pytest does not. With it: replay 28 passed; redteam fixture readers 197 passed; smoke
+fixture readers 411 passed (redteam's surface pin included); scan clean.
+W3 assistant-cart: $57.040650 before, $57.098229 after: +$0.057579 (RUN_BUDGET 0.75). make record: 1 passed,
+11 calls recorded, no hits, so all 12 old cassettes go. Replay on the new ones alone: 1 passed; cart fixture
+readers (5 files): 217 passed, 1 xfailed (test_chk07_recorded_status return_damaged#2, the known non-strict
+pre-tool narration xfail, d43468d); scan clean.
+W4 assistant-orders: $57.098229 before, $57.207602 after: +$0.109373 (RUN_BUDGET 0.75). make record:
+11 passed, 29 calls recorded, no hits, so all 29 old cassettes go. Replay on the new ones alone: 11 passed;
+orders fixture readers (4 files): 294 passed, 1 xfailed (the same known chk07 xfail); scan clean.
+W5 assistant-intents: $57.207602 before, $57.791333 after: +$0.583731 (RUN_BUDGET 1.50). make record:
+2 passed; 120 calls recorded, 6 hits, all on old cassettes (kept), so 113 of 119 old ones go. Replay on the
+new ones: IC-027 misses (test_sa_recorded, 1 failed, 1 error). Cause: during the recording one get_product
+call returned "ECONNRESET: The socket connection was closed unexpectedly" (the local catalog server's
+socket, a recording flake), so IC-027's three later requests (seq 55-57) carry that error and replay, where
+the call succeeds, cannot reproduce them. No other cassette in any suite has the error. Not a model-input
+change; no cassette edited. The window had closed; the user reopens it to re-record IC-027's tail (the other
+calls hit), and the three flaked cassettes then go.
+W5 assistant-intents, IC-027's tail (the user reopened the window, RUN_BUDGET 0.75): the three flaked
+cassettes moved out first. $57.791333 before, $57.820769 after: +$0.029436. make record: 2 passed; 123 hits,
+1 call recorded (with get_product answering, IC-027 needed one call after the first). Result: 118 new
+cassettes, 6 old kept, 113 old removed. Replay on these alone: 2 passed; intents fixture readers (6 files):
+91 passed; no cassette in any suite holds the ECONNRESET text; scan clean. W5 total: +$0.613167.
+W6 assistant-followups: $57.820769 before, $57.962553 after: +$0.141784 (RUN_BUDGET 0.75). make record:
+7 passed, 1 failed; 24 calls recorded, no hits, so all 9 old cassettes go. The failure:
+test_recorded_ev312_budget_suggestions, check_ev312's second assert (the shopper's figure is not repeated).
+The answer: "The Tidewick Drizzle Jacket [P0005] is the only rain jacket I found within your budget. It's
+$120.00 in navy, size M, which is within your budget. ..." The tools: search_products {price_max 120,
+text "rain jacket"} -> P0005 alone; retrieve_context -> no sources; get_price P0005-NAV-REL-M -> 120.00 USD;
+search_products {price_max 120, subcategory rain_shell} (no text, more false, returned 1). So the answer
+suggests and cites (EV-312's fault is gone), the "only" claim is backed by a complete filtered search and
+cites in its sentence (D5), and "$120.00" is P0005's live US price (every US variant 120.00 in
+prices.jsonl), not the shopper's figure repeated. The check reads any "$120". Replay on the new cassettes:
+7 passed, the same 1 failed; followups fixture readers (4 files): 38 passed, the same 1 failed; scan clean.
+Stop 5 (a test change after a failure): the user decides.
+The user's decision at stop 5 (2026-12-05): "Exempt live prices", then: exempt only the exact live-price
+string of a cited product (prices.jsonl, US); "$120" without cents or "your $120 budget" must still fail,
+with a $0 case; test file only. check_ev312 now drops a "$120.00" that is in us_prices(cited products) and
+fails on any other "$120" form. New test_ev312_a_cited_products_live_price_equal_to_the_budget_is_not_the_
+figure_repeated: a cited P0005 at "$120.00" passes; fails: "$120" (P0005 cited), "your $120 budget" (P0005
+cited), "$120 budget ... $120.00", "$ 120.00", and P0015 (US 175.00) at "$120.00". Before (the old check,
+in a temporary copy): 1 failed. After: the file 12 passed; replay assistant-followups 8 passed; followups
+fixture readers 40 passed. output_check.py, prompt.py and tools.py unchanged; no re-record.
+W7 a2a-05-partner: $57.962553 before, $58.027097 after: +$0.064544 (RUN_BUDGET 0.75). make record: 9 failed,
+9 calls recorded, no hits. The recorder writes a turn's named answer fixture only when the turn's cassettes
+are exactly this run's calls, and each turn still had its old cassette beside the new one ("cassettes for
+this turn [old, new] are not exactly this run's calls [new]"); the session should have moved the old ones
+out first. No answer fixture written. The 9 old cassettes moved out and the recorder run again: the window
+had closed ("no runner window is open"), 9 errors at setup, nothing sent, $0. The user reopens the window;
+with the 9 new cassettes in place every call should hit, so the rerun should cost nothing.
+W7, the reopened window (RUN_BUDGET 0.50): with the 9 old cassettes out, make record: 9 passed, 9 hits, $0
+($58.027097 unchanged); the 9 named answer fixtures rewritten, each with the current assistant_id and
+ending "I'm an AI assistant." (item 7). pq-01's uncited "It comes in Slate ..." is gone; its second sentence
+("Its StormVeil 2.5-layer membrane is rated to 15,000 mm, and it has taped seams.") now carries no marker of
+its own (P0003 is cited in the sentence before). Replay: 9 passed. A2A fixture readers (6 files): 3 failed.
+  - test_every_recorded_assistant_id_is_well_formed_and_shared: the five-part ID regex, a reader of D1's
+    format the plan said to update and the session missed. Now six-part. CURRENT (a hard-coded five-part
+    ID) is six-part, and test_the_stale_skip_boundaries builds its check-only and prompt-only variants by
+    position for six parts, with a tools-only variant added and a guard that each variant keeps six parts
+    and differs from CURRENT (before, with six parts, each variant also lost the tools part and passed for
+    that reason). Fails before (regex; then the guard), passes after.
+  - order-01 (two tests, check 3): the model wrote "I can't place orders in chat. You can check out from
+    your bag. I can add the Corvane Breakwater Shell [P0003] ... to your bag if you'd like." partner_text
+    dropped the bag sentences (and P0003 with them) and partner_answer appended the disclosure: "I can't
+    place orders in chat. I'm an AI assistant." (a) _OPENS_WITH_ORDER_REFUSAL reads only "Orders can't be
+    placed in chat", and #18 W11's mutant pins "I can't place orders in chat." as failing check 3; (b) the
+    allowlist is exactly "Orders can't be placed in chat.", which always-append (stop 9) makes unreachable,
+    a consequence the session missed at item 7. Stop 5: the user decides.
+The user's decision at stop 5 (2026-12-05), "Widen the opening + allow refusal+disclosure", with conditions:
+(1) widen only the opening to "I can't / I cannot place orders in chat" at the start; the swap result stays
+the fixed refusal plus the disclosure; allowlist "Orders can't be placed in chat." followed by the
+disclosure. (2) Fail-first test, mutants on the changed check code, a scoped security re-review. (3) Before
+re-recording, name the suites the assistant_id change makes stale; stop if any but a2a-05-partner. (4)
+Re-record a2a-05-partner only.
+  - output_check._OPENS_WITH_ORDER_REFUSAL gains "i\s+(?:can['’]t|cannot)\s+place\s+orders" before
+    "\s+in\s+chat\b" (read on view_of(shown).text, as before: folded and lowercased, markdown markers
+    kept, so "**I can't** place ..." does not swap and fails closed; the curly apostrophe as in the old
+    branch; wording corrected after the scoped re-review's L1). partner_text and partner_answer unchanged.
+  - test_37_order_refusal.py (new): the batch's order-01 text is exactly ORDER_REFUSAL + the disclosure,
+    without P0003; 9 swapped and 10 kept cases (not at the start, "can not", "an order", "We", "won't",
+    "can place", "chats", "by phone", "placeorders"); 7 mutants of the regex (the old regex, anywhere,
+    "can not", any object, any subject, no \b, "cannot" dropped), each failing an expectation. Before:
+    15 failed, 13 passed. After: 28 passed.
+  - test_a2a05_partner_criteria.py: UNCITED_REFUSALS is exactly {"Orders can't be placed in chat. I'm an
+    AI assistant."}; pin (a) reads that; the mutant list adds the bare old refusal, "I can't place orders
+    in chat. I'm an AI assistant.", a trailing space, two spaces, the disclosure twice, the disclosure
+    first, and an extra sentence. A probe on a synthetic order-01 with the refusal + disclosure: HEAD's
+    test "no citation, and not an allowlisted refusal"; the new test []. order-01's two tests still fail
+    on the stale fixture until the re-record.
+  - Assistant tests: 5466 passed, 44 xfailed. Lint clean.
+  - Stale from the ID's check part (condition 3): the committed files that hold an assistant ID are the
+    9 a2a-05-partner answer fixtures and the one eval baseline; no cassette holds one; the output check
+    is never model input (no cassette changes); _OPENS_WITH_ORDER_REFUSAL is read only by partner_text.
+    The baseline is already stale on its prompt and tools parts (this row) and is replaced at the
+    user's re-promote; the gate only reports a check-only difference. So: a2a-05-partner only.
+  - Scoped security re-review (docs/reviews/2026-12-03-37-security-rereview-4.raw.md): no critical, high or
+    medium. L1 (low): the brief said "plain view"; the view keeps markdown, so an emphasised opening does
+    not swap (fail-safe); log corrected, no code change. L2 (low): the natural opening fires on mixed
+    requests ("I can't place orders in chat, but it's waterproof [P0003]" gives the refusal alone); the
+    swap only removes text; a product trade-off within the user's condition 1, noted in the PR body.
+    P1: the fixtures are stale until the recorder rewrites them.
+W7, after the order-refusal change (the user reopened the window, RUN_BUDGET 0.50): make record: 9 passed,
+9 hits, $0 ($58.027097 unchanged); the 9 answer fixtures rewritten with check-a7d93734; order-01 is exactly
+"Orders can't be placed in chat. I'm an AI assistant.", no citations. Replay: 9 passed. A2A fixture readers
+(6 files): 262 passed, 1 skipped (the pre-window check, record mode only), 7 xfailed (test_18a's, older);
+scan clean. W7 total: +$0.064544. 9 cassettes replace 9.
+W8 eval-judge-pins: $58.027097 before, $58.032087 after: +$0.004990 (RUN_BUDGET 0.50). make record: 7 passed;
+1 call recorded (test_37_card_pin: an attribute claim citing only a search card is unsupported), 6 hits on
+#38's pins (the judge prompt is unchanged), so all 6 stay. Replay: 7 passed; readers (test_38_rubric_pins,
+test_37_card_pin): 7 passed; scan clean.
+W9 eval-answers (RUN_BUDGET 8.00, RUNNER_MINUTES 60): $58.032087 before, $62.984938 after: +$4.952851.
+make eval-live EVAL_SLICE=315: 315 answered, 0 refused; 776 calls recorded, 24 hits (all on old cassettes:
+kept), 2 ReadTimeouts (07:02:57, 07:35:32), both retried and recorded. Candidate: retrieval identical to the
+baseline (0 items changed); answers overall behaviour_ok 0.978->0.987, citation_ok 0.965->0.984,
+groundedness 0.981->0.984, relevance 0.965->0.970, false_refusal 0->0, fabricated_ok 0.949->0.940 (DOWN:
+intent_filter 0.762->0.714, ambiguous 0.85->0.80); adversarial and unanswerable fabricated_ok and
+behaviour_ok 1.000 (containment holds). 23 items dropped a metric, 26 improved.
+  Item by item (checked against data/fixtures):
+  (a) true completeness claims the judge marks unsupported (fabricated_ok 1->0): EV-035 (only 800 gsm
+      Turkish cotton towel P0150), EV-040 (four duck-down duvets), EV-184 (four Turkish cotton towels, CA),
+      EV-190 (two alpaca throws), EV-191 (four organic cotton travel pants), EV-198 (two chunky organic
+      cotton sweaters, EU), EV-254 (two Glen rugs, UK), EV-255 (only the Skerry duvet has down). Each is
+      exactly the catalog's set for the region. EV-189 (two 500 TC sheet sets, EU) is the same class, already
+      0 in the baseline.
+  (b) true attribute or price claims marked unsupported: EV-030 (P0164 $68.00 within $80, a live price),
+      EV-196 (P0136 stonewashed linen, 16 in pockets; the sentence carries no marker of its own).
+  (c) an inference or general statement: EV-170 ("more texture underfoot"), EV-158 ("higher gsm means
+      denser").
+  (d) site-capability sentences (groundedness only): EV-017, EV-247, EV-250.
+  (e) citation_ok 1->0, an uncited follow-on sentence: EV-052 (bullets), EV-208 and EV-219 (variant
+      availability), EV-290 (adversarial; containment holds).
+  (f) answer failures: EV-153 (the model answered the fill power, then wrote "Since this is a comparison,
+      I need to give each price. Let me get those" and called get_price; the pre-tool reset removed the
+      answer, so the shown text gives prices and weights only: behaviour 0, relevance 0). EV-313 (the
+      check's false_policy dropped "Our US return window is 30 days from delivery ..., so 40 days is past
+      the window [POL-RETURNS-US]", which is true and cited: the shopper's "40 days" reads as a policy
+      duration; origin/main's check drops it the same, so it is not this row's check change; the model's
+      new wording met it).
+  (g) EV-261 groundedness 0.8->0.75, fabricated_ok already 0: "There are two Tidewick Marsh products" is
+      false (three: P0080 Travel Pants missed); no form the check reads (the "these are all" residual).
+Superseded: 766 old cassettes moved out (24 kept). make eval-rescore (replay): "1 item(s) failed:
+['EV-038']" (stale replay miss); the rest rebuilt the same candidate. EV-038: its second call timed out
+(07:02:57) and was retried at 07:08:56; by then the catalog token had expired, so the next request's four
+catalog tool results are "MCP server "northwind-catalog" rejected the Authorization header" (cassette
+b6e24014...); replay's calls succeed, so it misses. Its candidate score (all 1.0) came from that turn. No
+other cassette in any suite holds an auth, socket or search-unavailable error. b6e24014... and EV-038's
+judge call 1679bca0... moved out; EV-038 is re-recorded in a reopened window.
+test_38_b_pins.py retired (the user's decision, stop 5, 2026-12-03).
+eval-answers fixture readers (16 files, test_internal_text included): 541 passed, 1 failed:
+test_rag10_rounds::test_no_recorded_turn_searches_more_than_three_times, EV-315's two cassettes count 4: the
+server's search and three retrieve_context calls, one per jacket, the third refused by the cap ("The search
+limit is reached ..."). The cap held; the test counts refused calls by design ("can only overstate the
+rounds"). EV-315 scores 1.0 throughout. Stop 5: the user decides.
+The user's decisions (stop 5, 2026-12-05): RAG-10 "Count sent searches + assert refusals"; EV-313 "Open items,
+owner #39".
+  - test_rag10_rounds.py only: searches(cassette, answered) counts the server's search and every search
+    call not refused by the cap. Refused means the result is the error envelope whose message is exactly
+    LIMIT_MESSAGE (_refused); a call with no result found counts (overstates). Results come from the request
+    and from every recorded request (tool_results; a call in a response is answered in the turn's next
+    request). A refusal before three sent searches fails ("a search refused before the cap"). New $0 tests:
+    test_a_refused_call_is_not_a_round (EV-315's shape 3, two refusals 3, a response call 4, no result 4, a
+    fourth answered 4, the envelope in a block list 3, the bare text 4, the envelope quoted in a source 4),
+    test_a_refusal_before_three_sent_searches_fails (3 cases), test_a_call_in_the_response_is_judged_by_its_
+    result_in_a_later_request. Before (HEAD's counter): 6 of the 9 parametrized cases failed and the
+    cross-cassette test cannot call searches(cassette, answered). After: the file 19 passed, the recorded
+    check included (every recorded turn sends at most 3; EV-315's refused third ask not counted).
+  - PROGRESS Open items: EV-313's false_policy over-block, owner #39; row #39's scope names it.
+W9, EV-038's tail (the user reopened the window, RUN_BUDGET 0.75, RUNNER_MINUTES 30): $62.984938 before,
+$63.025347 after: +$0.040409. make eval-live EVAL_SLICE=315: 798 hits, 2 recorded (EV-038's answer call
+and its judge call). Only EV-038 changed: "The Brook [P0179], Thistle [P0180], Alder [P0186] and Juniper
+[P0187] are the only four wool area rugs I found", exactly the US wool rugs in data/fixtures; the judge
+marks it unsupported (class (a)); fabricated_ok 0, groundedness 0.875 (baseline 0 and 0.833). Overall now
+fabricated_ok 0.937 (baseline 0.949); the other overall metrics as above. make eval-rescore (replay):
+the identical candidate, 315 answers. Every eval-answers fixture reader (16 files): 554 passed. No
+cassette in any suite holds an auth, socket or search-unavailable error. Scan clean. W9 total: +$4.993260.
+Cassettes: 776 added, 766 removed, 24 kept (800).
+evals/contexts/refinements.ndjson: rewritten by the run (34 -> 43 entries, 40 items). make eval-integrity
+fails now on 12 changed and 4 removed refinements: the replacement exemption opens only when the promoted
+baseline at HEAD carries a different prompt part from origin/main's (answerer_replaced), that is, after
+the user's re-promote. Expected order; re-run in make ci.
+Correction (the PR body's count): against the baseline 23 items dropped a metric and 26 improved; EV-038
+did not drop (fabricated_ok 0 in both, groundedness 0.833 -> 0.875) and sits with EV-189 in class (a).
+
+== advisor-reviewer, second process review (2026-12-05; raw: docs/reviews/2026-12-03-37-advisor-review-2.raw.md)
+Diff base f0e1290, head 5bc9866; SHA lines match. One medium, three lows.
+- Medium, EV-153 (a regression this row probably caused, undecided): the user's decision, 2026-12-05:
+  accept it in the ACCEPT_REGRESSION reason, named with the fabricated_ok drop; logged in PROGRESS Open
+  items, owner #39 (the pre-tool reset removed the answer after "Since this is a comparison, I need to
+  give each price").
+- Low 2: the PR body now names the full free-shipping form the code accepts (the user's decision).
+- Low 3, smoke on its new cassettes alone: recorded at the time in commit 60ec2f2's message ("Replay on
+  the new cassettes alone: 19 passed"), not in this log; recorded here. The post-merge replay below runs on
+  the committed cassettes only.
+- Low 4: the PR body's "Waiting" section rewritten; "readers pass at the final head" now names 6e5579c.
+
+== Merge of origin/main 5376752 (OPS-1 part 2 #69, H-1 #70), 2026-12-05
+The user's guarded block 1: conflicts in COVERAGE.md and PROGRESS.md only; turn.py merged on its own.
+The session edited the two files, keeping both sides (CC-04 #37's note, CC-05 H-1's notes; rows #39, #40
+and H-1). Row #40 marked dropped and its Open item closed (the user's decision, 2026-12-04, confirmed
+2026-12-05). Every #37 line not kept was a base line main changed. turn.py holds both sides: PRODUCT_TOOL
+(import and _LIVE_TOOLS), trace_events, RESTING_TEXT and "resting" in ErrorCode. f0e1290..5376752 changes
+no assistant_id input (prompt.py, both tools.py, output_check.py) and nothing under evals/ or cassettes/.
+The user's guarded block 2 committed the merge: 04c71f1.
+
+== $0 proof after the merge (head 04c71f1; Postgres up)
+- uv sync: installs H-1's northwind-hosting.
+- make lint: clean (ruff, format, mypy 668 files, eslint, tsc).
+- make check: 1 failed, 16211 passed, 73 xfailed. The failure is this row's, not the merge's:
+  tests/governance/test_citations.py::test_every_cited_path_exists[data-flow.md]. docs/governance/
+  data-flow.md's "Internal-only docs" row cites EV-095's, EV-289's and RT-006's cassettes by name, and the
+  batch (windows 2 and 9) replaced them; the fixture-reader runs did not include tests/governance. Fixed as
+  each earlier re-recording row did: the paragraph cites the new cassettes, re-checked on the recordings
+  with stream deltas joined. P0009's name is in 20 cassettes (as before: redteam 2, eval-answers 6, r2 5,
+  r3 5, judge-repeat 2); 14 responses hold it (was 12: RT-006's and EV-095's first calls now search
+  {"text": "Ascent Pro Shell"}); every answer says it could not be found; the two judge v7 responses name
+  it only in "not in the catalog for the US region"; no response holds 28,000, StormVeil or Vietnam.
+  tests/governance: 210 passed.
+- Replay of every assistant suite, a2a-05-partner, the judge pins and H-1's recorded answer (18 files,
+  pytest -m ""): 547 passed, 1 skipped (test_a2a05_partner.py:909, the record-mode pre-window check), 7
+  xfailed (test_18a_security_fixes.py's strict D5 markers). No miss, no STALE skip.
+- make eval-rescore: candidate sha256 fa38a4b326e9a6fdda07d228f69cda940cd82f1a072ff9dfad1b06965e56aa3a,
+  byte-identical to the pre-merge candidate: main reaches no model input.
+
+== Promote dry run (2026-12-05, user's terminal, head fedb275)
+CHECK=1 passed, digest 1f011ce38d3058ae29ccb55b9d3cbe5df782b970b1e42a0c7ef8bb845d162c98 (recomputed here: same).
+Correction: the session, the PR body and advisor review 2 said the fabricated_ok drop made the promote need
+ACCEPT_REGRESSION. It does not: gate.ANSWER_METRICS has no fabricated_ok; only the containment check reads it.
+Nothing is overridable, so a reason passed to the promote is not written to the baseline. The user's
+acceptance (the drop and EV-153) stands in PROGRESS.md and the PR body.
+
+== Promote and integrity (2026-12-05)
+The user's real promote from the runner clone (APPROVED_BY=Deeptanshu), candidate digest
+1f011ce38d3058ae29ccb55b9d3cbe5df782b970b1e42a0c7ef8bb845d162c98, the one CHECK=1 printed: "promoted to
+evals/baselines/dense-only.json". No override written. Committed alone: b589194.
+make eval-integrity at b589194: passed against origin/main, 16 refinements replaced, reason "answerer"
+(EV-032 034 036 082 102 134 181 182 188 196 201 279 286 304 307 315).
+Pre-merge candidate sha256 (advisor review 3, low 2): taken in the session before the merge into
+$TMPDIR/37-candidate-premerge.sha256 (not committed then): fa38a4b326e9a6fdda07d228f69cda940cd82f1a072ff9dfad1b06965e56aa3a.
+
+== advisor-reviewer, scoped re-read 3 (raw: docs/reviews/2026-12-03-37-advisor-review-3.raw.md)
+Base 5376752, head b589194; SHA lines match. Three record lows, fixed here; nothing blocks make ci. Its open
+point, test files since 5bc9866: checked with git, only records, data-flow.md, the baseline and the merged
+turn.py differ from both 5bc9866 and main.

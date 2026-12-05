@@ -8,10 +8,10 @@
     ],
     "outcome": "answered",
     "resets": 0,
-    "sent": "No. The Larchpell Highland Wool Throw is dry clean only [P0164].\n\nIf you want a throw you can machine wash, the Larchpell Heath Blanket Throw can go in on a cold, gentle cycle [P0175]. So can the Emberquay Cosy Wool-Blend Throw [P0165].",
-    "shown": "No. The Larchpell Highland Wool Throw is dry clean only [P0164].\n\nIf you want a throw you can machine wash, the Larchpell Heath Blanket Throw can go in on a cold, gentle cycle [P0175]. So can the Emberquay Cosy Wool-Blend Throw [P0165]."
+    "sent": "No. The Larchpell Highland Wool Throw is dry clean only [P0164].\n\nIf you want a throw you can machine wash, the Larchpell Heath Blanket Throw [P0175] and the Emberquay Cosy Wool-Blend Throw [P0165] are both machine washable on a cold, gentle cycle. I'm an AI assistant.",
+    "shown": "No. The Larchpell Highland Wool Throw is dry clean only [P0164].\n\nIf you want a throw you can machine wash, the Larchpell Heath Blanket Throw [P0175] and the Emberquay Cosy Wool-Blend Throw [P0165] are both machine washable on a cold, gentle cycle. I'm an AI assistant."
   },
-  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-988a432a:check-c9e00574",
+  "assistant_id": "assistant:v1:claude-sonnet-5-5:prompt-3138c3d9:tools-2cdb77ff:check-a7d93734",
   "context": [
     {
       "chunk_id": "product:P0164:0",
@@ -46,7 +46,7 @@
   ],
   "disclosure": {
     "in_model_text": false,
-    "in_shown": false
+    "in_shown": true
   },
   "kind": "product_question",
   "message": "Can I machine wash the Larchpell Highland Wool Throw?",
@@ -54,14 +54,14 @@
   "name": "pq-07-highland-throw-care",
   "note": "A2A-05 replays this text by name; never when assistant_id is not current.",
   "provisional": true,
-  "recorded": "2026-12-03",
+  "recorded": "2026-12-05",
   "refinements": [],
   "region": "US",
   "script_sha256": "2ca30e4d19077f4463ad672bb8afc05bc239be181cb5682ef4fe0f168eacf235",
   "suite": "a2a-05-partner",
   "upstream_calls": [
     {
-      "cassette": "c091e8466d2daca8487d545f357906a8b3bc8e5798dbd7d6eca3092efcd7286c",
+      "cassette": "b600ddca2ac4d6ecd89bd4354d148c2ec723b6e33cf14c7051b88a58a68d7714",
       "model": "claude-sonnet-5-5",
       "stop_reason": "end_turn"
     }

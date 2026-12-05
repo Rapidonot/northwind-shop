@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Protocol
 
-from northwind_assistant.output_check import LiveValues, Source
+from northwind_assistant.output_check import FullSearch, LiveValues, Source
 from northwind_assistant.rag_client import SearchResult
 from northwind_common import catalog_tool
 from northwind_common.cards import contains_card_data
@@ -164,6 +164,9 @@ def record_live(
     if tool == catalog_tool.SEARCH_TOOL and name == "search_products":
         _record_search(state, body, args)
         return
+    if tool == PRODUCT_TOOL and name == "get_product":
+        _product_card(state, body)
+        return
     if not isinstance(body, dict) or body.get("region") != state.region:
         return
     variant = body.get("variant_id")
@@ -193,19 +196,59 @@ def record_live(
             state.live.stock[variant] = on_hand
 
 
+# Row #37, C3: the most search cards one result adds, mcp-catalog's `MAX_LIMIT` for a search.
+MAX_SEARCH_CARDS = 20
+# Row #37 (the user's look, L13): `get_product`'s result gives its product's name-only card.
+PRODUCT_TOOL = f"mcp__{catalog_tool.SERVER_NAME}__get_product"
+
+
+def _search_cards(state: ToolState, products: Any) -> None:
+    """Row #37, C3 (plan section 1, approved by the user 2026-12-03): each product a search returned
+    becomes a name-only card, so a list answer can cite it and the portal draws it. Its source is
+    its product ID and name, and its brand and department line when both are plain (row #16's
+    alternatives precedent; the look's cosmetic fix): no other attribute, price or stock (hard rule
+    2). A card backs only the product's identity, brand and department included (the user's
+    addition 1 and decision on security review L2). All or none:
+    one entry that is not a plain product ID and one-line name adds no card at all."""
+    if not isinstance(products, list):
+        return
+    cards: list[Source] = []
+    for product in products[:MAX_SEARCH_CARDS]:
+        card = (
+            _catalog_card(
+                product.get("product_id"),
+                product.get("name"),
+                product.get("brand"),
+                product.get("department"),
+            )
+            if isinstance(product, dict)
+            else None
+        )
+        if card is None:
+            return
+        cards.append(card)
+    _add_cards(state, cards)
+
+
 def _record_search(state: ToolState, body: Any, args: Any) -> None:
-    """Row #36 PR 2 (the output check's pattern group 9; security re-review 8, M1, the user's option
+    """Row #37, C3: first the result's name-only cards (`_search_cards`), whatever the arguments.
+
+    Row #36 PR 2 (the output check's pattern group 9; security re-review 8, M1, the user's option
     (b)): a search that returned its full set for a catalog filter. `args`, what the model asked
     for, needs at least one filter other than `text` and no `text` (a name match is no catalog
     scope); the result needs at least one product, `more: false` and `returned` agreeing with the
-    list. Only its count is kept; nothing from the products reaches the check."""
-    if not isinstance(body, dict) or not isinstance(args, Mapping):
+    list. Row #37 (R9-1, D5): its count, its product IDs and its brand filter are kept
+    (`FullSearch`); nothing else from the products reaches the check."""
+    if not isinstance(body, dict):
+        return
+    _search_cards(state, body.get("products"))
+    if not isinstance(args, Mapping):
         return
     filters = set(args) - {"limit"}
     if "text" in filters or not filters:
         return
     products, returned, more = body.get("products"), body.get("returned"), body.get("more")
-    if (
+    if not (
         more is False
         and isinstance(products, list)
         and products
@@ -213,7 +256,20 @@ def _record_search(state: ToolState, body: Any, args: Any) -> None:
         and not isinstance(returned, bool)
         and returned == len(products)
     ):
-        state.live.full_searches.add(returned)
+        return
+    # Row #37 (R9-1, D5): the record keeps the products and the brand filter too, so a claim is
+    # tied to its search. All or none: a product that is not a plain product ID adds no record.
+    ids = [p.get("product_id") if isinstance(p, dict) else None for p in products]
+    if not all(isinstance(i, str) and _ALT_PRODUCT.fullmatch(i) for i in ids):
+        return
+    brand = args.get("brand")
+    state.live.full_searches.add(
+        FullSearch(
+            returned,
+            frozenset(str(i) for i in ids),
+            brand.strip().casefold() if isinstance(brand, str) and brand.strip() else None,
+        )
+    )
 
 
 def _amount(value: Any) -> Decimal | None:
@@ -259,15 +315,59 @@ _ALT_NAME = re.compile(
 MAX_ALTERNATIVE_CARDS = 5
 
 
-def _name_card(product: Any, name: Any) -> Source | None:
+def _name_card(product: Any, name: Any, brand: Any = None, department: Any = None) -> Source | None:
     """A name-only product source, or None unless both are a plain product ID and a one-line
-    name."""
+    name. Row #37 (the user's look, cosmetic): with a plain brand and department too, a second line
+    in the indexed products' own form ("Brand: …. Department: ….", `source_cards`), so the portal's
+    card shows them; either one malformed leaves the name alone."""
     if not (isinstance(product, str) and _ALT_PRODUCT.fullmatch(product) and isinstance(name, str)):
         return None
     folded = unicodedata.normalize("NFKC", name)
     if not _ALT_NAME.fullmatch(folded):
         return None
-    return Source(product, "product", folded.strip())
+    text = folded.strip()
+    labels = [_card_label(brand), _card_label(department)]
+    if labels[0] is not None and labels[1] is not None:
+        text += f"\nBrand: {labels[0]}. Department: {labels[1]}."
+    return Source(product, "product", text)
+
+
+def _catalog_card(
+    product: Any, name: Any, brand: Any = None, department: Any = None
+) -> Source | None:
+    """Row #37 (test-writer F5): a search's or `get_product`'s card, whose name holds no digit at
+    all, so it can carry no price or stock figure (no catalog name has one; hard rule 2). The
+    stock refusal's alternatives keep row #16's `_name_card` as it was."""
+    if isinstance(name, str) and any(c.isdigit() for c in unicodedata.normalize("NFKC", name)):
+        return None
+    return _name_card(product, name, brand, department)
+
+
+def _card_label(value: Any) -> str | None:
+    """A brand or department fit for a card's second line: one plain line, no full stop."""
+    if not isinstance(value, str):
+        return None
+    folded = unicodedata.normalize("NFKC", value).strip()
+    plain = _ALT_NAME.fullmatch(folded) and "." not in folded
+    # Security review L1: no digit, as a card's name (`_catalog_card`; hard rule 2).
+    return folded if plain and not any(c.isdigit() for c in folded) else None
+
+
+def _product_card(state: ToolState, body: Any) -> None:
+    """Row #37 (the user's look, L13): a `get_product` result for a product sold in the shopper's
+    region gives its name-only card, so a one-product answer can cite the product and the portal
+    draws it. As with a search's cards, nothing but the ID, name, brand and department: no
+    description, attribute, range, price or stock (hard rule 2; the user's addition 1)."""
+    if not isinstance(body, dict):
+        return
+    regions = body.get("regions")
+    if not (isinstance(regions, list) and state.region in regions):
+        return
+    card = _catalog_card(
+        body.get("product_id"), body.get("name"), body.get("brand"), body.get("department")
+    )
+    if card is not None:
+        _add_cards(state, [card])
 
 
 def _alternative_cards(state: ToolState, alternatives: list[Any]) -> None:

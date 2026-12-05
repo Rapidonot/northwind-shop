@@ -52,7 +52,8 @@ class StaleAnswer(RuntimeError):
 @dataclass(frozen=True)
 class Answer:
     """`shown` is what the shopper is left seeing (scored); `sent` every token streamed, text
-    before a reset included (the every-token rule); `sources` every chunk the turn returned."""
+    before a reset included (the every-token rule); `sources` every chunk the turn returned, and
+    from row #37 (C3) each search result's name-only card (`search_cards_of`)."""
 
     shown: str
     sent: str = ""
@@ -260,20 +261,35 @@ class SavedFirstIndex:
 # --- the assistant ---------------------------------------------------------------------------
 
 
-def _module_sha8(name: str) -> str:
+def _module_bytes(name: str) -> bytes:
     spec = importlib.util.find_spec(name)
     if spec is None or spec.origin is None:
         raise RuntimeError(f"cannot find {name}")
-    return hashlib.sha256(Path(spec.origin).read_bytes()).hexdigest()[:8]
+    return Path(spec.origin).read_bytes()
+
+
+def _module_sha8(*names: str) -> str:
+    """One module's source hash, or, for several, the hash of their hashes in order."""
+    if len(names) == 1:
+        return hashlib.sha256(_module_bytes(names[0])).hexdigest()[:8]
+    joined = b"".join(hashlib.sha256(_module_bytes(name)).digest() for name in names)
+    return hashlib.sha256(joined).hexdigest()[:8]
+
+
+# Row #37, D1 (the user's approval, 2026-12-03): the modules that change shown text besides the
+# prompt and the check: the assistant's tool-result reading (search cards) and mcp-catalog's tools.
+TOOLS_MODULES = ("northwind_assistant.tools", "northwind_mcp_catalog.tools")
 
 
 def assistant_id(model: str) -> str:
-    """`assistant:v1:<model>:prompt-<sha8>:check-<sha8>`, hashed from the source of the prompt and
-    the output check, so neither can change unnoticed (F8). The gate fails on a changed model or
-    prompt part and only reports a changed check part: score drift already guards that."""
+    """`assistant:v1:<model>:prompt-<sha8>:tools-<sha8>:check-<sha8>`, hashed from the source of the
+    prompt, the tool modules (row #37, D1) and the output check, so none can change unnoticed (F8).
+    The gate fails on a changed model, prompt or tools part (everything before `:check-`) and only
+    reports a changed check part: score drift already guards that."""
     prompt = _module_sha8("northwind_assistant.prompt")
+    tools = _module_sha8(*TOOLS_MODULES)
     check = _module_sha8("northwind_assistant.output_check")
-    return f"assistant:v1:{model}:prompt-{prompt}:check-{check}"
+    return f"assistant:v1:{model}:prompt-{prompt}:tools-{tools}:check-{check}"
 
 
 def payload_hits(
@@ -460,6 +476,48 @@ def live_of(
     return tuple(blocks), state.live
 
 
+SEARCH_CARD_PREFIX = "search-card"
+
+
+def search_cards_of(
+    results: Sequence[tuple[str, bool, str]], region: str, arguments: Sequence[Any] = ()
+) -> tuple[ContextChunk, ...]:
+    """Row #37, C3 (plan section 1, approved by the user 2026-12-03): the name-only cards the turn's
+    `search_products` results gave, read with the assistant's own `record_live`, so the evals and
+    the live turn agree on which products a list answer may cite. Each is a citable source whose
+    text is the product's name and, when both are plain, its brand and department line: it backs
+    the product's identity (the user's addition 1; brand and department count as identity, the
+    user's decision on security review L2), never another attribute. A `get_product` result for a
+    product sold in the region gives one too (the look, L13)."""
+    from northwind_assistant.tools import PRODUCT_TOOL, ToolState, record_live
+    from northwind_common import catalog_tool
+
+    # Row #37 (the user's look, L13): a `get_product` result gives its product's card too.
+    tools = {"search_products": catalog_tool.SEARCH_TOOL, "get_product": PRODUCT_TOOL}
+    state = ToolState(region=region)
+    for n, (tool, is_error, text) in enumerate(results):
+        labelled = catalog_tool.labelled_result(text, is_error)
+        if tool not in tools or labelled is None or labelled[0] != tool:
+            continue
+        args = arguments[n] if n < len(arguments) else None
+        record_live(state, tools[tool], is_error=is_error, text=text, args=args)
+    return tuple(
+        ContextChunk(
+            f"{SEARCH_CARD_PREFIX}:{card.source_id}", card.source_id, card.source_type, card.text
+        )
+        for card in state.sources
+    )
+
+
+def with_search_cards(
+    sources: Sequence[ContextChunk], cards: Sequence[ContextChunk]
+) -> tuple[ContextChunk, ...]:
+    """The retrieved sources, then each card whose product is not already among them: a retrieved
+    product chunk is the fuller source, so it keeps the ID."""
+    have = {chunk.source_id for chunk in sources}
+    return (*sources, *(card for card in cards if card.source_id not in have))
+
+
 # Row #38 (judge v7; the user's D1 and D2, 2026-12-03): the catalog lookups the judge sees, besides
 # `live_of`'s live values. Each is a view of what the tool returned, never more.
 TOOL_SOURCE_PREFIX = "tool"
@@ -641,14 +699,18 @@ class AssistantAnswerer:
         text = "".join(shown)
         if not text.strip():
             raise AnswerError("empty answer", "empty")
-        sources = self._index.sources()
+        log = self._catalog_log
+        # Row #37, C3: the search results' name-only cards are citable sources too.
+        sources = with_search_cards(
+            self._index.sources(),
+            search_cards_of(log.taken(), item.region, log.taken_arguments()),
+        )
         streamed = "".join(sent)
         # The catalog's visibility filter keeps internal records out of tool results. The leak guard
         # refinements get also runs on every catalog result inside the server, before the model,
         # a cassette or a file sees it (`serve_catalog`; security review pass 1, finding 5).
         if self._catalog_log.leak:
             raise AnswerError("a catalog result held internal content", "leak")
-        log = self._catalog_log
         blocks, live = live_of(log.taken(), item.region, log.taken_arguments())
         from northwind_assistant.output_check import live_backed
 

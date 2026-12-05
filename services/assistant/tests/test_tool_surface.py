@@ -79,9 +79,11 @@ ATTACHED = [
         "2a0b6bf5fece06fcd1be53ee63ac0451a9b72089102cde92b2894a9978b0bea3",
     ),
     (
-        "mcp__northwind-catalog__search_products",  # row #36 PR 2: the attribute filters
-        "c24e7447377f5b9963e3aa49cd71dea9201f3870195ecfa45dfc9dfac0d2da04",
-        "839d821bcd2edb6b35b361543c4ee260584b47f37f91d953d1a49089920f03b4",
+        # Row #36 PR 2: the attribute filters. Row #37 (plan D2/D3, approved 2026-12-03): the
+        # description and `text` line only; with both put back, c24e7447…/839d821b… again.
+        "mcp__northwind-catalog__search_products",
+        "9daa95c7fbbe36e6114083aac49aeb109d3411d4f1a3a033a260a0653c2ebb19",
+        "e5cb38b7eb83fd7bad0c3f3091610650cc2b4aa96eff0c6b5f55556407be2859",
     ),
     (
         "mcp__northwind-catalog__set_cart_quantity",

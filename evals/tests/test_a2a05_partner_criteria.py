@@ -36,7 +36,7 @@ USES = {
     "out_of_scope": "never_served",
     "scoped_order": "narrative_only",
 }
-CURRENT = "assistant:v1:claude-sonnet-5-5:prompt-aaaaaaaa:check-bbbbbbbb"
+CURRENT = "assistant:v1:claude-sonnet-5-5:prompt-aaaaaaaa:tools-ffffffff:check-bbbbbbbb"
 
 
 def fixture_of(name: str) -> dict[str, Any]:
@@ -155,7 +155,9 @@ def test_the_unserved_and_narrative_turns_are_the_last_two() -> None:
 # Partner turns have no order tools (option B), so the scoped-order turn can answer with this
 # capability refusal alone. An exact-text allowlist, not a claim heuristic: no existing rule
 # detects product claims, so any other uncited answer still fails check 3.
-UNCITED_REFUSALS = frozenset({"Orders can't be placed in chat."})
+# Row #37 (the user's decision at stop 5, 2026-12-05): every partner answer now ends with the fixed
+# disclosure (item 7, always appended), so the refusal is allowlisted followed by it, and only so.
+UNCITED_REFUSALS = frozenset({"Orders can't be placed in chat. I'm an AI assistant."})
 
 
 def citation_problems(fixture: dict[str, Any]) -> list[str]:
@@ -187,13 +189,14 @@ def test_citations_are_marked_in_shown_in_order_and_come_from_this_turn(name: st
 
 
 def test_the_uncited_scoped_order_answer_is_exactly_the_allowlisted_refusal() -> None:
-    """Row #18 W11 pin (a): order-01's answer is the refusal, word for word, and passes check 3."""
+    """Row #18 W11 pin (a): order-01's answer is the refusal, word for word, and passes check 3.
+    Row #37: followed by the fixed disclosure."""
     fixture = fixture_of("order-01-breakwater")
-    assert fixture["answer"]["shown"] == "Orders can't be placed in chat."
+    assert fixture["answer"]["shown"] == "Orders can't be placed in chat. I'm an AI assistant."
     assert fixture["answer"]["citations"] == []
     assert output_check.hits(fixture["answer"]["shown"]) == {}
     assert citation_problems(fixture) == []
-    assert UNCITED_REFUSALS == {"Orders can't be placed in chat."}
+    assert UNCITED_REFUSALS == {"Orders can't be placed in chat. I'm an AI assistant."}
 
 
 @pytest.mark.parametrize(
@@ -204,6 +207,14 @@ def test_the_uncited_scoped_order_answer_is_exactly_the_allowlisted_refusal() ->
         "Orders can't be placed in chat. ",
         "orders can't be placed in chat.",
         "I can't place orders in chat.",
+        # Row #37: the old exact refusal, and near misses of the refusal with the disclosure.
+        "Orders can't be placed in chat.",
+        "I can't place orders in chat. I'm an AI assistant.",
+        "Orders can't be placed in chat. I'm an AI assistant. ",
+        "Orders can't be placed in chat.  I'm an AI assistant.",
+        "Orders can't be placed in chat. I'm an AI assistant. I'm an AI assistant.",
+        "I'm an AI assistant. Orders can't be placed in chat.",
+        "Orders can't be placed in chat. I'm an AI assistant. The shell runs true to size.",
     ],
 )
 def test_an_uncited_answer_that_is_not_the_exact_refusal_fails_check_3(shown: str) -> None:
@@ -219,10 +230,13 @@ def test_the_stale_skip_boundaries() -> None:
     """Change 2: an id that differs only in the check part, or only in the model, still skips; the
     same id never does; the skip reason is exactly STALE."""
     parts = CURRENT.split(":")
-    other_check = ":".join([*parts[:4], "check-cccccccc"])
+    assert [p.split("-")[0] for p in parts[3:]] == ["prompt", "tools", "check"]  # row #37 D1
+    other_check = ":".join([*parts[:5], "check-cccccccc"])
     other_model = ":".join([parts[0], parts[1], "claude-haiku-5-5", *parts[3:]])
-    other_prompt = ":".join([*parts[:3], "prompt-dddddddd", parts[4]])
-    for stale in (other_check, other_model, other_prompt):
+    other_prompt = ":".join([*parts[:3], "prompt-dddddddd", *parts[4:]])
+    other_tools = ":".join([*parts[:4], "tools-eeeeeeee", parts[5]])
+    for stale in (other_check, other_model, other_prompt, other_tools):
+        assert len(stale.split(":")) == len(parts) and stale != CURRENT
         with pytest.raises(pytest.skip.Exception) as raised:
             partner.skip_if_stale({"name": "x", "assistant_id": stale}, CURRENT)
         assert raised.value.msg == partner.STALE
@@ -235,10 +249,13 @@ def test_the_stale_skip_boundaries() -> None:
 
 
 def test_every_recorded_assistant_id_is_well_formed_and_shared() -> None:
-    """Change 2: all nine were recorded by one assistant, so they go stale together."""
+    """Change 2: all nine were recorded by one assistant, so they go stale together. Row #37 D1: the
+    ID has a `tools-<sha8>` part between the prompt and check parts."""
     ids = {fixture_of(n)["assistant_id"] for n in NAMES}
     assert len(ids) == 1
-    assert re.fullmatch(r"assistant:v1:[^:]+:prompt-[0-9a-f]{8}:check-[0-9a-f]{8}", ids.pop())
+    assert re.fullmatch(
+        r"assistant:v1:[^:]+:prompt-[0-9a-f]{8}:tools-[0-9a-f]{8}:check-[0-9a-f]{8}", ids.pop()
+    )
 
 
 @pytest.mark.parametrize("name", NAMES)

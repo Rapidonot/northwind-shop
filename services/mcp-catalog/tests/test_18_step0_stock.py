@@ -276,7 +276,11 @@ def test_the_model_visible_tool_list_is_unchanged() -> None:
     (the stock level), and for nothing else: with the description at `1e9b409` put back, the digest
     is `fc86e9e8…` again (checked when re-pinned; `add_to_cart`'s description is unchanged).
     Re-pinned once more for `search_products`' attribute filters (the user's stop 5 yes after the
-    RAG sweep): with both tools' text and schema at `1e9b409` put back, `fc86e9e8…` again."""
+    RAG sweep): with both tools' text and schema at `1e9b409` put back, `fc86e9e8…` again.
+    Row #37 (plan D2 and D3, approved by the user 2026-12-03): re-pinned for `search_products`'
+    description and its `text` schema line (words from the name or type; the shopper's region),
+    and for nothing else: with those two strings put back, the digest is `dfb0c522…` again (checked
+    when re-pinned, `docs/reviews/2026-12-03-37-failing-first.log`)."""
     import hashlib
 
     from northwind_mcp_catalog.portal import PORTAL_SPECS
@@ -284,7 +288,7 @@ def test_the_model_visible_tool_list_is_unchanged() -> None:
     visible = sorted(n for n in tools.TOOLS if n not in PORTAL_SPECS)
     dump = [tools.TOOLS[n].tool.model_dump(mode="json") for n in visible]
     digest = hashlib.sha256(json.dumps(dump, sort_keys=True).encode()).hexdigest()
-    assert digest == "dfb0c522298922dbec6be4c31851409b1a8c5e9a4d9d0dd133ef8c61b1437129"
+    assert digest == "aa0ae1f4239f6c4e8bb7272852665baade49b39b9c77975a3fb3a4f871350c9e"
 
 
 def test_the_pin_leaves_out_only_the_portal_only_tools() -> None:

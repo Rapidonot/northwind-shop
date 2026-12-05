@@ -21,6 +21,7 @@ from northwind_assistant.output_check import (
     ORDER_REFUSAL,
     PARTNER_DISCLOSURE,
     PATTERNS,
+    FullSearch,
     LiveValues,
     OutputCheck,
     check_text,
@@ -47,8 +48,18 @@ from northwind_rag.retrieval import RetrievedChunk
 SEEN = {"P0003", "P0173", "P0062", "CG-MERINO", "P0175", "P0128", "P0131"}
 
 
+# Row #37 (R9-1, the user's D5 "same sentence", 2026-12-03): a full search is a `FullSearch` record
+# of its products, and a backed claim cites one of them in its own sentence (`cited`).
+PRODUCTS_SEEN = frozenset(i for i in SEEN if i.startswith("P"))
+
+
 def full(*counts: int) -> LiveValues:
-    return LiveValues(full_searches=set(counts))
+    return LiveValues(full_searches={FullSearch(n, PRODUCTS_SEEN) for n in counts})
+
+
+def cited(claim: str) -> str:
+    """The claim with a citation of a searched product in its own sentence, if it has none."""
+    return claim if "[" in claim else claim[:-1] + " [P0003]."
 
 
 # ---- 1. completeness -----------------------------------------------------------------------------
@@ -104,9 +115,11 @@ EV037 = "Here are all four linen sheet sets in our catalog."
 EV037_ARGS = {"material": "linen", "text": "sheet set"}
 
 
-def after_search(args: dict[str, object], returned: int) -> LiveValues:
+def after_search(args: dict[str, object], returned: int, ids: tuple[str, ...] = ()) -> LiveValues:
+    """Row #37: `ids` are the products the search returned (the claim's own, when it cites one)."""
     state = ToolState(region="US")
-    products = [{"product_id": f"P{n:04d}"} for n in range(returned)]
+    ids = ids or tuple(f"P{n:04d}" for n in range(returned))
+    products = [{"product_id": i} for i in ids]
     body = {"products": products, "returned": returned, "more": False}
     record_live(state, catalog_tool.SEARCH_TOOL, is_error=False, text=label(body), args=args)
     return state.live
@@ -114,12 +127,13 @@ def after_search(args: dict[str, object], returned: int) -> LiveValues:
 
 @pytest.mark.req("RAG-08")
 @pytest.mark.parametrize(
-    ("claim", "args", "returned"), [(EV031, EV031_ARGS, 1), (EV196, EV196_ARGS, 1)]
+    ("claim", "args", "returned", "ids"),
+    [(EV031, EV031_ARGS, 1, ("P0128",)), (EV196, EV196_ARGS, 1, ("P0131",))],
 )
 def test_m1_a_claim_its_catalog_search_backs_still_passes(
-    claim: str, args: dict[str, object], returned: int
+    claim: str, args: dict[str, object], returned: int, ids: tuple[str, ...]
 ) -> None:
-    live = after_search(args, returned)
+    live = after_search(args, returned, ids)
     text = claim + REST
     assert check_text(text, seen=SEEN, live=live) == text
     assert hits(text, seen=SEEN, live=live) == {}
@@ -157,7 +171,7 @@ def test_m1_a_search_with_a_text_filter_backs_no_claim(
     ],
 )
 def test_m1_the_claimed_count_must_equal_the_searchs(claim: str, count: int) -> None:
-    text = claim + REST
+    text = cited(claim) + REST
     assert check_text(text, seen=SEEN, live=full(count)) == text
     for other in (count - 1, count + 1, 12):
         assert check_text(text, seen=SEEN, live=full(other)) == REST.strip(), other
@@ -233,7 +247,7 @@ def searched(
 ) -> set[int]:
     state = ToolState(region=region)
     record_live(state, catalog_tool.SEARCH_TOOL, is_error=is_error, text=text, args=args)
-    return state.live.full_searches
+    return {found.count for found in state.live.full_searches}  # row #37: records, by count
 
 
 ONE = {"product_id": "P0015", "name": "Corvane Alder Rain Jacket"}
@@ -288,7 +302,7 @@ def test_the_eval_reads_the_search_as_the_check_does_and_the_judge_input_is_unch
     from northwind_evals.answerers import live_of
 
     blocks, live = live_of([("search_products", False, FULL_ONE)], "US", [CATALOG_ARGS])
-    assert live.full_searches == {1}
+    assert live.full_searches == {FullSearch(1, frozenset({"P0015"}))}  # row #37: a record
     assert blocks == ()  # no judge block: the judge's request bytes are unchanged
     _, live = live_of([("search_products", False, FULL_ONE)], "US", [{"text": "alder"}])
     assert live.full_searches == set()
@@ -310,7 +324,9 @@ def test_the_eval_log_keeps_each_calls_arguments_in_taken_order() -> None:
 
 @pytest.mark.req("RAG-08")
 def test_every_completeness_pattern_fits_the_hold_window() -> None:
-    assert sum(p.cls == "completeness" for p in PATTERNS) == 7
+    # Row #37 (the user's look, L11 and L12): two patterns added; their widths are measured in
+    # test_37_look_fixes.py::test_every_completeness_pattern_fits_the_hold_window.
+    assert sum(p.cls == "completeness" for p in PATTERNS) == 9
     assert {p.exempt for p in PATTERNS if p.cls == "completeness"} == {"full_search"}
 
 
@@ -453,7 +469,8 @@ def test_the_partner_gets_one_cut_answer_and_never_the_offer(tmp_path: Path) -> 
     with ScriptedLLM() as llm:
         llm.reply_stream(*[ORDER_01[i : i + 7] for i in range(0, len(ORDER_01), 7)])
         events = run(llm, tmp_path, "partner")
-    assert texts(events) == [ORDER_REFUSAL]  # sent once, nothing before it
+    # sent once, nothing before it; row #37, item 7: with the disclosure always added
+    assert texts(events) == [f"{ORDER_REFUSAL} {PARTNER_DISCLOSURE}"]
     assert not any(isinstance(e, Reset) for e in events)
     cited = [e for e in events if isinstance(e, Citations)]
     assert len(cited) == 1 and cited[0].source_ids == ()
@@ -517,10 +534,22 @@ def test_l1_a_disclosure_the_check_dropped_is_replaced_on_the_partner_surface(
 
 
 @pytest.mark.req("NFR-08")
-def test_l1_no_disclosure_is_added_when_none_was_written_or_one_is_kept(tmp_path: Path) -> None:
+def test_l1_the_disclosure_is_added_when_none_was_written_and_not_when_one_is_kept(
+    tmp_path: Path,
+) -> None:
+    """Row #37, item 7 (the user's addition 2, 2026-12-03) and its security re-review (M1-open): the
+    answer always ends with the fixed disclosure; one the model wrote earlier is kept too."""
     for text, want in [
-        ("It is warm [P0003].", "It is warm [P0003]."),
-        ("I'm an AI assistant. It is warm [P0003].", "I'm an AI assistant. It is warm [P0003]."),
+        ("It is warm [P0003].", f"It is warm [P0003]. {PARTNER_DISCLOSURE}"),
+        (
+            "I'm an AI assistant. It is warm [P0003].",
+            f"I'm an AI assistant. It is warm [P0003]. {PARTNER_DISCLOSURE}",
+        ),
+        # The user's decision at stop 9 (2026-12-03): always appended, a duplicate accepted.
+        (
+            f"It is warm [P0003]. {PARTNER_DISCLOSURE}",
+            f"It is warm [P0003]. {PARTNER_DISCLOSURE} {PARTNER_DISCLOSURE}",
+        ),
     ]:
         with ScriptedLLM() as llm:
             llm.reply_stream(text)
