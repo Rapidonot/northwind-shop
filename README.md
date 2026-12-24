@@ -2,6 +2,14 @@
 
 **A full AI-powered retail platform: a shopping site with a Claude shopping assistant, a crew of backend AI agents, and a live staff console that shows every agent at work.**
 
+
+
+https://github.com/user-attachments/assets/0e398bf0-5f1c-4a79-82d3-766ae0d8f4b2
+
+
+
+*Watch the 86-second film: one shopper question, followed through the whole system.*
+
 Northwind Shop is the online store of *Northwind Outfitters*, a fictional outdoor and home retailer selling in four regions (US, Canada, UK, EU). Shoppers browse, search and check out like on any web shop, and an AI assistant helps them along the way: it answers product questions from real sources, quotes live prices and stock, fills the bag, tracks orders, checks returns, and hands over to a human when it should. Behind the shop, AI agents process orders and escalations, and staff watch it all happen live.
 
 The product brief (PRD) was written by an industry expert at **Tech Mahindra**, as a lab in building with Claude Code's advanced features. The whole system was built with Claude Code, from the first test to the last guardrail.
